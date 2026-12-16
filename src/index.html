@@ -85,14 +85,16 @@
   #album-close { background: var(--pop); align-self: flex-end; margin-top: 10px; }
   #album-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 12px; padding: 6px; }
   #album .slot { position: relative; cursor: pointer; text-align: center; }
-  #album .slot img { width: 100%; aspect-ratio: 5 / 7; display: block; border-radius: 8px; transition: transform .12s; }
-  #album .slot:not(.empty):hover img { transform: scale(1.05) rotate(-1deg); }
+  #album .slot img { width: 100%; aspect-ratio: 5 / 7; display: block; border-radius: 8px; }
+  #album .slot .tcg { border-radius: 6.4% / 4.6%; transition: transform .12s; }
+  #album .slot:not(.empty):hover .tcg { transform: scale(1.05) rotate(-1deg); }
   #album .slot.empty { cursor: default; }
   #album .slot.empty img { opacity: .35; filter: grayscale(.6); }
   #album .slot span { display: block; font-size: 12px; font-weight: 800; margin-top: 3px; }
   #album-zoom { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(43,33,64,.6); cursor: zoom-out; }
   #album-zoom.show { display: flex; }
-  #album-zoom img { height: min(84vh, 700px); border-radius: 22px; box-shadow: 0 10px 40px rgba(0,0,0,.5); animation: pop2 .3s cubic-bezier(.2,1.5,.4,1) both; }
+  #album-zoom .zoomcard { height: min(84vh, 700px); aspect-ratio: 5 / 7; border-radius: 6.4% / 4.6%; box-shadow: 0 10px 40px rgba(0,0,0,.5); cursor: zoom-out; }
+  #album-zoom .zoomcard img { animation: pop2 .3s cubic-bezier(.2,1.5,.4,1) both; }
   @keyframes pop2 { from { transform: scale(.5); } to { transform: scale(1); } }
 
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(43,33,64,.45); }

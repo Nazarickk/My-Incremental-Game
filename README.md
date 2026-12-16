@@ -23,7 +23,8 @@ Alle Karten ansehen: `dist/karten.html` (Kartengalerie mit Filtern nach Farbe, T
 - Helfer gehören zu einer Station und werden im Menü unter „Personal“ oder per Klick auf den Helfer zugewiesen. Sie finden ihren Weg selbst.
 - Upgrade-Menü mit 7 Kategorien, über 40 Upgrades, Gamechangern (Staubsauger, Öffner-Arm, Autoklick-Handschuh, Rohrpost …) und Meilensteinen ([docs/upgrades.md](docs/upgrades.md)).
 - Set „Erwachen“ mit 110 eigenen Karten: Kreaturen, Artefakte, Sofortzauber, Hexereien und Länder in fünf Farben (Glut, Flut, Hain, Licht, Schatten), dazu mehrfarbige und farblose Karten. Jede Rare und Mythic gibt es zusätzlich als Special Art im Vollbild.
-- Eigener Rand je Seltenheit: Common schlicht dunkel, Uncommon Silber, Rare Gold mit Ecksteinen, Mythic Glutgold mit Flammenrand, Special Art Regenbogen. Die Farbe der Karte steckt im Rahmen und in den Kosten-Symbolen.
+- Eigener Rand je Seltenheit (src/cardframe.js): Common Schiefer mit Eckwinkeln, Uncommon gebürstetes Silber mit Nieten und Ranken, Rare poliertes Gold mit Rautengravur und Rubin-Ecken, Mythic Obsidian mit glühenden Lavarissen, Flammen-Ecken und Krone, Special Art Holo-Prisma mit Kristall-Ecken. Bildfenster, Namens- und Typzeile tragen die Zierlinie der Seltenheit. Die Farbe der Karte steckt im Rahmen und in den Kosten-Symbolen.
+- Effekte im Spiel und in der Galerie (src/cardfx.js): Goldglanz (Rare), Glutpulsieren und Funken (Mythic), Holo-Schimmer (Special Art), Strahlenkranz hinter großen Treffern, vergrößerte Karte kippt mit der Maus.
 - Beim Öffnen fächern sich die 15 Karten unten auf, der beste Treffer erscheint groß. Neue Karten tragen ein „NEU“-Schild und landen im Sammelalbum.
 - Bei 98 % öffnet sich die Tür zum 1. Stock (Ende der Demo).
 - Speicherstand im Browser, Fortschritt läuft weiter, während der Tab im Hintergrund ist (2 Stunden, mit „Nachtschicht“ 12 Stunden).

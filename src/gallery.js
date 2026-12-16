@@ -1,5 +1,6 @@
 // Kartengalerie: zeigt alle Karten des Sets „Erwachen“ inklusive Special Arts (dist/karten.html).
 import { CARDS, SET, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
+import { cardNode, attachTilt } from './cardfx.js';
 
 const grid = document.getElementById('grid');
 const zoom = document.getElementById('zoom');
@@ -21,12 +22,15 @@ function render() {
   const list = CARDS.filter((c) => special ? (c.r === 'R' || c.r === 'M')
     : match[cur] ? match[cur](c) : ['C', 'U', 'R', 'M'].includes(cur) ? c.r === cur : c.cols.length === 1 && c.cols[0] === cur && c.type !== 'L');
   for (const c of list) {
-    const img = document.createElement('img');
-    img.src = cardUrl(c.id, special);
-    img.alt = c.name;
-    img.title = `${c.name} · ${RARITY_NAMES[special ? 'S' : c.r]}`;
-    img.onclick = () => { zoom.innerHTML = `<img src="${img.src}" alt="">`; zoom.classList.add('show'); };
-    grid.appendChild(img);
+    const r = special ? 'S' : c.r;
+    const el = cardNode(cardUrl(c.id, special), r);
+    el.title = `${c.name} · ${RARITY_NAMES[r]}`;
+    el.onclick = () => {
+      zoom.innerHTML = '';
+      zoom.appendChild(attachTilt(cardNode(cardUrl(c.id, special), r, 'zoomcard')));
+      zoom.classList.add('show');
+    };
+    grid.appendChild(el);
   }
   document.getElementById('count').textContent = `${list.length} Karten`;
   for (const b of filters.children) b.classList.toggle('on', b.dataset.f === cur);

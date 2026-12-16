@@ -1,0 +1,118 @@
+# Design-Notiz: TCG-Store Incremental Game
+
+Stand: 16.12.2026
+
+## Pitch und Thema
+
+Der Spieler steht in einem mehrstöckigen TCG-Laden, der bis unter die Decke mit Booster-Packs vollgestellt ist. Das Ziel ist, den kompletten Laden leer zu machen: jedes Pack auf jedem Stockwerk öffnen. Jedes Pack wird aus dem Regal genommen, geöffnet, gegradet und in einen Schacht geworfen, der die Karten zu Geld macht. Dieses Geld fließt in ein großes Upgrade-Menü.
+
+- **Arbeitstitel:** Pack Rush (Platzhalter).
+- **Format:** Browser-Spiel, ein Bildschirm, läuft auch im Hintergrund weiter.
+- **Kein Ladenbetrieb:** Es gibt keine Kunden, keinen Verkauf und keinen Nachschub. Es geht nur ums Öffnen.
+- **Ziel:** Alle Stockwerke leer. Die Zahl der Packs ist so riesig, dass sie zuerst unmöglich wirkt.
+- **Stil:** Fantasy-Sammelkartenspiel im Format klassischer TCGs wie Magic: The Gathering: fünf Farben, Seltenheitsstufen, Sets, Foils.
+- **Rechtliches:** Alle Karten, Sets, Namen und Bilder sind eigene Erfindungen. Keine Markennamen, Kartennamen, Symbole oder Artworks aus Magic, damit das Spiel öffentlich bleiben darf.
+
+## Core Loop
+
+Jedes Pack durchläuft vier Stationen, und erst am Ende gibt es Geld. Jede Station ist ein eigener Engpass, den man mit Upgrades und später mit Automatisierung beschleunigt.
+
+1. **Regal:** Pack aus dem Regal nehmen. Am Anfang ein Klick pro Pack.
+2. **Öffnungstisch:** Pack aufreißen, die Karten fliegen kurz ins Bild. Seltene Treffer bekommen einen Effekt (Glanz, Ton, große Zahl).
+3. **Grading-Station:** Karten bewerten. Die Note (1 bis 10) multipliziert den Kartenwert, eine 10 kann den Wert vervielfachen.
+4. **Schacht:** Die bewerteten Karten in den Schacht werfen. Erst hier wird ihr Wert als Geld gutgeschrieben.
+
+Mit dem Geld kauft man Upgrades und Automatisierung, öffnet neue Stockwerke und räumt so den Laden immer schneller leer.
+
+Ein großer Zähler zeigt immer, wie viele Packs im Laden noch übrig sind, zum Beispiel „1.011.101.009.212 Packs übrig“. Er schrumpft unendlich langsam, bis die Automatisierung ihn zum Rasen bringt.
+
+## Ressourcen und Kartenwerte
+
+Es gibt eine Hauptwährung (Geld) und zwei Nebenressourcen, die erst später wichtig werden.
+
+| Ressource | Woher | Wofür |
+| --- | --- | --- |
+| Geld | Kartenwert × Grading-Note, beim Einwurf in den Schacht | Upgrades, neue Booster-Sorten |
+| Sammlungspunkte | Erste Kopie jeder Karte | Set-Boni (Set komplett = dauerhafter Multiplikator) |
+| Erfahrung | Schichtende (siehe Prestige) | Talentbaum |
+
+Jeder Booster hat 15 Karten. Die Seltenheit bestimmt den Grundwert, ein Zufallsfaktor von 0,8 bis 1,5 sorgt für Schwankung.
+
+| Seltenheit | Karten pro Pack | Grundwert | Chance pro Slot |
+| --- | --- | --- | --- |
+| Common | 10 | 0,05 $ | fest |
+| Uncommon | 3 | 0,20 $ | fest |
+| Rare | 1 | 2 $ | 87,5 % |
+| Mythic | 1 (statt Rare) | 15 $ | 12,5 % |
+| Foil (beliebige Seltenheit) | 1 Bonus-Slot | Wert × 3 | 1 zu 6 |
+| Special Art | ersetzt eine Karte | 250 $ | 1 zu 500 |
+
+Alle Werte sind Startwerte für das erste Set und wachsen mit jedem neuen Set (siehe Booster-Typen).
+
+## Stockwerke und Booster-Sorten
+
+Die Stockwerke sind die große Fortschrittsachse: jedes hat etwa 1.000-mal so viele Packs wie das vorige, und neue, wertvollere Booster-Sorten. Das nächste Stockwerk öffnet sich erst, wenn 98 % des aktuellen geöffnet sind. Die letzten 2 % räumt später der Saugroboter leer.
+
+| Stockwerk | Packs | Booster-Sorten (Platzhalter) | Wert pro Pack (ca.) |
+| --- | --- | --- | --- |
+| Erdgeschoss | 10.000 | Draft-Booster „Erwachen“ | 3 $ |
+| 1. Stock | 10 Mio. | Set-Booster „Erwachen“, Draft-Booster „Schattenreich“ | 12 bis 60 $ |
+| 2. Stock | 10 Mrd. | Collector-Booster | 400 $ |
+| 3. Stock | 10 Bio. | Vintage-Booster (alte Sets) | 5.000 $ |
+| Dachboden | 1 Billiarde | verstaubte Erstauflagen | 100.000 $ |
+
+Insgesamt liegen gut 1 Billiarde Packs im Laden. Wenn der Dachboden leer ist, ist das Spiel gewonnen: Im Upgrade-Menü erscheint ein letztes, kostenloses Upgrade „Gras anfassen“. Wer es kauft, bekommt das Abschluss-Achievement und wird aus dem Laden entlassen. Weitere Stockwerke (Keller, Lager im Hinterhof) können später als Erweiterung dazukommen.
+
+Innerhalb eines Stockwerks wählt der Spieler, welchen Stapel er öffnet. Wertvollere Sorten bringen mehr Geld pro Pack, öffnen sich aber langsamer.
+
+## Upgrade-Menü
+
+Das Upgrade-Menü ist das Herz des Spiels und in Kategorien (Reiter) geteilt. Die meisten Upgrades sind stufenweise kaufbar, die Kosten steigen je Stufe um den Faktor 1,15.
+
+| Kategorie | Beispiele | Wirkung |
+| --- | --- | --- |
+| Regal | Lange Arme, Einkaufskorb, Rollwagen | Mehr Packs pro Griff: 1 → 5 → 36 (ganze Display) |
+| Öffnen | Flinke Finger, Teppichmesser, Reißmaschine | Öffnungszeit pro Pack −10 % je Stufe, mehrere Packs gleichzeitig |
+| Graden | Lupe, Lichtbox, Prüfmikroskop | Schneller graden, bessere Noten, höherer Noten-Multiplikator |
+| Schacht | Breiterer Schacht, Turbo-Rutsche, Kartenpresse | Mehr Karten pro Wurf, Bonus pro Einwurf |
+| Glück | Gutes Gefühl, Glückssocken, Sechster Sinn | Höhere Chance auf Mythic, Foil, Special Art |
+| Stockwerke | Taschenlampe, Lastenaufzug, Generalschlüssel | Nächstes Stockwerk früher frei, Boni für leere Stockwerke |
+| Automatisierung | siehe nächster Abschnitt | Stationen laufen ohne Klick |
+
+Meilenstein-Upgrades setzen Akzente: zum Beispiel ab 1.000 geöffneten Packs „Alle Commons ×2“, bei komplettem Set „Dieses Set ×3“ oder bei leerem Stockwerk „Alles ×5“. Sie geben dem Menü Tiefe, ohne neue Systeme zu brauchen.
+
+## Automatisierung
+
+Jede der vier Stationen wird einzeln automatisiert, so wird aus dem Klickspiel nach und nach eine Fabrik. Nachschub gibt es nie: jedes geöffnete Pack fehlt dem Laden für immer.
+
+| Station | Erste Automatisierung | Ausbau |
+| --- | --- | --- |
+| Regal | Roboter nimmt Packs aus dem Regal | Förderband bringt die Packs direkt zum Öffnungstisch, mehr Roboter pro Regal |
+| Öffnungstisch | NPC-Helfer öffnet mit, 1 Pack alle 5 Sekunden | Mehr NPCs am Tisch, größere Tische, Reißmaschine |
+| Grading-Station | NPC-Grader bewertet Karten | Scanner-Roboter, bessere Noten durch geschulte NPCs |
+| Schacht | NPC wirft die Karten ein | Rutsche vom Grading direkt in den Schacht |
+
+Die Stationen bilden eine Kette: ist eine zu langsam, staut es sich davor. Der Spieler hilft dort per Klick aus, wo es gerade hakt, und kauft gezielt das Upgrade für den Engpass.
+
+- **Saugroboter:** Räumt automatisch Reste früherer Stockwerke leer, während der Spieler oben weitermacht.
+- **Auto-Upgrade:** Kauft die günstigsten Upgrades selbstständig (an- und abschaltbar).
+- **Offline-Ertrag:** Beim Zurückkommen gibt es den Ertrag der Abwesenheit, anfangs auf 2 Stunden begrenzt, per Upgrade bis 24 Stunden.
+
+Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt kurzzeitig einen Bonus, den Roboter und NPCs nicht bekommen.
+
+## Prestige-Idee: Schichtende
+
+Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Geld und Upgrades werden zurückgesetzt, aber geöffnete Packs bleiben geöffnet: der Laden wird mit jeder Schicht leerer, kein Fortschritt zum Ziel geht verloren.
+
+- **Belohnung:** Erfahrungspunkte, berechnet aus den in dieser Schicht geöffneten Packs (zum Beispiel Wurzel aus Packs / 1 Mio.).
+- **Erfahrung** gibt jeweils +2 % auf Kartenwert und Öffnungstempo und wird in einem eigenen Talentbaum ausgegeben.
+- **Talentbaum:** Startgeld, erster NPC-Helfer von Anfang an, freigeschaltete Stockwerke bleiben offen, höhere Mythic-Chance.
+- **Was immer bleibt:** geöffnete Packs, freigeschaltete Stockwerke und die Sammlung (Set-Boni).
+
+## Offene Fragen und nächste Schritte
+
+- [ ] Arbeitstitel festlegen („Pack Rush“ ist nur ein Platzhalter).
+- [ ] Sollen Karten einzeln sichtbar sein (mit Namen und Bild) oder reicht eine Zusammenfassung pro Pack?
+- [ ] Grafik: einfache Formen und Farben zum Start, oder gleich gezeichnete Karten?
+- [ ] Technik: reines HTML/JavaScript oder ein Framework wie React? Speicherstand im Browser (localStorage).
+- [ ] Erster Prototyp: ein Regal, Öffnen per Klick, Geldanzeige, drei Upgrades. Danach alle vier Stationen, Stockwerke und Automatisierung.

@@ -41,6 +41,17 @@ export const TERMINAL = { x: -3.5, z: 27.8, ry: 0.5 };
 export const PLAYER_START = { x: 0, z: 25 };
 export const BREAK_AREA = { x: -7, z: 27.5 }; // hier warten Helfer ohne Platz
 
+// Deko beim Eingang: Kasse, Vitrine, Kartons [x, z, y, w, h, d, Aufdruck], Pflanzen [x, z, Größe]
+export const DECOR = {
+  counter: { x: 11, z: 28.6 },
+  showcase: { x: -14, z: 29.2 },
+  boxes: [
+    [-28.9, 28.9, 0, 0.7, 0.5, 0.55, 'ERWACHEN'], [-28.85, 28.9, 0.5, 0.6, 0.45, 0.5, ''], [-28.1, 29.2, 0, 0.6, 0.5, 0.5, 'ERWACHEN'],
+    [29.0, 28.8, 0, 0.7, 0.55, 0.6, 'ERWACHEN'], [29.0, 28.8, 0.55, 0.6, 0.4, 0.5, ''], [28.2, 29.2, 0, 0.55, 0.45, 0.5, 'SCHATTENREICH'],
+  ],
+  plants: [[-29.4, 18, 1.1], [29.4, 14, 1.0], [-2.4, ROOM.minZ + 0.5, 0.9], [2.4, ROOM.minZ + 0.5, 0.9], [-19.5, 29.4, 1.0], [19.5, 29.4, 1.0]],
+};
+
 /**
  * Stationstypen. Maße in Metern (w entlang lokal x, d entlang lokal z).
  * Der Spieler arbeitet von vorne (+z lokal). Sitzplätze sind Stehplätze der Helfer.
@@ -93,6 +104,11 @@ export const RESERVED = [
   boxRect(CHUTE_DROP.x, CHUTE.z, 2.0, 2.0),
   boxRect(TERMINAL.x, TERMINAL.z, 1.3, 1.3),
   boxRect(PLAYER_START.x, PLAYER_START.z + 2, 1.5, 3),
+  boxRect(BREAK_AREA.x, BREAK_AREA.z - 0.8, 2.2, 1.8),
+  boxRect(DECOR.counter.x, DECOR.counter.z, 1.7, 0.6),
+  boxRect(DECOR.showcase.x, DECOR.showcase.z, 1.3, 0.5),
+  boxRect(-28.6, 29, 1, 1), boxRect(28.6, 29, 1, 1),
+  ...DECOR.plants.map(([x, z]) => boxRect(x, z, 0.4, 0.4)),
 ];
 
 /** Grund, warum eine Station hier nicht stehen darf, oder null. */

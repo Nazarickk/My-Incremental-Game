@@ -49,6 +49,11 @@ export function bakeStatic(roots, scene) {
     m.renderOrder = order;
     m.matrixAutoUpdate = false;
     m.raycast = () => {};
+    // Schatten wie bei den Originalen (Leuchtflächen und einfache Materialien werfen keine)
+    const basic = mat.isMeshBasicMaterial || mat.transparent;
+    m.castShadow = !basic && !(mat.emissiveIntensity > 1);
+    m.receiveShadow = !basic;
+    if (mat.transparent) m.userData.noAO = true;
     scene.add(m);
   }
 }

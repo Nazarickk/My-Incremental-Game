@@ -18,6 +18,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
+import * as hype from './hype.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
@@ -186,7 +187,14 @@ function stationPoint(s, local, dy = 0) {
 }
 
 // ---------- Spieler ----------
-const player = { pos: new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z), yaw: 0, pitch: -0.08, bob: 0, radius: 0.3 };
+const player = { pos: new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z), yaw: 0, pitch: -0.08, bob: 0, radius: 0.3,
+  vel: new THREE.Vector2(), phase: 0, stepNo: 0, roll: 0, fov: 72, swayX: 0, swayY: 0, lookX: 0, lookY: 0 };
+// Kamera-Wackeln und Zoom-Stoß bei großen Treffern
+const shake = { t: 0, dur: 1, amp: 0, punch: 0 };
+function kick(amp, dur, punch = 0) {
+  if (amp >= shake.amp * (shake.t / shake.dur)) { shake.amp = amp; shake.dur = dur; shake.t = dur; }
+  shake.punch = Math.max(shake.punch, punch);
+}
 const keys = new Set();
 let locked = false;
 let dragMode = false;
@@ -203,6 +211,7 @@ camera.add(view);
 const hand = makeHand(); view.add(hand);
 hand.rotation.set(0.25, 0.25, 0.08);
 hand.position.set(0, -0.02, 0.02);
+let ripLift = 0;
 let handBack = 1; // 0 = Handfläche oben, 1 = Handrücken oben (leere Hand)
 const heldPacks = new THREE.Group(); heldPacks.position.set(0, 0.0, -0.01); heldPacks.rotation.set(0.25, 0.25, 0.08); view.add(heldPacks);
 for (let i = 0; i < 8; i++) {
@@ -217,11 +226,27 @@ const heldCards = part(new THREE.BoxGeometry(0.08, 1, 0.11), toon(0xfbf7ee, { ro
 heldCards.rotation.set(0.25, 0.25, 0.08);
 heldCards.visible = false;
 view.traverse((o) => { o.renderOrder = 10; o.castShadow = false; o.userData.noAO = true; });
+// Lichtblitz aus dem Pack in der Hand (Farbe je Treffer-Stufe)
+const handLight = new THREE.PointLight(0xffffff, 0, 4, 1.5);
+handLight.position.set(0.1, 0.1, -0.25);
+camera.add(handLight);
+let handLightE = 0;
 
 function updateViewmodel(dt, moving) {
-  player.bob += dt * (moving ? 10 : 2);
-  view.position.y = -0.24 + Math.sin(player.bob) * (moving ? 0.012 : 0.004);
-  view.position.x = 0.26 + Math.cos(player.bob * 0.5) * (moving ? 0.01 : 0.002);
+  // Hand schwingt im Schrittrhythmus (Phase aus movePlayer) und atmet leicht im Stand
+  player.bob += dt * 2;
+  const amt = Math.min(1.3, player.vel.length() / 4.5);
+  const idle = Math.sin(player.bob) * 0.004 * (1 - Math.min(1, amt));
+  // Hand hängt der Mausbewegung etwas hinterher
+  player.swayX += (player.lookX * 0.012 - player.swayX) * Math.min(1, dt * 8);
+  player.swayY += (player.lookY * 0.012 - player.swayY) * Math.min(1, dt * 8);
+  player.lookX *= Math.max(0, 1 - dt * 14); player.lookY *= Math.max(0, 1 - dt * 14);
+  view.position.y = -0.24 - Math.abs(Math.sin(player.phase)) * 0.016 * amt + 0.008 * amt + idle + Math.max(-0.03, Math.min(0.03, player.swayY));
+  view.position.x = 0.26 + Math.sin(player.phase) * 0.012 * amt + Math.max(-0.04, Math.min(0.04, player.swayX));
+  view.rotation.z = -Math.sin(player.phase) * 0.03 * amt + Math.max(-0.1, Math.min(0.1, player.swayX * 2));
+  view.rotation.x = Math.max(-0.08, Math.min(0.08, player.swayY * 2));
+  handLightE = Math.max(0, handLightE - dt * 2.2);
+  handLight.intensity = handLightE * handLightE * 18;
   const h = st.hands;
   const packs = h.kind === 'packs' ? Math.min(8, Math.ceil(h.n / Math.max(1, S.carry / 8))) : 0;
   heldPacks.children.forEach((p, i) => { p.visible = i < packs; });
@@ -230,7 +255,15 @@ function updateViewmodel(dt, moving) {
   handBack += ((empty ? 1 : 0) - handBack) * Math.min(1, dt * 9);
   hand.userData.setBack(Math.min(1, Math.max(0, handBack)));
   // Packs wackeln, während sie in der Hand aufgerissen werden
-  heldPacks.rotation.z = 0.08 + (st.inProgress.length ? Math.sin(performance.now() / 30) * 0.12 : 0);
+  // Packs werden beim Aufreißen angehoben und zittern immer stärker, je näher das Aufreißen ist
+  const rip = st.inProgress.length ? Math.max(0, Math.min(1, 1 - st.inProgress[0].t / Math.max(0.05, S.openTime))) : 0;
+  ripLift += ((st.inProgress.length ? 1 : 0) - ripLift) * Math.min(1, dt * 12);
+  const now = performance.now();
+  const jit = st.inProgress.length ? 0.04 + rip * rip * 0.18 : 0;
+  heldPacks.rotation.z = 0.08 + Math.sin(now / 26) * jit;
+  heldPacks.rotation.x = 0.25 - ripLift * 0.35 + Math.sin(now / 37) * jit * 0.5;
+  heldPacks.position.set(-ripLift * 0.03, ripLift * 0.05, ripLift * 0.04);
+  if (st.inProgress.length && S.openTime > 0.25 && Math.random() < dt * (6 + rip * 18)) ui.sfx.crinkle();
   if (h.kind === 'graded') {
     heldCards.visible = true;
     heldCards.material = toon(0xd8f5d0, { roughness: 0.6 });
@@ -324,6 +357,8 @@ window.addEventListener('mousemove', (e) => {
     const k = locked ? 0.0022 : 0.005;
     player.yaw -= e.movementX * k;
     player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * k));
+    player.lookX -= Math.max(-60, Math.min(60, e.movementX)) * k * 0.6;
+    player.lookY += Math.max(-60, Math.min(60, e.movementY)) * k * 0.6;
     dragDist += Math.abs(e.movementX) + Math.abs(e.movementY);
   }
 });
@@ -432,6 +467,10 @@ const CHEATS = [
       st.stats.opened += n;
     }],
   ]],
+  ['Highlights testen (öffnet ein Pack mit dieser Stufe)', [1, 2, 3, 4, 5].map((t) => [hype.TIERS[t].name.replace('!', ''), () => {
+    toggleCheat(false);
+    setTimeout(() => { forceTier = t; finishOpen(null, 1); forceTier = null; }, 350);
+  }])],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {
       for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
@@ -601,18 +640,58 @@ function movePlayer(dt) {
   if (keys.has('KeyD')) s += 1;
   if (keys.has('ArrowLeft')) player.yaw += dt * 2.2;
   if (keys.has('ArrowRight')) player.yaw -= dt * 2.2;
-  const moving = (f || s) && !menuOpen;
-  if (moving) {
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7 : 4.5;
+  const wants = (f || s) && !menuOpen;
+  const running = wants && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  // Beschleunigen und Abbremsen statt sofortiger Geschwindigkeit: wirkt wie ein Körper mit Gewicht
+  let wx = 0, wz = 0;
+  if (wants) {
+    const speed = running ? 7 : 4.5;
     const len = Math.hypot(f, s);
-    const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
-    player.pos.x += ((-sin * f + cos * s) / len) * speed * dt;
-    player.pos.z += ((-cos * f - sin * s) / len) * speed * dt;
-    collide(player.pos);
+    const ys = Math.sin(player.yaw), yc = Math.cos(player.yaw);
+    wx = ((-ys * f + yc * s) / len) * speed;
+    wz = ((-yc * f - ys * s) / len) * speed;
   }
-  camera.position.set(player.pos.x, 1.6 + (moving ? Math.abs(Math.sin(player.bob)) * 0.04 : 0), player.pos.z);
-  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
-  return moving;
+  const acc = Math.min(1, dt * (wants ? 9 : 11));
+  player.vel.x += (wx - player.vel.x) * acc;
+  player.vel.y += (wz - player.vel.y) * acc;
+  const sp = player.vel.length();
+  if (sp > 0.02) {
+    const ox = player.pos.x, oz = player.pos.z;
+    player.pos.x += player.vel.x * dt;
+    player.pos.z += player.vel.y * dt;
+    collide(player.pos);
+    // an Wänden/Regalen nicht weiter „drücken“
+    if (dt > 0) { player.vel.x = (player.pos.x - ox) / dt; player.vel.y = (player.pos.z - oz) / dt; }
+  } else player.vel.set(0, 0);
+  // Schrittzyklus: eine Phase π = ein Schritt (Schrittlänge ~0,75 m gehen, ~1,05 m rennen)
+  const stride = running ? 1.05 : 0.75;
+  const prev = player.phase;
+  player.phase += (sp * dt / stride) * Math.PI;
+  if (sp < 0.3) player.phase += ((Math.round(player.phase / Math.PI) * Math.PI) - player.phase) * Math.min(1, dt * 6); // Füße zusammen
+  if (Math.floor(player.phase / Math.PI) > Math.floor(prev / Math.PI) && sp > 1) ui.sfx.step(player.stepNo++, sp > 5.5);
+  const amt = Math.min(1.3, sp / 4.5);
+  const bobY = -Math.abs(Math.sin(player.phase)) * 0.045 * amt + 0.02 * amt;
+  const bobX = Math.sin(player.phase) * 0.025 * amt;
+  // leichte Neigung beim Seitwärtsgehen
+  const side = sp > 0.1 ? (player.vel.x * Math.cos(player.yaw) - player.vel.y * Math.sin(player.yaw)) / 7 : 0;
+  player.roll += (-side * 0.035 - player.roll) * Math.min(1, dt * 6);
+  // Beim Rennen etwas weiteres Blickfeld
+  const wantFov = 72 + (sp > 5.2 ? 6 : 0) - shake.punch * 8;
+  player.fov += (wantFov - player.fov) * Math.min(1, dt * 5);
+  shake.punch = Math.max(0, shake.punch - dt * 1.6);
+  if (Math.abs(camera.fov - player.fov) > 0.01) { camera.fov = player.fov; camera.updateProjectionMatrix(); }
+  // Kamerawackeln bei großen Treffern
+  let sx = 0, sy = 0, sr = 0;
+  if (shake.t > 0) {
+    shake.t = Math.max(0, shake.t - dt);
+    const a = shake.amp * (shake.t / shake.dur);
+    const n = performance.now() / 1000;
+    sx = (Math.sin(n * 47) + Math.sin(n * 83)) * 0.5 * a; sy = (Math.sin(n * 59) + Math.sin(n * 71)) * 0.5 * a; sr = Math.sin(n * 39) * a * 0.6;
+  }
+  const cos = Math.cos(player.yaw), sin = Math.sin(player.yaw);
+  camera.position.set(player.pos.x + cos * bobX, 1.6 + bobY, player.pos.z - sin * bobX);
+  camera.rotation.set(player.pitch + sx, player.yaw + sy, player.roll + Math.sin(player.phase) * 0.006 * amt + sr, 'YXZ');
+  return sp > 0.3;
 }
 
 // ---------- Interaktion ----------
@@ -704,7 +783,7 @@ function ripInHand(fromHold = false) {
     st.inProgress.push({ t: S.openTime, n });
   }
   if (!h.n) clearHands();
-  if (!quiet) ui.sfx.rip();
+  if (!quiet) ui.sfx.rip(comboN);
   return true;
 }
 
@@ -858,6 +937,27 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
   setTimeout(() => burst(world.chute.mouth, Math.min(10, 3 + n / 10), 0xffe066, 1.5, true), 700);
 }
 
+// Glücksdruck-Grenze: so viele Packs ohne Mythic, dann kommt eine sicher (Erwartung sonst ~8 Packs)
+const PITY = 30;
+let comboN = 0, comboAt = 0;
+let forceTier = null; // nur Dev-Cheat
+const TIER_HEX = [0xffffff, 0xffcf40, 0xff7a1a, 0xc23bff, 0xff5df0, 0xffe066];
+/** 3D-Teil eines großen Treffers: Lichtblitz aus der Hand, Kamerastoß, Karten-/Münzfontäne. */
+function bigMoment(tier) {
+  if (tier < 1) return;
+  handLight.color.setHex(TIER_HEX[tier]);
+  handLightE = Math.min(1.6, 0.6 + tier * 0.22);
+  kick([0, 0.004, 0.012, 0.022, 0.032, 0.045][tier], [0, 0.25, 0.45, 0.8, 1.1, 1.6][tier], [0, 0.15, 0.35, 0.6, 0.85, 1][tier]);
+  if (tier >= 2) {
+    // Funken-/Kartenfontäne ein Stück vor dem Spieler (nicht direkt vor der Linse)
+    const dir = camera.getWorldDirection(new THREE.Vector3()); dir.y = 0; dir.normalize();
+    const p = camera.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, 2.2);
+    p.y = 0.9;
+    burst(p, [0, 0, 10, 22, 36, 60][tier], TIER_HEX[tier], 2.2, true, 0.35);
+    if (tier >= 4) setTimeout(() => burst(p, 30, 0xffe066, 3, true, 0.3), 400);
+  }
+}
+
 /** `n` Packs fertig geöffnet. Spieler-Karten (table = null) gehen in die Kartentasche, NPC-Karten in die Tisch-Ablage. */
 function finishOpen(table, n = 1) {
   const byPlayer = !table;
@@ -866,10 +966,21 @@ function finishOpen(table, n = 1) {
   let god = false;
   let packs = n;
   for (let i = 0; i < n; i++) if (S.bonusPack && Math.random() < S.bonusPack) packs++;
+  let pityHit = false;
   for (let i = 0; i < packs; i++) {
     const lucky = st.streak > 0;
     if (lucky) st.streak--;
-    const cards = openPack(lucky ? luckyStats(S) : S);
+    // Glücksdruck: nach PITY Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
+    const forced = byPlayer && (st.dry || 0) >= PITY;
+    const base = lucky ? luckyStats(S) : S;
+    let cards = openPack(forced ? { ...base, mythic: 1 } : base);
+    if (forceTier != null && i === 0) {
+      const boost = [{}, { foil: 0.5, extraRare: 0.5 }, { mythic: 1 }, { mythic: 1, foil: 0.9 }, { special: 1 }, { godPack: 1, special: 0.2 }][forceTier];
+      for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack({ ...S, ...boost });
+    }
+    if (byPlayer) {
+      if (cards.some((c) => c.r === 'M' || c.r === 'S')) { if (forced) pityHit = true; st.dry = 0; } else st.dry = (st.dry || 0) + 1;
+    }
     if (S.streak && cards.some((c) => c.r === 'M' || c.r === 'S')) st.streak = S.streak;
     if (cards.god) god = true;
     all.push(...cards);
@@ -887,9 +998,24 @@ function finishOpen(table, n = 1) {
   }
   if (quiet) return;
   if (packs > n && byPlayer) ui.floatText(`+${packs - n} Bonus-Pack!`, window.innerWidth / 2, window.innerHeight / 2 - 80, 'pack');
-  if (god) { ui.banner('GÖTTERPACK!', 'Jede Karte in diesem Pack ist Rare oder besser.'); ui.sfx.mythic(); }
+  if (god && !byPlayer) { ui.banner('GÖTTERPACK!', 'Jede Karte in diesem Pack ist Rare oder besser.'); ui.sfx.mythic(); }
+  else if (god) ui.toast('GÖTTERPACK! Jede Karte ist Rare oder besser.', 'good');
   if (byPlayer) {
-    ui.revealPack(shown, fresh);
+    // Combo: Packs kurz hintereinander
+    const now = performance.now();
+    comboN = now - comboAt < 2500 ? comboN + n : n;
+    comboAt = now;
+    hype.combo(comboN);
+    const top = shown.reduce((a, b) => (b.v > a.v ? b : a));
+    const record = st.stats.opened > 20 && top.v > (st.stats.bestPull || 0) && (top.r === 'M' || top.r === 'S');
+    if (top.v > (st.stats.bestPull || 0)) st.stats.bestPull = top.v;
+    const fast = S.openTime < 0.35 || n > 1 || comboN >= 15;
+    if (pityHit) ui.toast('Glücksdruck entladen: Mythic garantiert!', 'good');
+    hype.reveal(shown, {
+      fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
+      onBig: (tier) => bigMoment(tier),
+    });
+    hype.pity(st.dry || 0, PITY, st.stats.opened > 3);
     const other = [...fresh].filter((c) => !shown.includes(c));
     if (other.length) ui.toast(`Neu im Album: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''}`);
   } else if (fresh.size) ui.toast(`Neu im Album: ${cardName([...fresh].sort((a, b) => b.v - a.v)[0])}`);
@@ -943,9 +1069,9 @@ function makeParticleSystem() {
 function burstCard(pos, hex) {
   particles.spawn(pos, new THREE.Color(hex).getHex(), new THREE.Vector3((Math.random() - 0.5) * 2.5, 2 + Math.random() * 2, (Math.random() - 0.5) * 2.5), 0.9);
 }
-function burst(pos, n, hex, speed = 2, coin = false) {
+function burst(pos, n, hex, speed = 2, coin = false, size = coin ? 0.8 : 1) {
   for (let i = 0; i < n; i++) {
-    particles.spawn(pos, hex, new THREE.Vector3((Math.random() - 0.5) * speed, 1.5 + Math.random() * speed, (Math.random() - 0.5) * speed), 0.8, coin ? 0.8 : 1);
+    particles.spawn(pos, hex, new THREE.Vector3((Math.random() - 0.5) * speed, 1.5 + Math.random() * speed, (Math.random() - 0.5) * speed), 0.8, size);
   }
 }
 

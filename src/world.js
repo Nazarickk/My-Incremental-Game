@@ -1,24 +1,12 @@
-// Der Laden: Raum, Regale voller Packs, die vier Stationen, Tür zum 1. Stock.
+// Der Laden: Raum, Regalreihen voller Packs, Schacht in der Wand, Tür zum 1. Stock
+// und die Modelle der platzierbaren Stationen. Wo etwas steht, regelt layout.js.
 import * as THREE from 'three';
 import { toon, part, outline, Label } from './toon.js';
-import { SHELF_COUNT, PACKS_PER_SHELF, COLORS } from './state.js';
+import { PACKS_PER_SHELF, COLORS } from './state.js';
+import { ROOM, SHELF_PLACES, DOOR, CHUTE, TERMINAL } from './layout.js';
+import { bakeStatic } from './bake.js';
 
-export const ROOM = { minX: -12, maxX: 12, minZ: -10, maxZ: 10, h: 4.2 };
-
-// Stationen in einer Reihe, Gang für Roboter bei z = -3.
-export const SPOTS = {
-  table: new THREE.Vector3(-4, 0, 0.5),
-  grading: new THREE.Vector3(0, 0, 0.5),
-  chute: new THREE.Vector3(4, 0, 0.5),
-  corridorZ: -3,
-  robotDrop: new THREE.Vector3(-5.7, 0, -0.55),
-  openers: [[-4.9, -0.45], [-4.2, -0.45], [-3.5, -0.45], [-2.8, -0.45], [-5.8, 0.35], [-5.8, 1.0]],
-  graders: [[-0.45, -0.45], [0.45, -0.45], [-1.3, 0.0], [1.3, 0.0]],
-  graderPickup: new THREE.Vector3(-2.35, 0, 0.75),
-  runnerPickup: new THREE.Vector3(1.35, 0, 0.95),
-  runnerDrop: new THREE.Vector3(3.0, 0, 0.6),
-  playerStart: new THREE.Vector3(0, 0, 7),
-};
+export { ROOM };
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -159,24 +147,26 @@ export function buildWorld(scene) {
   PACK_MATS = packMaterials();
   const hits = [];
   const colliders = [];
+  const RW = ROOM.maxX - ROOM.minX, RD = ROOM.maxZ - ROOM.minZ;
+  const static_ = []; // wird am Ende zu wenigen Meshes zusammengefasst
 
   // ---------- Raum ----------
   const ft = floorTexture();
   ft.wrapS = ft.wrapT = THREE.RepeatWrapping;
-  ft.repeat.set(12, 10);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 20), toon(0xffffff, { map: ft }));
+  ft.repeat.set(RW / 2, RD / 2);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), toon(0xffffff, { map: ft }));
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(24, 20), toon(0xfff3e0));
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), toon(0xfff3e0));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = ROOM.h;
   scene.add(ceil);
   const wallMat = toon(0xbfe3ff);
   const sideMat = toon(0xffd6e7);
   const walls = [
-    [24, [0, ROOM.h / 2, -10], 0, wallMat],
-    [24, [0, ROOM.h / 2, 10], Math.PI, wallMat],
-    [20, [-12, ROOM.h / 2, 0], Math.PI / 2, sideMat],
-    [20, [12, ROOM.h / 2, 0], -Math.PI / 2, sideMat],
+    [RW, [0, ROOM.h / 2, ROOM.minZ], 0, wallMat],
+    [RW, [0, ROOM.h / 2, ROOM.maxZ], Math.PI, wallMat],
+    [RD, [ROOM.minX, ROOM.h / 2, 0], Math.PI / 2, sideMat],
+    [RD, [ROOM.maxX, ROOM.h / 2, 0], -Math.PI / 2, sideMat],
   ];
   for (const [w, p, ry, m] of walls) {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, ROOM.h), m);
@@ -186,47 +176,150 @@ export function buildWorld(scene) {
   }
   // Deckenlampen
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfffbe6 });
-  for (let x = -8; x <= 8; x += 8) for (let z = -6; z <= 6; z += 6) {
+  const lamps = new THREE.Group(); scene.add(lamps); static_.push(lamps);
+  for (let x = ROOM.minX + 5; x < ROOM.maxX; x += 8) for (let z = ROOM.minZ + 4; z < ROOM.maxZ; z += 6) {
     const l = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.08, 24), lampMat);
-    l.position.set(x, ROOM.h - 0.05, z); outline(l, 0.03); scene.add(l);
+    l.position.set(x, ROOM.h - 0.05, z); outline(l, 0.03); lamps.add(l);
   }
   // Poster
   const posters = [
-    ['ERWACHEN', 'Jetzt neu!', 20, [-11.95, 2.6, 4.5], Math.PI / 2],
-    ['SCHATTEN-', 'REICH bald!', 260, [11.95, 2.6, 4.5], -Math.PI / 2],
-    ['FOILS!', '1 zu 6', 180, [-4, 2.4, 9.95], Math.PI],
-    ['MYTHIC', 'Jagd!', 320, [4, 2.4, 9.95], Math.PI],
+    ['ERWACHEN', 'Jetzt neu!', 20, [ROOM.minX + 0.05, 2.6, 8], Math.PI / 2],
+    ['SCHATTEN-', 'REICH bald!', 260, [ROOM.maxX - 0.05, 2.6, 3], -Math.PI / 2],
+    ['FOILS!', '1 zu 6', 180, [-8, 2.4, ROOM.maxZ - 0.05], Math.PI],
+    ['MYTHIC', 'Jagd!', 320, [8, 2.4, ROOM.maxZ - 0.05], Math.PI],
   ];
   for (const [t, s, hue, p, ry] of posters) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.55), toon(0xffffff, { map: posterTexture(t, s, hue) }));
     m.position.set(...p); m.rotation.y = ry; scene.add(m);
   }
 
-  // ---------- Regale ----------
-  const shelfPlaces = [
-    [-9.3, -9.62, 0], [-6.55, -9.62, 0], [6.55, -9.62, 0], [9.3, -9.62, 0],
-    [-11.62, -6.0, Math.PI / 2], [-11.62, -3.2, Math.PI / 2], [-11.62, 3.0, Math.PI / 2],
-    [11.62, -6.0, -Math.PI / 2], [11.62, -3.2, -Math.PI / 2], [11.62, 3.0, -Math.PI / 2],
-  ];
+  // ---------- Regalreihen ----------
   const shelves = [];
-  for (let i = 0; i < SHELF_COUNT; i++) {
-    const [x, z, ry] = shelfPlaces[i];
+  SHELF_PLACES.forEach(([x, z, ry], i) => {
     const s = buildShelf(i);
     s.group.position.set(x, 0, z);
     s.group.rotation.y = ry;
     scene.add(s.group);
     s.group.updateMatrixWorld(true);
-    s.front = new THREE.Vector3(0, 0, 1.05).applyMatrix4(s.group.matrixWorld);
+    s.front = new THREE.Vector3(0, 0, 0.95).applyMatrix4(s.group.matrixWorld);
     s.idx = i;
     hits.push(s.hit);
-    const across = Math.abs(ry) > 0.1;
-    colliders.push(across ? boxCollider(x, z, 0.4, 1.35) : boxCollider(x, z, 1.35, 0.4));
+    colliders.push(boxCollider(x, z, 1.35, 0.32));
+    static_.push(s.group);
     shelves.push(s);
-  }
+  });
+  // Reihenschilder über den Doppelreihen
+  const rowNames = ['A', 'B', 'C', 'D', 'E'];
+  [[-19.62, 0], [-14, 1], [-8, 2]].forEach(([z, k]) => {
+    for (const side of [-1, 1]) {
+      const sign = new Label(1.4, 0.5, { bg: '#ffe066' });
+      sign.set(`Reihe ${rowNames[k]}${side < 0 ? 'L' : 'R'}`);
+      sign.sprite.position.set(side * 14.35, 3.0, z + (k === 0 ? 0.6 : 0));
+      scene.add(sign.sprite);
+    }
+  });
 
-  // ---------- Öffnungstisch ----------
-  const T = SPOTS.table;
-  const table = new THREE.Group(); table.position.copy(T); scene.add(table);
+  // ---------- Schacht in der rechten Wand ----------
+  const chute = new THREE.Group();
+  chute.position.set(CHUTE.x, 0, CHUTE.z); chute.rotation.y = CHUTE.ry; scene.add(chute);
+  // Mauerkasten mit Einwurf-Öffnung (lokal: +z zeigt in den Raum)
+  part(new THREE.BoxGeometry(2.4, 2.6, 0.35), 0x5b6b8c, [0, 1.3, 0.05], 0.025, chute);
+  part(new THREE.BoxGeometry(2.0, 0.12, 0.5), 0xffc93c, [0, 0.82, 0.2], 0.02, chute); // Ablagekante
+  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.75), new THREE.MeshBasicMaterial({ color: 0x1d1630 }));
+  mouth.position.set(0, 1.3, 0.231); chute.add(mouth);
+  part(new THREE.BoxGeometry(1.8, 0.1, 0.12), 0xff5d8f, [0, 1.72, 0.24], 0.015, chute);
+  part(new THREE.BoxGeometry(1.8, 0.1, 0.12), 0xff5d8f, [0, 0.88, 0.24], 0.015, chute);
+  part(new THREE.BoxGeometry(0.1, 0.9, 0.12), 0xff5d8f, [-0.85, 1.3, 0.24], 0.015, chute);
+  part(new THREE.BoxGeometry(0.1, 0.9, 0.12), 0xff5d8f, [0.85, 1.3, 0.24], 0.015, chute);
+  // Klappe, die beim Einwerfen aufschwingt
+  const flapPivot = new THREE.Group(); flapPivot.position.set(0, 1.67, 0.25); chute.add(flapPivot);
+  part(new THREE.BoxGeometry(1.58, 0.72, 0.04), 0xc0c6d8, [0, -0.36, 0], 0.012, flapPivot);
+  // Warnstreifen am Boden
+  for (let i = 0; i < 5; i++) {
+    part(new THREE.BoxGeometry(0.35, 0.02, 1.2), i % 2 ? 0x2b2140 : 0xffc93c, [-0.8 + i * 0.4, 0.01, 1.0], 0, chute);
+  }
+  const chuteLabel = new Label(1.8, 0.55, { bg: '#fff0b3' }); chuteLabel.sprite.position.set(0, 3.05, 0.4); chute.add(chuteLabel.sprite);
+  chuteLabel.set('SCHACHT  $');
+  const chuteHit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 1.2), new THREE.MeshBasicMaterial());
+  chuteHit.visible = false; chuteHit.position.set(0, 1.1, 0.5); chuteHit.userData = { kind: 'chute' }; chute.add(chuteHit);
+  hits.push(chuteHit);
+  colliders.push(boxCollider(CHUTE.x, CHUTE.z, 0.35, 1.25));
+
+  // ---------- Upgrade-Terminal ----------
+  const term = new THREE.Group(); term.position.set(TERMINAL.x, 0, TERMINAL.z); term.rotation.y = TERMINAL.ry; scene.add(term);
+  part(new THREE.BoxGeometry(0.7, 1.1, 0.5), 0x4fb3ff, [0, 0.55, 0], 0.025, term);
+  const screenBox = part(new THREE.BoxGeometry(0.9, 0.6, 0.12), 0x2b2140, [0, 1.4, 0], 0.025, term);
+  screenBox.rotation.x = -0.25;
+  const { tex: scrTex } = canvasTex(256, 160, (ctx, w, h) => {
+    ctx.fillStyle = '#1f6f5c'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b6ffe9'; ctx.font = '900 40px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('UPGRADES', w / 2, 70);
+    ctx.font = '700 24px "Trebuchet MS", sans-serif'; ctx.fillText('klicken oder [U]', w / 2, 115);
+  });
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshBasicMaterial({ map: scrTex }));
+  scr.position.z = 0.065; screenBox.add(scr);
+  const termHit = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.8), new THREE.MeshBasicMaterial());
+  termHit.visible = false; termHit.position.y = 1; termHit.userData = { kind: 'terminal' }; term.add(termHit);
+  hits.push(termHit);
+  colliders.push(boxCollider(TERMINAL.x, TERMINAL.z, 0.5, 0.5));
+
+  // ---------- Tür zum 1. Stock + Riesen-Zähler ----------
+  const door = new THREE.Group(); door.position.set(DOOR.x, 0, DOOR.z); scene.add(door);
+  part(new THREE.BoxGeometry(0.25, 2.9, 0.3), 0x6a4c93, [-1.25, 1.45, 0], 0.02, door);
+  part(new THREE.BoxGeometry(0.25, 2.9, 0.3), 0x6a4c93, [1.25, 1.45, 0], 0.02, door);
+  part(new THREE.BoxGeometry(2.75, 0.25, 0.3), 0x6a4c93, [0, 2.95, 0], 0.02, door);
+  const dark = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 2.85), toon(0x3a2f5c));
+  dark.position.set(0, 1.42, -0.02); door.add(dark);
+  for (let i = 0; i < 6; i++) part(new THREE.BoxGeometry(2.2, 0.2, 0.4), 0xb08968, [0, 0.1 + i * 0.22, 0.02], 0, door);
+  const gate = new THREE.Group(); door.add(gate);
+  for (let i = -4; i <= 4; i++) part(new THREE.CylinderGeometry(0.035, 0.035, 2.8, 8), 0xc0c6d8, [i * 0.25, 1.4, 0.12], 0.012, gate);
+  part(new THREE.BoxGeometry(2.3, 0.08, 0.06), 0xc0c6d8, [0, 2.2, 0.12], 0.012, gate);
+  part(new THREE.BoxGeometry(2.3, 0.08, 0.06), 0xc0c6d8, [0, 0.6, 0.12], 0.012, gate);
+  const lock = part(new THREE.BoxGeometry(0.35, 0.3, 0.12), 0xffc93c, [0, 1.35, 0.2], 0.015, gate);
+  part(new THREE.TorusGeometry(0.11, 0.035, 8, 16, Math.PI), 0xc0c6d8, [0, 0.16, 0], 0.01, lock);
+  const doorLabel = new Label(1.6, 0.45, { bg: '#ffe0f0' }); doorLabel.sprite.position.set(0, 3.15, 0.3); door.add(doorLabel.sprite);
+  const doorHit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.9, 0.6), new THREE.MeshBasicMaterial());
+  doorHit.visible = false; doorHit.position.set(0, 1.45, 0.2); doorHit.userData = { kind: 'door' }; door.add(doorHit);
+  hits.push(doorHit);
+
+  const counter = canvasTex(1024, 200, () => {});
+  const counterMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 1.29), new THREE.MeshBasicMaterial({ map: counter.tex, transparent: true }));
+  counterMesh.position.set(DOOR.x, 4.1, DOOR.z + 0.1);
+  scene.add(counterMesh);
+  const counterSign = {
+    value: null,
+    set(n, text) {
+      if (n === this.value) return;
+      this.value = n;
+      const ctx = counter.canvas.getContext('2d');
+      const W = 1024, H = 200;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#2b2140'; ctx.beginPath(); ctx.roundRect(8, 8, W - 16, H - 16, 40); ctx.fill();
+      ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.roundRect(22, 22, W - 44, H - 44, 30); ctx.fill();
+      ctx.fillStyle = '#2b2140'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '900 92px "Trebuchet MS", sans-serif';
+      ctx.fillText(text, W / 2, H / 2 + 4);
+      counter.tex.needsUpdate = true;
+    },
+  };
+  colliders.push(boxCollider(DOOR.x, DOOR.z + 0.05, 1.4, 0.3));
+
+  // Statische Teile (Regalgestelle, Lampen) zu wenigen Meshes zusammenfassen: spart Draw-Calls
+  bakeStatic(static_, scene);
+
+  return {
+    hits, colliders, shelves,
+    chute: { group: chute, label: chuteLabel, flap: flapPivot, open: 0 },
+    door: { group: door, gate, label: doorLabel },
+    counterSign,
+  };
+}
+
+// ---------- Platzierbare Stationen ----------
+
+/** Öffnungstisch (lokal: Spieler steht vorne bei +z). */
+function buildTable() {
+  const table = new THREE.Group();
   part(new THREE.BoxGeometry(2.5, 0.12, 1.1), 0xd4955c, [0, 0.86, 0], 0.025, table);
   for (const [x, z] of [[-1.1, -0.45], [1.1, -0.45], [-1.1, 0.45], [1.1, 0.45]])
     part(new THREE.CylinderGeometry(0.06, 0.05, 0.82, 10), 0x8a5a34, [x, 0.41, z], 0.015, table);
@@ -248,7 +341,7 @@ export function buildWorld(scene) {
       im.setMatrixAt(slot, m4);
       pileSlots.push([mi, slot]);
     }
-    pileMeshes.forEach((im) => { im.instanceMatrix.needsUpdate = true; });
+    pileMeshes.forEach((im) => { im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; });
   }
   // Ablage (rechts vorne)
   part(new THREE.BoxGeometry(0.8, 0.05, 0.55), 0x7ed6c0, [0.75, 0.945, 0.2], 0.015, table);
@@ -259,140 +352,63 @@ export function buildWorld(scene) {
   tableHit.visible = false; tableHit.position.set(-0.45, 1.05, 0); tableHit.userData = { kind: 'table' }; table.add(tableHit);
   const trayHit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 1.2), new THREE.MeshBasicMaterial());
   trayHit.visible = false; trayHit.position.set(0.8, 1.05, 0); trayHit.userData = { kind: 'tray' }; table.add(trayHit);
-  hits.push(tableHit, trayHit);
-  colliders.push(boxCollider(T.x, T.z, 1.3, 0.6));
-  const tableLabel = new Label(2.2, 0.5); tableLabel.sprite.position.set(0, 2.15, 0); table.add(tableLabel.sprite);
+  const label = new Label(2.2, 0.5); label.sprite.position.set(0, 2.15, 0); table.add(label.sprite);
   const trayLabel = new Label(1.2, 0.35, { bg: '#d9fff4' }); trayLabel.sprite.position.set(0.8, 1.55, 0.3); table.add(trayLabel.sprite);
   // Pack, das gerade geöffnet wird
   const openingPack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.06), packMaterial(0));
   outline(openingPack, 0.012);
   openingPack.position.set(-0.2, 1.25, 0.25); openingPack.visible = false; table.add(openingPack);
+  return { group: table, hits: [tableHit, trayHit], pileMeshes, pileSlots, trayPile, label, trayLabel, openingPack, shown: -1, burstAt: [0.2, 1.3, 0.2] };
+}
 
-  // ---------- Grading-Station ----------
-  const G = SPOTS.grading;
-  const grading = new THREE.Group(); grading.position.copy(G); scene.add(grading);
+/** Grading-Station mit Lampe, Lupe und Stempel. */
+function buildGrading() {
+  const grading = new THREE.Group();
   part(new THREE.BoxGeometry(1.9, 0.82, 1.0), 0x6a7fdb, [0, 0.41, 0], 0.025, grading);
   part(new THREE.BoxGeometry(2.0, 0.08, 1.1), 0xf7f1e3, [0, 0.86, 0], 0.02, grading);
-  // Lampe
   part(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 8), 0x2b2140, [-0.15, 1.25, -0.35], 0, grading);
   const shade = part(new THREE.ConeGeometry(0.2, 0.22, 16, 1, true), 0xffc93c, [-0.15, 1.6, -0.25], 0.015, grading);
   shade.rotation.x = -0.6;
-  // Lupe
   const lens = part(new THREE.TorusGeometry(0.16, 0.035, 8, 24), 0xff5d8f, [-0.05, 1.15, 0.05], 0.012, grading);
   lens.rotation.x = -1.1;
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.15, 20), new THREE.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.45 }));
   lens.add(glass);
-  // Stempel
   const stamp = new THREE.Group(); stamp.position.set(0.35, 0.95, 0.15); grading.add(stamp);
   part(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 10), 0x8a5a34, [0, 0.2, 0], 0.012, stamp);
   part(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 14), 0x7ed957, [0, 0.06, 0], 0.012, stamp);
-  // Kartenstapel
-  const gradeInPile = part(new THREE.BoxGeometry(0.3, 1, 0.42), 0xfffdf5, [-0.55, 0.92, 0.15], 0.01, grading);
-  gradeInPile.visible = false;
+  const inPile = part(new THREE.BoxGeometry(0.3, 1, 0.42), 0xfffdf5, [-0.55, 0.92, 0.15], 0.01, grading);
+  inPile.visible = false;
   part(new THREE.BoxGeometry(0.6, 0.05, 0.55), 0xffe066, [0.65, 0.92, 0.2], 0.015, grading);
-  const gradedPile = part(new THREE.BoxGeometry(0.3, 1, 0.42), 0xd8ffd0, [0.65, 0.95, 0.2], 0.01, grading);
-  gradedPile.visible = false;
+  const outPile = part(new THREE.BoxGeometry(0.3, 1, 0.42), 0xd8ffd0, [0.65, 0.95, 0.2], 0.01, grading);
+  outPile.visible = false;
   const gradingHit = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.8, 1.2), new THREE.MeshBasicMaterial());
   gradingHit.visible = false; gradingHit.position.set(-0.35, 1.1, 0); gradingHit.userData = { kind: 'grading' }; grading.add(gradingHit);
   const gradedHit = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 1.2), new THREE.MeshBasicMaterial());
   gradedHit.visible = false; gradedHit.position.set(0.65, 1.1, 0); gradedHit.userData = { kind: 'graded' }; grading.add(gradedHit);
-  hits.push(gradingHit, gradedHit);
-  colliders.push(boxCollider(G.x, G.z, 1.0, 0.55));
-  const gradingLabel = new Label(2.2, 0.5, { bg: '#e3e8ff' }); gradingLabel.sprite.position.set(0, 2.15, 0); grading.add(gradingLabel.sprite);
-  const gradedLabel = new Label(1.3, 0.35, { bg: '#eaffe0' }); gradedLabel.sprite.position.set(0.65, 1.55, 0.3); grading.add(gradedLabel.sprite);
+  const label = new Label(2.2, 0.5, { bg: '#e3e8ff' }); label.sprite.position.set(0, 2.15, 0); grading.add(label.sprite);
+  const outLabel = new Label(1.3, 0.35, { bg: '#eaffe0' }); outLabel.sprite.position.set(0.65, 1.55, 0.3); grading.add(outLabel.sprite);
+  return { group: grading, hits: [gradingHit, gradedHit], inPile, outPile, label, outLabel, stamp, lens };
+}
 
-  // ---------- Schacht ----------
-  const C = SPOTS.chute;
-  const chute = new THREE.Group(); chute.position.copy(C); scene.add(chute);
-  part(new THREE.CylinderGeometry(0.55, 0.65, 0.6, 24), 0x5b6b8c, [0, 0.3, 0], 0.025, chute);
-  const funnel = part(new THREE.CylinderGeometry(0.85, 0.5, 0.6, 28, 1, true), toon(0xffc93c, { side: THREE.DoubleSide }), [0, 0.9, 0], 0.025, chute);
-  part(new THREE.TorusGeometry(0.85, 0.06, 10, 32), 0xff5d8f, [0, 1.2, 0], 0.015, chute).rotation.x = Math.PI / 2;
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x1d1630 }));
-  hole.rotation.x = -Math.PI / 2; hole.position.y = 0.62; chute.add(hole);
-  for (let i = 0; i < 3; i++) {
-    const band = part(new THREE.CylinderGeometry(0.66, 0.66, 0.06, 24, 1, true), 0xffffff, [0, 0.12 + i * 0.18, 0], 0, chute);
-    band.material = toon(i % 2 ? 0xff5d8f : 0xffffff, { side: THREE.DoubleSide });
-  }
-  const chuteLabel = new Label(1.6, 0.5, { bg: '#fff0b3' }); chuteLabel.sprite.position.set(0, 2.05, 0); chute.add(chuteLabel.sprite);
-  chuteLabel.set('SCHACHT  $');
-  const chuteHit = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.7, 1.5, 12), new THREE.MeshBasicMaterial());
-  chuteHit.visible = false; chuteHit.position.y = 0.75; chuteHit.userData = { kind: 'chute' }; chute.add(chuteHit);
-  hits.push(chuteHit);
-  colliders.push(boxCollider(C.x, C.z, 0.85, 0.85));
-  funnel.userData.spin = true;
+/** Neues Stationsmodell; Position setzt main.js. */
+export function createStationMesh(type) {
+  return type === 'table' ? buildTable() : buildGrading();
+}
 
-  // ---------- Upgrade-Terminal ----------
-  const term = new THREE.Group(); term.position.set(-3.2, 0, 6.2); term.rotation.y = 0.6; scene.add(term);
-  part(new THREE.BoxGeometry(0.7, 1.1, 0.5), 0x4fb3ff, [0, 0.55, 0], 0.025, term);
-  const screenBox = part(new THREE.BoxGeometry(0.9, 0.6, 0.12), 0x2b2140, [0, 1.4, 0], 0.025, term);
-  screenBox.rotation.x = -0.25;
-  const { tex: scrTex } = canvasTex(256, 160, (ctx, w, h) => {
-    ctx.fillStyle = '#1f6f5c'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#b6ffe9'; ctx.font = '900 40px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('UPGRADES', w / 2, 70);
-    ctx.font = '700 24px "Trebuchet MS", sans-serif'; ctx.fillText('klicken oder [U]', w / 2, 115);
-  });
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshBasicMaterial({ map: scrTex }));
-  scr.position.z = 0.065; screenBox.add(scr);
-  const termHit = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.8), new THREE.MeshBasicMaterial());
-  termHit.visible = false; termHit.position.y = 1; termHit.userData = { kind: 'terminal' }; term.add(termHit);
-  hits.push(termHit);
-  colliders.push(boxCollider(-3.2, 6.2, 0.5, 0.5));
-
-  // ---------- Tür zum 1. Stock + Riesen-Zähler ----------
-  const door = new THREE.Group(); door.position.set(0, 0, -9.95); scene.add(door);
-  part(new THREE.BoxGeometry(0.25, 2.9, 0.3), 0x6a4c93, [-1.25, 1.45, 0], 0.02, door);
-  part(new THREE.BoxGeometry(0.25, 2.9, 0.3), 0x6a4c93, [1.25, 1.45, 0], 0.02, door);
-  part(new THREE.BoxGeometry(2.75, 0.25, 0.3), 0x6a4c93, [0, 2.95, 0], 0.02, door);
-  const dark = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 2.85), toon(0x3a2f5c));
-  dark.position.set(0, 1.42, -0.02); door.add(dark);
-  // Treppe dahinter (angedeutet)
-  for (let i = 0; i < 6; i++) part(new THREE.BoxGeometry(2.2, 0.2, 0.4), 0xb08968, [0, 0.1 + i * 0.22, 0.1 - i * 0.0], 0, door).position.z = 0.02 + 0;
-  const gate = new THREE.Group(); door.add(gate);
-  for (let i = -4; i <= 4; i++) part(new THREE.CylinderGeometry(0.035, 0.035, 2.8, 8), 0xc0c6d8, [i * 0.25, 1.4, 0.12], 0.012, gate);
-  part(new THREE.BoxGeometry(2.3, 0.08, 0.06), 0xc0c6d8, [0, 2.2, 0.12], 0.012, gate);
-  part(new THREE.BoxGeometry(2.3, 0.08, 0.06), 0xc0c6d8, [0, 0.6, 0.12], 0.012, gate);
-  const lock = part(new THREE.BoxGeometry(0.35, 0.3, 0.12), 0xffc93c, [0, 1.35, 0.2], 0.015, gate);
-  part(new THREE.TorusGeometry(0.11, 0.035, 8, 16, Math.PI), 0xc0c6d8, [0, 0.16, 0], 0.01, lock);
-  const doorLabel = new Label(1.6, 0.45, { bg: '#ffe0f0' }); doorLabel.sprite.position.set(0, 3.45, 0.3); door.add(doorLabel.sprite);
-  const doorHit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.9, 0.6), new THREE.MeshBasicMaterial());
-  doorHit.visible = false; doorHit.position.set(0, 1.45, 0.2); doorHit.userData = { kind: 'door' }; door.add(doorHit);
-  hits.push(doorHit);
-
-  const counter = canvasTex(1024, 200, () => {});
-  const counterMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 1.29), new THREE.MeshBasicMaterial({ map: counter.tex, transparent: true }));
-  counterMesh.position.set(0, 2.15, -9.9);
-  counterMesh.position.y = ROOM.h - 0.25 - 0.65 + 0.3;
-  scene.add(counterMesh);
-  const counterSign = {
-    value: null,
-    set(n, text) {
-      if (n === this.value) return;
-      this.value = n;
-      const ctx = counter.canvas.getContext('2d');
-      const W = 1024, H = 200;
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = '#2b2140'; ctx.beginPath(); ctx.roundRect(8, 8, W - 16, H - 16, 40); ctx.fill();
-      ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.roundRect(22, 22, W - 44, H - 44, 30); ctx.fill();
-      ctx.fillStyle = '#2b2140'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '900 92px "Trebuchet MS", sans-serif';
-      ctx.fillText(text, W / 2, H / 2 + 4);
-      counter.tex.needsUpdate = true;
-    },
-  };
-  // Tür-Schild unter dem Zähler leicht nach unten verschieben
-  doorLabel.sprite.position.y = 3.15 - 0.0;
-  counterMesh.position.y = 3.75;
-  colliders.push(boxCollider(0, -9.9, 1.4, 0.3));
-
-  return {
-    hits, colliders, shelves,
-    table: { group: table, pileMeshes, pileSlots, trayPile, label: tableLabel, trayLabel, openingPack, shown: -1 },
-    grading: { group: grading, inPile: gradeInPile, outPile: gradedPile, label: gradingLabel, outLabel: gradedLabel, stamp, lens },
-    chute: { group: chute, label: chuteLabel, funnel },
-    door: { group: door, gate, label: doorLabel },
-    counterSign,
-  };
+/** Halbdurchsichtige Vorschau für den Bau-Modus (Grundfläche + Pfeil zur Vorderseite). */
+export function createGhost(w, d) {
+  const g = new THREE.Group();
+  const ok = new THREE.MeshBasicMaterial({ color: 0x7ed957, transparent: true, opacity: 0.4, depthWrite: false });
+  const bad = new THREE.MeshBasicMaterial({ color: 0xff5d5d, transparent: true, opacity: 0.4, depthWrite: false });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, d), ok);
+  box.position.y = 0.45; g.add(box);
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(w + 2, d + 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; g.add(ring);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.5, 3), ok);
+  arrow.rotation.x = Math.PI / 2; arrow.position.set(0, 0.05, d / 2 + 0.55); g.add(arrow);
+  g.traverse((o) => { o.raycast = () => {}; o.renderOrder = 5; });
+  g.setValid = (v) => { box.material = v ? ok : bad; arrow.material = box.material; };
+  return g;
 }
 
 export function setTablePile(table, n) {

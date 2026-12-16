@@ -55,7 +55,7 @@ Die Stockwerke sind die große Fortschrittsachse: jedes hat etwa 1.000-mal so vi
 
 | Stockwerk | Packs | Booster-Sorten (Platzhalter) | Wert pro Pack (ca.) |
 | --- | --- | --- | --- |
-| Erdgeschoss | 10.000 | Draft-Booster „Erwachen“ | 3 $ |
+| Erdgeschoss | 70.000 (70 Regale in Reihen) | Draft-Booster „Erwachen“ | 3 $ |
 | 1. Stock | 10 Mio. | Set-Booster „Erwachen“, Draft-Booster „Schattenreich“ | 12 bis 60 $ |
 | 2. Stock | 10 Mrd. | Collector-Booster | 400 $ |
 | 3. Stock | 10 Bio. | Vintage-Booster (alte Sets) | 5.000 $ |
@@ -91,6 +91,12 @@ Jede der vier Stationen wird einzeln automatisiert, so wird aus dem Klickspiel n
 | Öffnungstisch | NPC-Helfer öffnet mit, 1 Pack alle 5 Sekunden | Mehr NPCs am Tisch, größere Tische, Reißmaschine |
 | Grading-Station | NPC-Grader bewertet Karten | Scanner-Roboter, bessere Noten durch geschulte NPCs |
 | Schacht | NPC wirft die Karten ein | Rutsche vom Grading direkt in den Schacht |
+
+### Laden selbst einrichten
+
+Jede Etage ist eine große Halle: hinten stehen die Regale in langen Reihen mit Gängen dazwischen, vorne ist freie Fläche. Der Schacht ist fest in eine Seitenwand eingebaut, weit weg von den Tischen, damit die Wege zählen. Öffnungstische und Grading-Stationen stellt der Spieler selbst auf: im Bau-Modus aufnehmen, verschieben, drehen. Weitere Stationen kauft er im Reiter „Einrichtung“; sie landen im Lager, bis er ihnen einen Platz gibt. Die Regalgänge müssen frei bleiben.
+
+Jeder Helfer gehört zu einer Station. Öffner und Regal-Roboter arbeiten für einen Tisch, Graderinnen und Schacht-Helfer für eine Grading-Station. Ein Tisch hat 5 Plätze für Öffner, eine Grading-Station 4 für Graderinnen. Zugewiesen wird im Reiter „Personal“ oder per Klick auf den Helfer im Laden. Wer keinen Platz hat, wartet in der Pausenecke. Die Helfer finden ihren Weg selbst um alle Stationen herum, so wird das Layout selbst zur Optimierung: kurze Wege zwischen Regal, Tisch, Grading und Schacht bringen mehr Durchsatz.
 
 Die Stationen bilden eine Kette: ist eine zu langsam, staut es sich davor. Der Spieler hilft dort per Klick aus, wo es gerade hakt, und kauft gezielt das Upgrade für den Engpass.
 

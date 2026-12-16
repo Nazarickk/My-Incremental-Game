@@ -1,5 +1,5 @@
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
-import { UPGRADES, CATEGORIES, upgradeCost, derive, fmtMoney, fmtInt, COLORS, RARITY } from './state.js';
+import { UPGRADES, CATEGORIES, FURNITURE, upgradeCost, derive, fmtMoney, fmtInt, COLORS, RARITY } from './state.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -59,6 +59,9 @@ export function updateHud(st, s, info) {
   if (h.kind === 'raw') hand = `${fmtInt(h.n)} ungegradete Karten in der Hand`;
   if (h.kind === 'graded') hand = `${fmtInt(h.n)} gegradete Karten (${fmtMoney(h.value * s.valueMult)})`;
   $('hands').textContent = hand;
+  const b = $('build');
+  b.style.display = info.build ? 'block' : 'none';
+  if (info.build && b.textContent !== info.build) b.textContent = info.build;
 }
 
 export function setPrompt(text) {
@@ -130,12 +133,16 @@ let tab = 'regal';
 let onBuy = null;
 let lastKey = '';
 let currentState = () => null;
-export function initMenu(buy, onClose, onReset, getState) {
+let hooks = {};
+// Zusätzliche Reiter neben den Upgrades: Einrichtung (Stationen kaufen/aufstellen) und Personal (Helfer zuweisen)
+const EXTRA_TABS = [{ id: 'einrichtung', name: 'Einrichtung' }, { id: 'personal', name: 'Personal' }];
+export function initMenu(buy, onClose, onReset, getState, extra = {}) {
   onBuy = buy;
   currentState = getState;
+  hooks = extra;
   const tabs = $('tabs');
   tabs.innerHTML = '';
-  for (const c of CATEGORIES) {
+  for (const c of [...CATEGORIES, ...EXTRA_TABS]) {
     const b = document.createElement('button');
     b.textContent = c.name; b.dataset.tab = c.id;
     b.onclick = () => { tab = c.id; lastKey = ''; renderMenu(currentState()); };
@@ -153,6 +160,8 @@ export function initMenu(buy, onClose, onReset, getState) {
 export function renderMenu(st) {
   const s = derive(st.levels);
   $('menu-money').textContent = fmtMoney(st.money);
+  if (tab === 'einrichtung') return renderFurniture(st);
+  if (tab === 'personal') return renderCrew(st);
   const key = `${tab}|${JSON.stringify(st.levels)}|${st.unlocked}`;
   const list = $('upgrades');
   if (key !== lastKey) {
@@ -196,3 +205,79 @@ export function renderMenu(st) {
 }
 
 export function refreshMenu() { lastKey = ''; }
+
+// ---------- Reiter „Einrichtung“ ----------
+function renderFurniture(st) {
+  const list = $('upgrades');
+  const key = `einrichtung|${JSON.stringify(st.levels)}|${JSON.stringify(st.storage)}|${st.stations.length}`;
+  if (key !== lastKey) {
+    lastKey = key;
+    for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+    list.innerHTML = '';
+    const note = document.createElement('div');
+    note.className = 'up note';
+    note.innerHTML = '<b>Laden einrichten</b><div class="up-desc">Gekaufte Stationen stellst du selbst auf. Im Laden <b>B</b> drücken: Stationen anklicken zum Versetzen, <b>R</b> dreht. Helfer verteilst du im Reiter „Personal“ oder per Klick auf den Helfer.</div>';
+    list.appendChild(note);
+    for (const f of FURNITURE) {
+      const lvl = st.levels[f.id] || 0;
+      const placed = st.stations.filter((x) => x.type === f.type).length;
+      const stored = st.storage[f.type] || 0;
+      const el = document.createElement('div');
+      el.className = 'up';
+      el.dataset.fid = f.id;
+      el.innerHTML = `
+        <div class="up-head"><b>${f.name}</b><small>${lvl} / ${f.max} gekauft</small></div>
+        <div class="up-desc">${f.desc}<br><span>${placed} aufgestellt${stored ? ` · ${stored} im Lager` : ''}</span></div>
+        <button class="buy"></button>${stored ? '<button class="place">Jetzt aufstellen</button>' : ''}`;
+      el.querySelector('.buy').onclick = () => hooks.buyFurniture(f);
+      const pl = el.querySelector('.place');
+      if (pl) pl.onclick = () => hooks.place(f.type);
+      list.appendChild(el);
+    }
+  }
+  for (const el of list.querySelectorAll('.up[data-fid]')) {
+    const f = FURNITURE.find((x) => x.id === el.dataset.fid);
+    const lvl = st.levels[f.id] || 0;
+    const maxed = lvl >= f.max;
+    const cost = upgradeCost(f, lvl);
+    const can = !maxed && st.money >= cost;
+    el.className = 'up' + (maxed ? ' maxed' : can ? ' can' : '');
+    const btn = el.querySelector('.buy');
+    btn.disabled = !can;
+    const label = maxed ? 'Maximal' : fmtMoney(cost);
+    if (btn.textContent !== label) btn.textContent = label;
+  }
+}
+
+// ---------- Reiter „Personal“ ----------
+function renderCrew(st) {
+  const list = $('upgrades');
+  const crew = hooks.crew ? hooks.crew() : [];
+  const key = `personal|${JSON.stringify(crew)}`;
+  if (key === lastKey) return;
+  lastKey = key;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+  list.innerHTML = '';
+  if (!crew.length) {
+    const el = document.createElement('div');
+    el.className = 'up note';
+    el.innerHTML = '<b>Noch keine Helfer</b><div class="up-desc">Helfer gibt es im Reiter „Automatisierung“. Danach teilst du sie hier den Stationen zu.</div>';
+    list.appendChild(el);
+    return;
+  }
+  for (const c of crew) {
+    const el = document.createElement('div');
+    el.className = 'up crew';
+    el.innerHTML = `<div class="up-head"><b>${c.name}</b></div><div class="opts"></div>`;
+    const opts = el.querySelector('.opts');
+    for (const o of c.options) {
+      const b = document.createElement('button');
+      b.textContent = o.info ? `${o.label} (${o.info})` : o.label;
+      if (o.id === c.current) b.classList.add('on');
+      b.disabled = o.full && o.id !== c.current;
+      b.onclick = () => hooks.assign(c.kind, c.slot, o.id);
+      opts.appendChild(b);
+    }
+    list.appendChild(el);
+  }
+}

@@ -1,9 +1,10 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
 // Zahlen folgen docs/design.md (Erdgeschoss, Draft-Booster „Erwachen“).
+import { SHELF_PLACES, DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
 
-export const SHELF_COUNT = 10;
+export const SHELF_COUNT = SHELF_PLACES.length; // 70 Regale in Reihen
 export const PACKS_PER_SHELF = 1000;
-export const FLOOR_PACKS = SHELF_COUNT * PACKS_PER_SHELF; // Erdgeschoss: 10.000
+export const FLOOR_PACKS = SHELF_COUNT * PACKS_PER_SHELF; // Erdgeschoss: 70.000
 export const UNLOCK_SHARE = 0.98; // nächstes Stockwerk ab 98 % geöffnet
 export const CARDS_PER_PACK = 15;
 
@@ -79,6 +80,15 @@ export const UPGRADES = [
     desc: (s) => `Helfer-Tempo ×${s.npcSpeed.toFixed(2)}`, next: (s, n) => `→ ×${n.npcSpeed.toFixed(2)}` },
 ];
 
+// ---------- Einrichtung (frei platzierbar) ----------
+// Gekaufte Stationen landen im Lager und werden im Bau-Modus [B] aufgestellt.
+export const FURNITURE = [
+  { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 2.4, max: 5,
+    desc: 'Platz für 5 Öffner, eigener Packstapel und eigene Ablage' },
+  { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 2.4, max: 4,
+    desc: 'Platz für 4 Graderinnen, eigener Stapel fertiger Karten' },
+];
+
 export function upgradeCost(u, lvl) {
   return Math.ceil(u.base * Math.pow(u.factor, lvl));
 }
@@ -140,20 +150,61 @@ export function gradeCard(card, s) {
 }
 
 // ---------- Zustand ----------
+/** Eine Station mit ihrem Inhalt. Tisch: queue = Packs, tray = Karten, inProgress = laufende Öffnungen des Spielers.
+ *  Grading: queue = wartende Karten, graded = fertige Karten. */
+export function newStation(id, type, x, z, rot) {
+  const s = { id, type, x, z, rot };
+  if (type === 'table') Object.assign(s, { queue: 0, tray: [], inProgress: [] });
+  else Object.assign(s, { queue: [], graded: { n: 0, value: 0 } });
+  return s;
+}
+
 export function newState() {
   return {
+    v: 2,
     money: 0,
     shelves: Array(SHELF_COUNT).fill(PACKS_PER_SHELF),
     levels: {},
     hands: { kind: null, n: 0, cards: [], value: 0 },
-    tableQueue: 0, // Packs auf dem Öffnungstisch
-    tray: [], // ungegradete Karten in der Ablage am Tisch
-    gradeQueue: [], // Karten an der Grading-Station
-    graded: { n: 0, value: 0 }, // fertige Karten
+    stations: DEFAULT_STATIONS.map((d, i) => newStation(i + 1, d.type, d.x, d.z, d.rot)),
+    nextId: DEFAULT_STATIONS.length + 1,
+    storage: { table: 0, grading: 0 }, // gekauft, aber noch nicht aufgestellt
+    crew: { robot: [], opener: [], grader: [], runner: [] }, // Stations-ID je Helfer (null = Pause)
     stats: { opened: 0, earned: 0, best: null },
     unlocked: false,
     seenIntro: false,
   };
+}
+
+/** Spielstand der ersten Demo (10 Regale, feste Stationen) übernehmen. */
+function migrate(data) {
+  if (data.v === 2) return Object.assign(newState(), data);
+  const st = newState();
+  st.money = data.money || 0;
+  st.levels = data.levels || {};
+  st.stats = data.stats || st.stats;
+  st.seenIntro = !!data.seenIntro;
+  st.hands = data.hands || st.hands;
+  // geöffnete Packs von den vorderen Regalen abziehen
+  const oldShelves = Array.isArray(data.shelves) ? data.shelves : [];
+  let gone = Math.max(0, 10000 - oldShelves.reduce((a, b) => a + b, 0)); // aus den alten Regalen genommen
+  for (let i = 0; i < st.shelves.length && gone > 0; i++) {
+    const take = Math.min(gone, st.shelves[i]);
+    st.shelves[i] -= take; gone -= take;
+  }
+  const table = st.stations.find((s) => s.type === 'table');
+  const grading = st.stations.find((s) => s.type === 'grading');
+  table.queue = data.tableQueue || 0;
+  table.tray = data.tray || [];
+  grading.queue = data.gradeQueue || [];
+  grading.graded = data.graded || { n: 0, value: 0 };
+  return st;
+}
+
+export function stationName(st, station) {
+  const same = st.stations.filter((s) => s.type === station.type);
+  const t = STATION_TYPES[station.type];
+  return same.length > 1 ? `${t.short} ${same.indexOf(station) + 1}` : t.short;
 }
 
 export function packsLeft(st) {
@@ -174,8 +225,7 @@ export function load() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const data = JSON.parse(raw);
-    return Object.assign(newState(), data);
+    return migrate(JSON.parse(raw));
   } catch (e) {
     return null;
   }

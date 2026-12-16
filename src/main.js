@@ -1,10 +1,13 @@
 // TCG Madness – First-Person-Demo (Erdgeschoss)
 import * as THREE from 'three';
 import {
-  FLOOR_PACKS, UNLOCK_SHARE, COLORS, derive, openPack, gradeCard, newState, load, save, wipe,
-  upgradeCost, fmtMoney, fmtInt,
+  FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, derive, openPack, gradeCard, newState, newStation, load, save, wipe,
+  upgradeCost, fmtMoney, fmtInt, stationName,
 } from './state.js';
-import { buildWorld, setShelfCount, setTablePile, setCardPile, SPOTS, ROOM, packGeo, packMaterial } from './world.js';
+import { buildWorld, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
+import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, toWorld, stationRect } from './layout.js';
+import { NavGrid } from './nav.js';
+import { createBuildMode } from './build.js';
 import { makePerson, makeRobot, animate } from './characters.js';
 import { toon, part } from './toon.js';
 import * as ui from './ui.js';
@@ -16,8 +19,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfe3ff);
-scene.fog = new THREE.Fog(0xe8f4ff, 18, 34);
-const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
+scene.fog = new THREE.Fog(0xe8f4ff, 26, 62);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 90);
 scene.add(camera);
 scene.add(new THREE.HemisphereLight(0xffffff, 0xffe2c4, 1.7));
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);
@@ -37,13 +40,62 @@ const world = buildWorld(scene);
 
 // ---------- Spielzustand ----------
 let st = load() || newState();
-st.inProgress = st.inProgress || []; // laufende Öffnungen des Spielers (Restzeit)
 let S = derive(st.levels);
 const needed = Math.ceil(FLOOR_PACKS * UNLOCK_SHARE);
 const recompute = () => { S = derive(st.levels); };
 
+// ---------- Stationen (frei platzierbar) ----------
+const nav = new NavGrid();
+const views = new Map(); // Stations-ID -> Modell
+let colliders = [];
+let hitList = [];
+
+const stationById = (id) => st.stations.find((s) => s.id === id);
+const tables = () => st.stations.filter((s) => s.type === 'table');
+const gradings = () => st.stations.filter((s) => s.type === 'grading');
+
+function placeView(s) {
+  const v = views.get(s.id);
+  v.group.position.set(s.x, 0, s.z);
+  v.group.rotation.y = (s.rot * Math.PI) / 2;
+  v.group.updateMatrixWorld(true);
+}
+
+function addView(s) {
+  const v = createStationMesh(s.type);
+  for (const h of v.hits) h.userData.sid = s.id;
+  scene.add(v.group);
+  views.set(s.id, v);
+  placeView(s);
+}
+
+function rebuildViews() {
+  for (const v of views.values()) scene.remove(v.group);
+  views.clear();
+  for (const s of st.stations) addView(s);
+  layoutChanged();
+}
+
+/** Nach jeder Änderung am Grundriss: Kollision, Wegfindung, Hitboxen und laufende Wege neu. */
+function layoutChanged() {
+  const rects = st.stations.map((s) => stationRect(s, 0.05));
+  colliders = [...world.colliders, ...rects];
+  nav.rebuild(colliders);
+  hitList = [...world.hits];
+  for (const v of views.values()) hitList.push(...v.hits);
+  for (const a of agents) {
+    hitList.push(a.hit);
+    if (a.goalFn) goTo(a, a.goalFn);
+  }
+}
+
+function stationPoint(s, local, dy = 0) {
+  const p = toWorld(s, local[0], local[1]);
+  return new THREE.Vector3(p.x, dy, p.z);
+}
+
 // ---------- Spieler ----------
-const player = { pos: new THREE.Vector3().copy(SPOTS.playerStart), yaw: 0, pitch: -0.08, bob: 0, radius: 0.3 };
+const player = { pos: new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z), yaw: 0, pitch: -0.08, bob: 0, radius: 0.3 };
 const keys = new Set();
 let locked = false;
 let dragMode = false;
@@ -128,13 +180,14 @@ let holdTimer = 0;
 canvas.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
   if (!locked && !dragMode) { requestLock(); return; }
+  if (e.button === 2) { if (build.active) build.cancel(); return; }
   if (e.button !== 0) return;
   mouseDown = true; dragDist = 0; holdTimer = 0.28;
-  if (locked) interact();
+  if (locked) use();
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button !== 0) return;
-  if (dragMode && mouseDown && dragDist < 6 && started && !menuOpen) interact();
+  if (dragMode && mouseDown && dragDist < 6 && started && !menuOpen) use();
   mouseDown = false;
 });
 window.addEventListener('mousemove', (e) => {
@@ -153,11 +206,27 @@ window.addEventListener('keydown', (e) => {
     toggleMenu();
     return;
   }
-  if (e.code === 'KeyE' && started && !menuOpen) interact();
-  if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); interact(); }
+  if (e.code === 'KeyE' && started && !menuOpen) use();
+  if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
+  if (started && !menuOpen && !e.repeat) {
+    if (e.code === 'KeyB') build.toggle();
+    if (build.active) {
+      if (e.code === 'KeyR') build.rotate();
+      if (e.code === 'KeyQ') build.cancel();
+      if (e.code === 'Digit1') build.takeFromStorage('table');
+      if (e.code === 'Digit2') build.takeFromStorage('grading');
+    }
+  }
   keys.add(e.code);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/** Klick / E: im Bau-Modus platzieren, sonst benutzen. */
+function use() {
+  if (build.active) build.click();
+  else interact();
+}
 window.addEventListener('blur', () => keys.clear());
 
 function toggleMenu(force) {
@@ -171,7 +240,30 @@ function toggleMenu(force) {
     requestLock();
   }
 }
-ui.initMenu(buy, () => toggleMenu(false), () => { wipe(); st = newState(); st.inProgress = []; resetAgents(); recompute(); ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!'); }, () => st);
+ui.initMenu(buy, () => toggleMenu(false), () => {
+  wipe(); st = newState(); build.exit(); resetAgents(); recompute(); rebuildViews();
+  ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
+}, () => st, {
+  buyFurniture,
+  place: (type) => { toggleMenu(false); build.enter(); build.takeFromStorage(type); },
+  crew: () => crewInfo(),
+  assign: (kind, slot, sid) => { assign(kind, slot, sid); ui.renderMenu(st); },
+});
+
+function buyFurniture(f) {
+  const lvl = st.levels[f.id] || 0;
+  const cost = upgradeCost(f, lvl);
+  if (lvl >= f.max || st.money < cost) { ui.sfx.nope(); return; }
+  st.money -= cost;
+  st.levels[f.id] = lvl + 1;
+  st.storage[f.type] = (st.storage[f.type] || 0) + 1;
+  ui.sfx.buy();
+  toggleMenu(false);
+  build.enter();
+  build.takeFromStorage(f.type);
+  ui.toast(`${f.name} gekauft – such dir einen Platz aus!`, 'good');
+  doSave();
+}
 
 function buy(u) {
   const lvl = st.levels[u.id] || 0;
@@ -192,7 +284,7 @@ function collide(p) {
   const r = player.radius;
   p.x = Math.max(ROOM.minX + 0.5, Math.min(ROOM.maxX - 0.5, p.x));
   p.z = Math.max(ROOM.minZ + 0.5, Math.min(ROOM.maxZ - 0.5, p.z));
-  for (const c of world.colliders) {
+  for (const c of colliders) {
     const cx = Math.max(c.minX, Math.min(c.maxX, p.x));
     const cz = Math.max(c.minZ, Math.min(c.maxZ, p.z));
     const dx = p.x - cx, dz = p.z - cz;
@@ -241,7 +333,7 @@ let target = null;
 
 function look() {
   ray.setFromCamera(center, camera);
-  const hit = ray.intersectObjects(world.hits, false)[0];
+  const hit = ray.intersectObjects(hitList, false)[0];
   target = hit ? hit.object.userData : null;
   return target;
 }
@@ -254,9 +346,12 @@ function screenOf(obj, dy = 1.3) {
   return [(v.x * 0.5 + 0.5) * window.innerWidth, (-v.y * 0.5 + 0.5) * window.innerHeight];
 }
 
+const KIND_NAME = { robot: 'Regal-Roboter', opener: 'Öffner', grader: 'Graderin', runner: 'Schacht-Helfer' };
+
 function promptFor(t) {
   if (!t) return '';
   const h = st.hands;
+  const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
     case 'shelf': {
       const n = st.shelves[t.idx];
@@ -266,28 +361,33 @@ function promptFor(t) {
       return `Klick: ${Math.min(S.grab, n, S.carry - h.n)} Pack(s) nehmen · ${fmtInt(n)} im Regal`;
     }
     case 'table':
-      if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs auf den Tisch legen`;
-      if (st.tableQueue > 0) return `Klick: Pack aufreißen (${fmtInt(st.tableQueue)} auf dem Tisch)`;
-      return 'Öffnungstisch – bring Packs aus dem Regal';
+      if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs auf ${stationName(st, s)} legen`;
+      if (s.queue > 0) return `Klick: Pack aufreißen (${fmtInt(s.queue)} auf dem Tisch)`;
+      return `${stationName(st, s)} – bring Packs aus dem Regal`;
     case 'tray':
-      if (!st.tray.length) return 'Ablage leer';
+      if (!s.tray.length) return 'Ablage leer';
       if (h.kind && h.kind !== 'raw') return 'Hände voll';
-      return `Klick: ${fmtInt(st.tray.length)} Karten aufnehmen → zum Graden`;
+      return `Klick: ${fmtInt(s.tray.length)} Karten aufnehmen → zum Graden`;
     case 'grading':
       if (h.kind === 'raw') return `Klick: ${fmtInt(h.n)} Karten zum Graden ablegen`;
-      if (st.gradeQueue.length) return `Klick: ${Math.min(S.gradePerClick, st.gradeQueue.length)} Karten graden (${fmtInt(st.gradeQueue.length)} warten)`;
-      return 'Grading-Station – bring Karten aus der Ablage';
+      if (s.queue.length) return `Klick: ${Math.min(S.gradePerClick, s.queue.length)} Karten graden (${fmtInt(s.queue.length)} warten)`;
+      return `${stationName(st, s)} – bring Karten aus einer Tisch-Ablage`;
     case 'graded':
-      if (!st.graded.n) return 'Noch keine fertigen Karten';
+      if (!s.graded.n) return 'Noch keine fertigen Karten';
       if (h.kind && h.kind !== 'graded') return 'Hände voll';
-      return `Klick: ${fmtInt(st.graded.n)} fertige Karten nehmen → Schacht`;
+      return `Klick: ${fmtInt(s.graded.n)} fertige Karten nehmen → Schacht`;
     case 'chute':
       if (h.kind === 'graded') return `Klick: einwerfen für ${fmtMoney(h.value * S.valueMult)}`;
-      return 'Schacht – hier werden gegradete Karten zu Geld';
+      return 'Schacht in der Wand – hier werden gegradete Karten zu Geld';
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
     case 'door':
       return st.unlocked ? '1. Stock: kommt in der nächsten Version' : `1. Stock – öffnet bei 98 % (${fmtInt(Math.max(0, needed - st.stats.opened))} Packs fehlen)`;
+    case 'agent': {
+      const a = t.agent;
+      const cur = stationById(st.crew[a.kind][a.slot]);
+      return `${KIND_NAME[a.kind]} ${a.slot + 1} · ${cur ? stationName(st, cur) : 'Pause'} · Klick: anders zuweisen`;
+    }
     default: return '';
   }
 }
@@ -296,6 +396,7 @@ function interact(fromHold = false) {
   const t = look();
   if (!t) return false;
   const h = st.hands;
+  const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
     case 'shelf': {
       const n = st.shelves[t.idx];
@@ -309,41 +410,41 @@ function interact(fromHold = false) {
     }
     case 'table':
       if (h.kind === 'packs') {
-        st.tableQueue += h.n; clearHands(); ui.sfx.drop();
+        s.queue += h.n; clearHands(); ui.sfx.drop();
         return true;
       }
-      if (st.tableQueue > 0 && st.inProgress.length < S.parallel) {
-        const k = Math.min(S.parallel - st.inProgress.length, st.tableQueue);
-        for (let i = 0; i < k; i++) { st.tableQueue--; st.inProgress.push(S.openTime); }
+      if (s.queue > 0 && s.inProgress.length < S.parallel) {
+        const k = Math.min(S.parallel - s.inProgress.length, s.queue);
+        for (let i = 0; i < k; i++) { s.queue--; s.inProgress.push(S.openTime); }
         ui.sfx.rip();
         return true;
       }
       return false;
     case 'tray':
-      if (!st.tray.length || (h.kind && h.kind !== 'raw')) return false;
-      h.kind = 'raw'; h.cards.push(...st.tray); h.n = h.cards.length; st.tray = [];
+      if (!s.tray.length || (h.kind && h.kind !== 'raw')) return false;
+      h.kind = 'raw'; h.cards.push(...s.tray); h.n = h.cards.length; s.tray = [];
       ui.sfx.grab();
       return true;
     case 'grading':
       if (h.kind === 'raw') {
-        st.gradeQueue.push(...h.cards); clearHands(); ui.sfx.drop();
+        s.queue.push(...h.cards); clearHands(); ui.sfx.drop();
         return true;
       }
-      if (st.gradeQueue.length) {
-        const batch = st.gradeQueue.splice(0, S.gradePerClick);
-        const res = gradeBatch(batch);
+      if (s.queue.length) {
+        const batch = s.queue.splice(0, S.gradePerClick);
+        const res = gradeBatch(s, batch);
         ui.sfx.stamp();
-        world.grading.stamp.userData.hit = 0.25;
-        const [x, y] = screenOf(world.grading.group, 1.5);
+        views.get(s.id).stamp.userData.hit = 0.25;
+        const [x, y] = screenOf(views.get(s.id).group, 1.5);
         if (res.ten) ui.floatText(`Note 10! ×5`, x, y - 30, 'big');
         ui.floatText(`Ø Note ${res.avg.toFixed(1)}`, x, y, 'grade');
         return true;
       }
       return false;
     case 'graded':
-      if (!st.graded.n || (h.kind && h.kind !== 'graded')) return false;
-      h.kind = 'graded'; h.n += st.graded.n; h.value += st.graded.value;
-      st.graded = { n: 0, value: 0 };
+      if (!s.graded.n || (h.kind && h.kind !== 'graded')) return false;
+      h.kind = 'graded'; h.n += s.graded.n; h.value += s.graded.value;
+      s.graded = { n: 0, value: 0 };
       ui.sfx.grab();
       return true;
     case 'chute':
@@ -357,21 +458,24 @@ function interact(fromHold = false) {
     case 'door':
       if (!fromHold) ui.toast(promptFor(t));
       return false;
+    case 'agent':
+      if (!fromHold) cycleAssign(t.agent);
+      return false;
   }
   return false;
 }
 
 function clearHands() { st.hands = { kind: null, n: 0, cards: [], value: 0 }; }
 
-function gradeBatch(batch) {
+function gradeBatch(station, batch) {
   let sum = 0, gsum = 0, ten = false;
   for (const c of batch) {
     const g = gradeCard(c, S);
     sum += g.value; gsum += g.grade;
     if (g.grade === 10) ten = true;
   }
-  st.graded.n += batch.length;
-  st.graded.value += sum;
+  station.graded.n += batch.length;
+  station.graded.value += sum;
   return { avg: gsum / Math.max(1, batch.length), ten };
 }
 
@@ -382,24 +486,24 @@ function cashIn(n, value, byPlayer) {
   st.stats.earned += v;
   if (quiet) return;
   ui.sfx.coin();
-  const [x, y] = screenOf(world.chute.group, 1.6);
+  world.chute.open = 0.5;
+  const [x, y] = screenOf(world.chute.group, 1.9);
   ui.floatText(`+${fmtMoney(v)}`, x + (byPlayer ? 0 : (Math.random() - 0.5) * 60), y, 'money');
-  const p = world.chute.group.position;
-  burst(new THREE.Vector3(p.x, 1.5, p.z), Math.min(10, 3 + n / 10), 0xffe066, 1.5, true);
+  burst(new THREE.Vector3(CHUTE_DROP.x + 0.4, 1.4, CHUTE_DROP.z), Math.min(10, 3 + n / 10), 0xffe066, 1.5, true);
 }
 
-function finishOpen(byPlayer) {
+function finishOpen(table, byPlayer) {
   const cards = openPack(S);
-  st.tray.push(...cards);
+  table.tray.push(...cards);
   st.stats.opened++;
   if (quiet) return;
-  const tp = SPOTS.table;
-  for (const c of cards.slice(0, 8)) burstCard(new THREE.Vector3(tp.x + 0.2, 1.3, tp.z + 0.2), COLORS[c.c].hex);
+  const p = stationPoint(table, [0.2, 0.2], 1.3);
+  for (const c of cards.slice(0, 8)) burstCard(p, COLORS[c.c].hex);
   if (byPlayer) ui.revealPack(cards);
   else {
     const best = cards.reduce((a, b) => (b.v > a.v ? b : a));
     if (best.r === 'M' || best.r === 'S') {
-      const [x, y] = screenOf(world.table.group, 1.5);
+      const [x, y] = screenOf(views.get(table.id).group, 1.5);
       ui.floatText(best.r === 'S' ? 'SPECIAL ART!' : 'Mythic!', x, y, 'big');
       ui.sfx.rare();
     }
@@ -451,8 +555,14 @@ function burst(pos, n, hex, speed = 2, coin = false) {
 }
 
 // ---------- Helfer (NPCs und Roboter) ----------
+// Jeder Helfer gehört zu einer Station (st.crew[art][nr] = Stations-ID, null = Pause).
+// Öffner und Roboter arbeiten für Tische, Graderinnen und Schacht-Helfer für Grading-Stationen.
 const agents = [];
 const tmpV = new THREE.Vector3();
+const CREW_TYPE = { robot: 'table', opener: 'table', grader: 'grading', runner: 'grading' };
+const SEATED = { opener: true, grader: true };
+const agentHitGeo = new THREE.BoxGeometry(0.8, 1.9, 0.8);
+const agentHitMat = new THREE.MeshBasicMaterial();
 
 function setCarry(agent, kind, n) {
   const c = agent.fig.userData.rig.carry;
@@ -469,39 +579,153 @@ function setCarry(agent, kind, n) {
   }
 }
 
+const assigned = (kind, sid) => agents.filter((b) => b.kind === kind && st.crew[kind][b.slot] === sid);
+function capacity(kind, s) {
+  return SEATED[kind] ? STATION_TYPES[s.type].seats.length : Infinity;
+}
+
+/** Station mit dem meisten freien Platz für diese Helferart. */
+function autoAssign(kind, exclude = null) {
+  let best = null, bestFree = 0;
+  for (const s of st.stations) {
+    if (s.type !== CREW_TYPE[kind]) continue;
+    const n = agents.filter((b) => b !== exclude && b.kind === kind && st.crew[kind][b.slot] === s.id).length;
+    const free = capacity(kind, s) - n;
+    if (free > bestFree) { bestFree = free; best = s.id; }
+  }
+  return best;
+}
+
+function assign(kind, slot, sid) {
+  const a = agents.find((b) => b.kind === kind && b.slot === slot);
+  if (!a) return;
+  const s = sid != null ? stationById(sid) : null;
+  if (s && st.crew[kind][slot] !== sid && assigned(kind, sid).length >= capacity(kind, s)) {
+    ui.toast(`${stationName(st, s)} ist voll besetzt`); ui.sfx.nope(); return;
+  }
+  st.crew[kind][slot] = s ? s.id : null;
+  releaseWork(a);
+  a.phase = 'idle'; a.wait = 0;
+  goTo(a, () => homeOf(a));
+  if (!quiet) ui.toast(`${KIND_NAME[kind]} ${slot + 1} → ${s ? stationName(st, s) : 'Pause'}`, 'good');
+}
+
+/** Im Laden anklicken: zur nächsten passenden Station mit freiem Platz (danach Pause). */
+function cycleAssign(a) {
+  const opts = [...st.stations.filter((s) => s.type === CREW_TYPE[a.kind]).map((s) => s.id), null];
+  const cur = st.crew[a.kind][a.slot] ?? null;
+  let i = opts.indexOf(cur);
+  for (let k = 0; k < opts.length; k++) {
+    i = (i + 1) % opts.length;
+    const sid = opts[i];
+    if (sid === null) break;
+    const s = stationById(sid);
+    if (assigned(a.kind, sid).filter((b) => b !== a).length < capacity(a.kind, s)) break;
+  }
+  assign(a.kind, a.slot, opts[i]);
+  ui.sfx.buy();
+}
+
+/** Für den Personal-Tab im Menü. */
+function crewInfo() {
+  const order = ['robot', 'opener', 'grader', 'runner'];
+  return agents.slice().sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind) || x.slot - y.slot).map((a) => ({
+    kind: a.kind, slot: a.slot, name: `${KIND_NAME[a.kind]} ${a.slot + 1}`,
+    current: st.crew[a.kind][a.slot] ?? null,
+    options: [
+      ...st.stations.filter((s) => s.type === CREW_TYPE[a.kind]).map((s) => {
+        const n = assigned(a.kind, s.id).filter((b) => b !== a).length;
+        const cap = capacity(a.kind, s);
+        return { id: s.id, label: stationName(st, s), full: n >= cap, info: cap === Infinity ? `${n + (st.crew[a.kind][a.slot] === s.id ? 1 : 0)}` : `${assigned(a.kind, s.id).length}/${cap}` };
+      }),
+      { id: null, label: 'Pause', full: false, info: '' },
+    ],
+  }));
+}
+
 function makeAgent(kind, slot) {
   const fig = kind === 'robot' ? makeRobot() : makePerson();
-  const a = { kind, slot, fig, path: [], wait: 0, carry: 0, carryCards: [], carryValue: 0, work: 0, working: false, phase: 'idle' };
-  if (kind === 'robot') {
-    fig.position.set(SPOTS.robotDrop.x - slot * 0.3, 0, SPOTS.robotDrop.z - 0.5);
-  } else {
-    // Neue Helfer kommen von vorne in den Laden
-    fig.position.set(SPOTS.playerStart.x + (Math.random() - 0.5) * 2, 0, 9);
-    a.path = [new THREE.Vector3(fig.position.x, 0, 3.5), homeOf(a)];
-  }
+  const a = { kind, slot, fig, path: [], goalFn: null, wait: 0, carry: 0, carryCards: [], carryValue: 0, work: 0, working: false, phase: 'idle' };
+  const hit = new THREE.Mesh(agentHitGeo, agentHitMat);
+  hit.visible = false; hit.position.y = 0.95; hit.userData = { kind: 'agent', agent: a };
+  fig.add(hit);
+  a.hit = hit;
+  if (st.crew[kind][slot] === undefined) st.crew[kind][slot] = autoAssign(kind);
+  // Neue Helfer kommen durch den Eingang vorne in den Laden
+  fig.position.set(PLAYER_START.x + (Math.random() - 0.5) * 2, 0, ROOM.maxZ - 1);
   scene.add(fig);
   if (!quiet) burst(new THREE.Vector3(fig.position.x, 1.2, fig.position.z), 10, 0xffe066, 2);
   return a;
 }
 
+/** Stammplatz: Sitzplatz an der Station, Ablageplatz des Roboters, Pausenecke. */
 function homeOf(a) {
-  if (a.kind === 'opener') { const [x, z] = SPOTS.openers[a.slot]; return new THREE.Vector3(x, 0, z); }
-  if (a.kind === 'grader') { const [x, z] = SPOTS.graders[a.slot]; return new THREE.Vector3(x, 0, z); }
-  if (a.kind === 'runner') return new THREE.Vector3(1.9 + a.slot * 0.5, 0, 2.0);
-  return SPOTS.robotDrop.clone();
+  const s = stationById(st.crew[a.kind][a.slot]);
+  const brk = () => new THREE.Vector3(BREAK_AREA.x + (a.slot % 4) * 0.8 - 1.2, 0, BREAK_AREA.z - Math.floor(a.slot / 4) * 0.8 - (a.kind === 'robot' ? 1.6 : 0));
+  if (!s) return brk();
+  const T = STATION_TYPES[s.type];
+  if (SEATED[a.kind]) {
+    const k = assigned(a.kind, s.id).sort((x, y) => x.slot - y.slot).indexOf(a);
+    return k >= 0 && k < T.seats.length ? stationPoint(s, T.seats[k]) : brk();
+  }
+  const k = assigned(a.kind, s.id).sort((x, y) => x.slot - y.slot).indexOf(a);
+  if (a.kind === 'robot') return stationPoint(s, [T.robotDrop[0] - (k % 3) * 0.6, T.robotDrop[1] + Math.floor(k / 3) * 0.6]);
+  return stationPoint(s, [1.9 + (k % 2) * 0.6, 1.6 + Math.floor(k / 2) * 0.6]); // Schacht-Helfer warten vorne rechts
+}
+
+function goTo(a, fn) {
+  a.goalFn = fn;
+  const g = fn();
+  const pos = a.fig.position;
+  a.path = nav.path(pos.x, pos.z, g.x, g.z).map((p) => new THREE.Vector3(p.x, 0, p.z));
 }
 
 function syncAgents() {
   const want = { robot: S.robots, opener: S.openers, grader: S.graders, runner: S.runners };
   for (const kind of Object.keys(want)) {
     const have = agents.filter((a) => a.kind === kind).length;
-    for (let i = have; i < want[kind]; i++) agents.push(makeAgent(kind, i));
+    for (let i = have; i < want[kind]; i++) {
+      const a = makeAgent(kind, i);
+      agents.push(a);
+      hitList.push(a.hit);
+      goTo(a, () => homeOf(a));
+      if (st.crew[kind][i] == null && !quiet) {
+        ui.toast(`${KIND_NAME[kind]} ${i + 1} hat keinen Platz – stell eine weitere Station auf [B]`);
+      }
+    }
+  }
+}
+
+/** Neu aufgestellte Station: wartende Helfer ohne Platz bekommen sie. */
+function fillNewStation() {
+  for (const a of agents) {
+    if (st.crew[a.kind][a.slot] == null) {
+      const sid = autoAssign(a.kind, a);
+      if (sid != null) { st.crew[a.kind][a.slot] = sid; goTo(a, () => homeOf(a)); }
+    }
   }
 }
 
 function resetAgents() {
   for (const a of agents) scene.remove(a.fig);
   agents.length = 0;
+}
+
+/** Was ein Helfer gerade hält, geht zurück an eine Station (beim Umsetzen und Speichern). */
+function releaseWork(a, into = st) {
+  const firstOf = (type) => into.stations.find((s) => s.type === type);
+  const own = into.stations.find((s) => s.id === into.crew[a.kind][a.slot]);
+  if (a.kind === 'robot' && a.carry) { (own || firstOf('table')).queue += a.carry; }
+  if (a.kind === 'opener' && a.working) { (own || firstOf('table')).queue += 1; }
+  if (a.kind === 'grader') {
+    const g = own || firstOf('grading');
+    g.queue.push(...a.carryCards);
+    if (a.working) g.queue.push(...a.batch);
+  }
+  if (a.kind === 'runner' && a.carry) { const g = own || firstOf('grading'); g.graded.n += a.carry; g.graded.value += a.carryValue; }
+  if (into !== st) return;
+  a.carry = 0; a.carryValue = 0; a.carryCards = []; a.batch = []; a.working = false;
+  if (!quiet) setCarry(a, 'packs', 0);
 }
 
 function faceTowards(fig, x, z) {
@@ -521,7 +745,7 @@ function step(a, dt) {
     tmpV.set(p.x - a.fig.position.x, 0, p.z - a.fig.position.z);
     const d = tmpV.length();
     const mv = speed * dt;
-    if (d <= mv) { a.fig.position.x = p.x; a.fig.position.z = p.z; a.path.shift(); }
+    if (d <= mv) { a.fig.position.x = p.x; a.fig.position.z = p.z; a.path.shift(); if (!a.path.length) a.goalFn = null; }
     else { a.fig.position.addScaledVector(tmpV, mv / d); }
     if (!quiet) faceTowards(a.fig, p.x, p.z);
     return true;
@@ -529,16 +753,18 @@ function step(a, dt) {
   return false;
 }
 
-function robotPathToShelf(from, shelf) {
-  const f = shelf.front;
-  const cz = SPOTS.corridorZ;
-  const fx = Math.max(-10.4, Math.min(10.4, f.x));
-  return [new THREE.Vector3(from.x, 0, cz), new THREE.Vector3(fx, 0, cz), new THREE.Vector3(f.x, 0, f.z)];
+/** Ist der Helfer an seinem Stammplatz? Sonst hinlaufen. */
+function atHome(a) {
+  const h = homeOf(a);
+  const p = a.fig.position;
+  if (Math.hypot(h.x - p.x, h.z - p.z) > 0.15) { goTo(a, () => homeOf(a)); return false; }
+  return true;
 }
 
 function think(a, dt) {
   const pos = a.fig.position;
   if (a.wait > 0) { a.wait -= dt * S.npcSpeed; return; }
+  const own = stationById(st.crew[a.kind][a.slot]);
   switch (a.kind) {
     case 'robot': {
       if (a.phase === 'toShelf') {
@@ -548,92 +774,116 @@ function think(a, dt) {
         st.shelves[a.shelf] -= take; a.carry = take;
         if (!quiet) setCarry(a, 'packs', take);
         a.wait = 0.6;
-        const back = robotPathToShelf(SPOTS.robotDrop, world.shelves[a.shelf]).reverse();
-        back.shift(); // eigene Position
-        a.path = [...back, SPOTS.robotDrop.clone()];
         a.phase = 'toTable';
+        goTo(a, () => homeOf(a));
         return;
       }
       if (a.phase === 'toTable') {
-        st.tableQueue += a.carry; a.carry = 0;
+        if (!own) { a.wait = 1; return; }
+        own.queue += a.carry; a.carry = 0;
         if (!quiet) setCarry(a, 'packs', 0);
         a.wait = 0.4; a.phase = 'idle';
         return;
       }
-      if (st.tableQueue >= 200) { a.wait = 1; return; }
-      // nächstes Regal mit Packs (verteilt nach Slot)
+      if (!own) { if (atHome(a)) a.wait = 1; return; }
+      if (own.queue >= 200) { if (atHome(a)) a.wait = 1; return; }
+      // nächstgelegenes Regal mit Packs (verteilt nach Nummer, damit nicht alle zum selben fahren)
+      const from = homeOf(a);
       let best = -1, bd = Infinity;
       world.shelves.forEach((s, i) => {
         if (!st.shelves[i]) return;
-        const d = s.front.distanceTo(pos) + ((i + a.slot * 3) % world.shelves.length) * 0.4;
+        const d = Math.hypot(s.front.x - from.x, s.front.z - from.z) + ((i + a.slot * 7) % 5) * 0.8;
         if (d < bd) { bd = d; best = i; }
       });
       if (best < 0) { a.wait = 2; return; }
       a.shelf = best;
-      a.path = robotPathToShelf(pos, world.shelves[best]);
+      const f = world.shelves[best].front;
+      goTo(a, () => new THREE.Vector3(f.x, 0, f.z));
       a.phase = 'toShelf';
       return;
     }
     case 'opener': {
-      if (!quiet) faceTowards(a.fig, SPOTS.table.x, SPOTS.table.z);
+      if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(false); if (!quiet) ui.sfx.rip(); }
+        if (a.work <= 0) { a.working = false; finishOpen(own, false); if (!quiet) ui.sfx.rip(); }
         return;
       }
-      if (st.tableQueue > 0) { st.tableQueue--; a.working = true; a.work = 5; }
+      if (!atHome(a)) return;
+      if (!quiet) faceTowards(a.fig, own.x, own.z);
+      if (own.queue > 0) { own.queue--; a.working = true; a.work = 5; }
       return;
     }
     case 'grader': {
       if (a.phase === 'fetch') {
-        const take = st.tray.splice(0, 45);
+        const src = stationById(a.fetchFrom);
+        const take = src ? src.tray.splice(0, 45) : [];
         a.carryCards = take;
         if (!quiet) setCarry(a, 'raw', take.length);
-        a.path = [homeOf(a)];
         a.phase = 'back';
         a.wait = 0.3;
+        goTo(a, () => homeOf(a));
         return;
       }
       if (a.phase === 'back') {
-        st.gradeQueue.push(...a.carryCards); a.carryCards = [];
+        (own || gradings()[0]).queue.push(...a.carryCards); a.carryCards = [];
         if (!quiet) setCarry(a, 'raw', 0);
         a.phase = 'idle';
         return;
       }
-      if (!quiet) faceTowards(a.fig, SPOTS.grading.x, SPOTS.grading.z);
+      if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed;
         if (a.work <= 0) {
           a.working = false;
-          gradeBatch(a.batch);
-          if (!quiet) { world.grading.stamp.userData.hit = 0.2; ui.sfx.stamp(); }
+          gradeBatch(own, a.batch);
+          if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; ui.sfx.stamp(); }
         }
         return;
       }
-      if (st.gradeQueue.length) { a.batch = st.gradeQueue.splice(0, 15); a.working = true; a.work = 2.5; return; }
-      if (st.tray.length) { a.path = [SPOTS.graderPickup.clone()]; a.phase = 'fetch'; return; }
+      if (!atHome(a)) return;
+      if (!quiet) faceTowards(a.fig, own.x, own.z);
+      if (own.queue.length) { a.batch = own.queue.splice(0, 15); a.working = true; a.work = 2.5; return; }
+      // Karten aus der nächstgelegenen Tisch-Ablage holen
+      let src = null, bd = Infinity;
+      for (const t of tables()) {
+        if (!t.tray.length) continue;
+        const d = Math.hypot(t.x - own.x, t.z - own.z) - Math.min(t.tray.length, 90) * 0.05;
+        if (d < bd) { bd = d; src = t; }
+      }
+      if (src) {
+        a.fetchFrom = src.id; a.phase = 'fetch';
+        goTo(a, () => stationPoint(src, STATION_TYPES.table.pickup));
+      } else a.wait = 0.5;
       return;
     }
     case 'runner': {
       if (a.phase === 'fetch') {
-        a.carry = st.graded.n; a.carryValue = st.graded.value;
-        st.graded = { n: 0, value: 0 };
+        const src = own || gradings()[0];
+        a.carry = src.graded.n; a.carryValue = src.graded.value;
+        src.graded = { n: 0, value: 0 };
         if (!a.carry) { a.phase = 'idle'; return; }
         if (!quiet) setCarry(a, 'graded', a.carry);
-        a.path = [SPOTS.runnerDrop.clone()];
         a.phase = 'throw';
         a.wait = 0.3;
+        goTo(a, () => new THREE.Vector3(CHUTE_DROP.x, 0, CHUTE_DROP.z + (a.slot % 3 - 1) * 0.6));
         return;
       }
       if (a.phase === 'throw') {
+        if (!quiet) faceTowards(a.fig, ROOM.maxX, pos.z);
         cashIn(a.carry, a.carryValue, false);
         a.carry = 0; a.carryValue = 0;
         if (!quiet) setCarry(a, 'graded', 0);
         a.phase = 'idle'; a.wait = 0.3;
         return;
       }
-      if (st.graded.n >= 15) { a.path = [SPOTS.runnerPickup.clone()]; a.phase = 'fetch'; return; }
-      if (pos.distanceTo(homeOf(a)) > 0.1) a.path = [homeOf(a)];
+      if (!own) { if (atHome(a)) a.wait = 1; return; }
+      if (own.graded.n >= 15) {
+        a.phase = 'fetch';
+        goTo(a, () => stationPoint(own, STATION_TYPES.grading.pickup));
+        return;
+      }
+      if (atHome(a)) a.wait = 0.3;
       return;
     }
   }
@@ -650,24 +900,37 @@ function updateAgents(dt) {
 /** Beim Speichern: was Helfer in der Hand halten, zurück an die Stationen. */
 function snapshot() {
   const copy = JSON.parse(JSON.stringify(st));
-  for (const a of agents) {
-    if (a.kind === 'robot' && a.carry) copy.tableQueue += a.carry;
-    if (a.kind === 'opener' && a.working) copy.tableQueue += 1;
-    if (a.kind === 'grader') { copy.gradeQueue.push(...a.carryCards); if (a.working) copy.gradeQueue.push(...a.batch); }
-    if (a.kind === 'runner' && a.carry) { copy.graded.n += a.carry; copy.graded.value += a.carryValue; }
-  }
-  copy.tableQueue += copy.inProgress.length;
-  copy.inProgress = [];
+  for (const a of agents) releaseWork(a, copy);
+  for (const t of copy.stations) if (t.type === 'table') { t.queue += t.inProgress.length; t.inProgress = []; }
   return copy;
 }
 function doSave() { save(snapshot()); }
 
+// ---------- Bau-Modus ----------
+const build = createBuildMode({
+  scene, camera,
+  getState: () => st,
+  getPlayer: () => player.pos,
+  views, stationById,
+  onPlaced(s, isNew) {
+    if (isNew) { addView(s); fillNewStation(); }
+    else placeView(s);
+    layoutChanged();
+    ui.sfx.drop();
+    doSave();
+  },
+  newStation: (type, x, z, rot) => newStation(st.nextId++, type, x, z, rot),
+  toast: ui.toast, nope: ui.sfx.nope,
+});
+
 // ---------- Spiel-Update ----------
 function simulate(dt) {
   // Öffnungen des Spielers
-  for (let i = st.inProgress.length - 1; i >= 0; i--) {
-    st.inProgress[i] -= dt;
-    if (st.inProgress[i] <= 0) { st.inProgress.splice(i, 1); finishOpen(true); }
+  for (const t of tables()) {
+    for (let i = t.inProgress.length - 1; i >= 0; i--) {
+      t.inProgress[i] -= dt;
+      if (t.inProgress[i] <= 0) { t.inProgress.splice(i, 1); finishOpen(t, true); }
+    }
   }
   updateAgents(dt);
   if (!st.unlocked && st.stats.opened >= needed) unlockFloor();
@@ -685,33 +948,44 @@ function unlockFloor() {
 let labelTimer = 0;
 function updateWorldVisuals(dt) {
   world.shelves.forEach((s, i) => setShelfCount(s, st.shelves[i]));
-  setTablePile(world.table, st.tableQueue);
-  setCardPile(world.table.trayPile, st.tray.length);
-  setCardPile(world.grading.inPile, st.gradeQueue.length);
-  setCardPile(world.grading.outPile, st.graded.n);
-  // Pack, das gerade aufgerissen wird
-  const op = world.table.openingPack;
-  op.visible = st.inProgress.length > 0;
-  if (op.visible) {
-    const t = performance.now() / 1000;
-    const k = 1 - Math.min(...st.inProgress) / S.openTime;
-    op.rotation.z = Math.sin(t * 30) * 0.15 * k;
-    op.scale.set(1 + k * 0.3, 1 - k * 0.2, 1);
-  }
-  const stamp = world.grading.stamp;
-  if (stamp.userData.hit > 0) { stamp.userData.hit -= dt; stamp.position.y = 0.95 + Math.max(0, stamp.userData.hit) * 0.6; }
-  world.chute.funnel.rotation.y += dt * 0.6;
-  world.grading.lens.rotation.z += dt * 0.5;
-  world.door.gate.visible = !st.unlocked;
-
+  const t = performance.now() / 1000;
   labelTimer -= dt;
-  if (labelTimer <= 0) {
-    labelTimer = 0.2;
-    world.table.label.set(['Öffnungstisch', `${fmtInt(st.tableQueue)} Packs${st.inProgress.length ? ' · öffne…' : ''}`]);
-    world.table.trayLabel.set(`Ablage: ${fmtInt(st.tray.length)}`);
-    world.grading.label.set(['Grading', `${fmtInt(st.gradeQueue.length)} Karten warten`]);
-    world.grading.outLabel.set(`Fertig: ${fmtInt(st.graded.n)}`);
-    world.chute.label.set(['SCHACHT', `Wert ×${S.valueMult.toFixed(2).replace('.', ',')}`]);
+  const labels = labelTimer <= 0;
+  if (labels) labelTimer = 0.2;
+  for (const s of st.stations) {
+    const v = views.get(s.id);
+    if (!v) continue;
+    if (s.type === 'table') {
+      setTablePile(v, s.queue);
+      setCardPile(v.trayPile, s.tray.length);
+      const op = v.openingPack;
+      op.visible = s.inProgress.length > 0;
+      if (op.visible) {
+        const k = 1 - Math.min(...s.inProgress) / S.openTime;
+        op.rotation.z = Math.sin(t * 30) * 0.15 * k;
+        op.scale.set(1 + k * 0.3, 1 - k * 0.2, 1);
+      }
+      if (labels) {
+        v.label.set([stationName(st, s), `${fmtInt(s.queue)} Packs${s.inProgress.length ? ' · öffne…' : ''}`]);
+        v.trayLabel.set(`Ablage: ${fmtInt(s.tray.length)}`);
+      }
+    } else {
+      setCardPile(v.inPile, s.queue.length);
+      setCardPile(v.outPile, s.graded.n);
+      if (v.stamp.userData.hit > 0) { v.stamp.userData.hit -= dt; v.stamp.position.y = 0.95 + Math.max(0, v.stamp.userData.hit) * 0.6; }
+      v.lens.rotation.z += dt * 0.5;
+      if (labels) {
+        v.label.set([stationName(st, s), `${fmtInt(s.queue.length)} Karten warten`]);
+        v.outLabel.set(`Fertig: ${fmtInt(s.graded.n)}`);
+      }
+    }
+  }
+  const ch = world.chute;
+  ch.open = Math.max(0, ch.open - dt);
+  ch.flap.rotation.x = Math.min(1, ch.open * 3) * 1.1;
+  world.door.gate.visible = !st.unlocked;
+  if (labels) {
+    ch.label.set(['SCHACHT', `Wert ×${S.valueMult.toFixed(2).replace('.', ',')}`]);
     world.door.label.set(st.unlocked ? '1. Stock: offen!' : '1. Stock 🔒 98 %');
     world.counterSign.set(FLOOR_PACKS - st.stats.opened, `${fmtInt(FLOOR_PACKS - st.stats.opened)} Packs übrig`);
   }
@@ -732,9 +1006,12 @@ function catchUp(seconds) {
 }
 
 // ---------- Start ----------
+rebuildViews();
+quiet = true;
 syncAgents();
+quiet = false;
 // Helfer stehen nach dem Laden direkt an ihrem Platz
-for (const a of agents) { a.path = []; const h = homeOf(a); a.fig.position.set(h.x, 0, h.z); }
+for (const a of agents) { const h = homeOf(a); a.path = []; a.goalFn = null; a.fig.position.set(h.x, 0, h.z); }
 if (st.unlocked) world.door.gate.visible = false;
 if (st.t && agents.length) catchUp((Date.now() - st.t) / 1000);
 delete st.t;
@@ -760,15 +1037,20 @@ function frame(now) {
   updateViewmodel(dt, moving);
 
   if (started && !menuOpen) {
-    const t = look();
-    ui.setPrompt(promptFor(t));
-    document.getElementById('crosshair').classList.toggle('on', !!t);
-    if (mouseDown && (locked || dragMode) && t && ['shelf', 'table', 'grading'].includes(t.kind)) {
-      holdTimer -= dt;
-      if (holdTimer <= 0) { holdTimer = 0.16; if (locked) interact(true); }
+    if (build.active) {
+      ui.setPrompt(build.update());
+      document.getElementById('crosshair').classList.toggle('on', build.hasTarget());
+    } else {
+      const t = look();
+      ui.setPrompt(promptFor(t));
+      document.getElementById('crosshair').classList.toggle('on', !!t);
+      if (mouseDown && (locked || dragMode) && t && ['shelf', 'table', 'grading'].includes(t.kind)) {
+        holdTimer -= dt;
+        if (holdTimer <= 0) { holdTimer = 0.16; if (locked) interact(true); }
+      }
     }
   } else ui.setPrompt('');
-  ui.updateHud(st, S, { left: FLOOR_PACKS - st.stats.opened, opened: st.stats.opened, needed });
+  ui.updateHud(st, S, { left: FLOOR_PACKS - st.stats.opened, opened: st.stats.opened, needed, build: build.active ? build.hud() : null });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
 
   renderer.render(scene, camera);
@@ -777,4 +1059,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, simulate, catchUp };
+window.__tcg = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, simulate, catchUp, build, agents, assign, nav, renderer, doSave };

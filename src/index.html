@@ -92,6 +92,12 @@
   #menu footer button { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; }
   #menu-close { background: var(--pop) !important; }
   body.drag canvas#game { cursor: grab; }
+  #build { display: none; position: absolute; top: 112px; left: 50%; transform: translateX(-50%); margin-top: 44px; padding: 6px 14px; font-size: 14px; font-weight: 800; background: #d9fff4; white-space: nowrap; }
+  body.building #crosshair { border-radius: 3px; border-color: var(--mint); }
+  .up button.place { background: var(--mint); }
+  .up.crew .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .up.crew .opts button { font-size: 14px; padding: 4px 8px; background: #fff; }
+  .up.crew .opts button.on { background: var(--mint); }
 </style>
 </head>
 <body>
@@ -100,7 +106,7 @@
 <div id="hud">
   <div id="money" class="panel">0,00 $</div>
   <div id="top" class="panel">
-    <div id="counter">10.000 Packs übrig</div>
+    <div id="counter">70.000 Packs übrig</div>
     <div id="progress"><div id="progress-fill"></div></div>
     <div id="progress-text"></div>
   </div>
@@ -109,16 +115,17 @@
   <div id="crosshair"></div>
   <div id="prompt"></div>
   <div id="hands" class="panel">Hände frei</div>
-  <div id="help" class="panel">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>U oder Tab: Upgrades</div>
+  <div id="build" class="panel"></div>
+  <div id="help" class="panel">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>U oder Tab: Upgrades · B: Bau-Modus</div>
   <div id="reveal"></div>
 </div>
 
 <div id="start" class="overlay show">
   <div class="panel">
     <h1>TCG Madness</h1>
-    <p>Dein erster Tag im Kartenladen. Das Erdgeschoss ist voll mit <b>10.000 Booster-Packs</b>. Deine Aufgabe: alles aufmachen.</p>
+    <p>Dein erster Tag im Kartenladen. Das Erdgeschoss ist voll mit <b>70.000 Booster-Packs</b> in langen Regalreihen. Deine Aufgabe: alles aufmachen.</p>
     <div class="steps"><div>1 · Regal</div><div>2 · Öffnungstisch</div><div>3 · Grading</div><div>4 · Schacht = Geld</div></div>
-    <p>Hol Packs aus dem Regal, reiß sie am Tisch auf, nimm die Karten aus der Ablage, grade sie und wirf sie in den Schacht. Mit dem Geld kaufst du Upgrades und später Helfer. Bei 98 % geht die Tür zum 1. Stock auf.</p>
+    <p>Hol Packs aus dem Regal, reiß sie am Tisch auf, nimm die Karten aus der Ablage, grade sie und wirf sie in den Schacht. Mit dem Geld kaufst du Upgrades, Helfer und weitere Stationen, die du selbst im Laden aufstellst. Bei 98 % geht die Tür zum 1. Stock auf.</p>
     <button id="start-btn" class="btn">Schicht beginnen</button>
   </div>
 </div>

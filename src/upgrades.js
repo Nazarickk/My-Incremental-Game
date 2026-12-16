@@ -42,19 +42,17 @@ export const UPGRADES = [
   // ---------- Einsammeln ----------
   { id: 'arme', cat: 'regal', name: 'Lange Arme', base: 5, factor: 1.38, max: 50, every: 25,
     desc: (s) => `${n0(s.grab)} Packs pro Griff`, next: (s, n) => `→ ${n0(n.grab)}` },
-  { id: 'korb', cat: 'regal', name: 'Einkaufskorb', base: 30, factor: 1.8, max: 10,
-    desc: (s) => `Tragen bis ${n0(s.carry)} Packs`, next: (s, n) => `→ ${n0(n.carry)}` },
   { id: 'sauger', cat: 'regal', key: true, name: 'Booster-Staubsauger', base: 2500, req: { opened: 1500 },
-    desc: () => 'Maustaste am Regal gedrückt halten saugt Packs am laufenden Band ein, auch aus 6 m Entfernung.',
+    desc: () => 'Neues Werkzeug (Mausrad oder Taste 2): Maustaste am Regal gedrückt halten saugt Packs am laufenden Band ein, auch aus 6 m Entfernung.',
     next: () => '' },
   { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 2000, factor: 1.45, max: 40, every: 20, req: { up: ['sauger', 1] },
     desc: (s) => `${n0(s.vacuumRate)} Packs pro Sekunde`, next: (s, n) => `→ ${n0(n.vacuumRate)}` },
   { id: 'saugbeutel', cat: 'regal', name: 'XXL-Saugbeutel', base: 15000, factor: 3.2, max: 10, req: { up: ['sauger', 1] },
-    desc: (s) => `Tragen ${x(s.bagMult, 0)}`, next: (s, n) => `→ ${x(n.bagMult, 0)}` },
+    desc: (s) => `Sauger fasst ${x(s.bagMult, 0)} (${n0(s.vacuumCap)} Packs)`, next: (s, n) => `→ ${x(n.bagMult, 0)}` },
   { id: 'laufschuhe', cat: 'regal', name: 'Laufschuhe', base: 100000, factor: 1.8, max: 10, req: { floor: 1 },
     desc: (s) => `Lauftempo ${x(s.walkMult, 1)}`, next: (s, n) => `→ ${x(n.walkMult, 1)}` },
   { id: 'saugrohr', cat: 'regal', name: 'Verlängertes Saugrohr', base: 6000, factor: 1.9, max: 8, req: { up: ['sauger', 1] },
-    desc: (s) => `Saugt aus ${s.reach.toFixed(1).replace('.', ',')} m Entfernung`, next: (s, n) => `→ ${n.reach.toFixed(1).replace('.', ',')} m` },
+    desc: (s) => `Saugt aus ${s.vacuumReach.toFixed(1).replace('.', ',')} m Entfernung`, next: (s, n) => `→ ${n.vacuumReach.toFixed(1).replace('.', ',')} m` },
   { id: 'industriesauger', cat: 'regal', name: 'Industriesauger', base: 400000, factor: 2.6, max: 10, req: { up: ['sauger', 1], floor: 1 },
     desc: (s) => `Saugkraft ×${n0(s.vacuumBoost)} (Etage 1. Stock)`, next: (s, n) => `→ ×${n0(n.vacuumBoost)}` },
   { id: 'reihenduese', cat: 'regal', key: true, name: 'Reihen-Düse', base: 20000000, req: { up: ['saugkraft', 20], floor: 2 },
@@ -65,6 +63,9 @@ export const UPGRADES = [
     desc: (s) => `Saugkraft ×${n0(s.blackHole)}, Tragen ×${n0(s.blackHole)}`, next: (s, n) => `→ ×${n0(n.blackHole)}` },
 
   // ---------- Hände ----------
+  // Handgröße (früher „Einkaufskorb“, gleiche ID für alte Spielstände): wie viele Packs du in der Hand halten kannst
+  { id: 'korb', cat: 'haende', name: 'Handgröße', base: 30, factor: 1.8, max: 30, every: 10,
+    desc: (s) => `Bis zu ${n0(s.handCap)} Packs in der Hand`, next: (s, n) => `→ ${n0(n.handCap)}` },
   { id: 'beidhaendig', cat: 'haende', key: true, name: 'Beidhändig', base: 150, req: { opened: 100 },
     desc: () => 'Zwei Hände: doppelt so viele Packs pro Griff, doppelt so viele Packs gleichzeitig öffnen, doppelt so viel graden.',
     next: () => '' },
@@ -89,14 +90,14 @@ export const UPGRADES = [
     desc: (s) => `${n0(s.parallel)} Pack(s) gleichzeitig in der Hand`, next: (s, n) => `→ ${n0(n.parallel)}` },
   // Mechanische Hand: reißt mit einem Druck auf R / Rechtsklick ALLE Packs in der Hand auf einmal auf
   { id: 'arm', cat: 'oeffnen', key: true, name: 'Mechanische Hand', base: 8000, req: { opened: 4000 },
-    desc: () => 'Eine mechanische Hand über deiner Hand: R oder Rechtsklick reißt alle Packs auf einmal auf, die du gerade hältst.',
+    desc: () => 'Neues Werkzeug (Mausrad oder Taste 3): Mit der mechanischen Hand reißt R oder Rechtsklick alle Packs auf einmal auf, die du gerade hältst.',
     next: () => '' },
   { id: 'greifarme', cat: 'oeffnen', name: 'Greifkraft', base: 15000, factor: 2.2, max: 15, req: { up: ['arm', 1] },
     desc: (s) => `Mechanische Hand fasst ${n0(s.mechCap)} Packs pro Zug`, next: (s, n) => `→ ${n0(n.mechCap)}` },
   { id: 'hydraulik', cat: 'oeffnen', name: 'Hydraulik', base: 12000, factor: 1.8, max: 20, every: 10, req: { up: ['arm', 1] },
     desc: (s) => `Ein Zug dauert ${s.mechTime.toFixed(2).replace('.', ',')} s`, next: (s, n) => `→ ${n.mechTime.toFixed(2).replace('.', ',')} s` },
   { id: 'automatik', cat: 'oeffnen', key: true, name: 'Automatik-Hand', base: 1500000, req: { up: ['arm', 1], floor: 1 },
-    desc: () => 'Die mechanische Hand arbeitet von selbst: Sobald du Packs hältst, reißt sie sie auf. Du sammelst nur noch ein.',
+    desc: () => 'Die mechanische Hand arbeitet von selbst: Solange du sie ausgewählt hast und Packs hältst, reißt sie sie auf.',
     next: () => '' },
   { id: 'presse', cat: 'oeffnen', name: 'Hydraulikpresse', base: 2e8, factor: 3, max: 10, req: { up: ['arm', 1], floor: 2 },
     desc: (s) => `Mechanische Hand fasst ×${n0(s.press)}`, next: (s, n) => `→ ×${n0(n.press)}` },
@@ -282,17 +283,22 @@ export function derive(levels) {
   const vacuumBoost = 2 ** L('industriesauger');
   const fleet = 2 ** L('roboflotte'), ai = 3 ** L('helferki');
   const npcCap = (1 + 0.5 * L('schulung')) * fleet * ai;
+  const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
   const mech = !!L('arm');
   const press = 3 ** L('presse'), titan = 4 ** L('titanhand');
   return {
     // Einsammeln
     grab,
-    carry: Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * bagMult * hands * (vacuum ? vacuumBoost : 1) * quickGrab * manual),
+    // Handgröße: so viele Packs passen in die Hand; der Sauger hat einen eigenen, größeren Beutel
+    handCap: handCap,
+    vacuumCap: vacuum ? Math.max(handCap, handCap * bagMult * vacuumBoost) : handCap,
+    carry: handCap, // wird in main.js je nach Werkzeug gesetzt
     bagMult,
     vacuum,
     vacuumRate: vacuum ? 5 * (1 + 0.25 * L('saugkraft')) * ms(L('saugkraft'), 20) * hands * row * vacuumBoost * turbine * blackHole * manual : 0,
     vacuumBoost, turbine, blackHole,
-    reach: vacuum ? 6 + 1.25 * L('saugrohr') : 3.4,
+    vacuumReach: vacuum ? 6 + 1.25 * L('saugrohr') : 3.4,
+    reach: 3.4, // wird in main.js je nach Werkzeug gesetzt
     walkMult: 1 + 0.1 * L('laufschuhe'),
     quickGrab, master, divine, fingertip, fingertipMech, fan,
     // Hände

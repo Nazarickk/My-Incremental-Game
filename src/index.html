@@ -20,7 +20,14 @@
   #progress { width: 170px; height: 10px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; overflow: hidden; }
   #progress-fill { height: 100%; width: 0; background: repeating-linear-gradient(45deg, var(--pink), var(--pink) 8px, #ff86a9 8px, #ff86a9 16px); transition: width .2s; }
   #progress-text { font-size: 12px; font-weight: 700; opacity: .8; }
-  #hands { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 8px 18px; font-size: 18px; font-weight: 800; white-space: nowrap; }
+  #hotbar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+  #hotbar .slot { position: relative; width: 74px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255,255,255,.88); border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 rgba(43,33,64,.45); transition: transform .12s, background .12s; }
+  #hotbar .slot b { position: absolute; left: 6px; top: 2px; font-size: 12px; opacity: .6; }
+  #hotbar .slot .ico { font-size: 26px; line-height: 1; }
+  #hotbar .slot .nm { font-size: 11px; font-weight: 800; margin-top: 3px; white-space: nowrap; }
+  #hotbar .slot.sel { background: var(--pop); transform: translateY(-6px) scale(1.06); }
+  #hotbar .slot.locked { opacity: .45; }
+  #hands { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); padding: 8px 18px; font-size: 18px; font-weight: 800; white-space: nowrap; }
   #help { position: absolute; top: 92px; left: 16px; font-size: 13px; font-weight: 700; padding: 8px 12px; line-height: 1.5; }
   #help-hint { position: absolute; top: 92px; left: 16px; font-size: 12px; font-weight: 800; padding: 3px 10px; border-width: 3px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink); opacity: .85; }
   #help.hidden, #help-hint.hidden { display: none; }
@@ -57,7 +64,7 @@
   .tcg { position: relative; border-radius: 9px; }
   .tcg img { display: block; width: 100%; height: 100%; border-radius: inherit; }
   .tcg.foil::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: screen; background: linear-gradient(115deg, transparent 25%, rgba(255,120,220,.45) 38%, rgba(255,255,160,.55) 46%, rgba(120,230,255,.45) 54%, transparent 68%); background-size: 260% 100%; animation: shine 1.6s linear infinite; }
-  #reveal .fan { position: absolute; left: 50%; bottom: 66px; width: 0; height: 0; }
+  #reveal .fan { position: absolute; left: 50%; bottom: 140px; width: 0; height: 0; }
   #reveal .fan .tcg { position: absolute; left: -42px; bottom: 0; width: 84px; height: 118px; transform-origin: 50% 260%; transform: translateX(var(--x)) rotate(var(--rot)); box-shadow: 0 4px 0 rgba(43,33,64,.5); animation: deal .4s calc(var(--i) * 35ms) both cubic-bezier(.2,1.4,.5,1); }
   #reveal .fan .tcg.r-R { box-shadow: 0 0 0 3px #ffcf40, 0 0 14px 3px #ffcf40; }
   #reveal .fan .tcg.r-M { box-shadow: 0 0 0 3px #ff7a1a, 0 0 22px 6px #ff7a1a; }
@@ -200,8 +207,9 @@
   <div id="crosshair"></div>
   <div id="prompt"></div>
   <div id="hands" class="panel">Hände frei</div>
+  <div id="hotbar"></div>
   <div id="build" class="panel"></div>
-  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>Rechtsklick / R: Packs in der Hand aufreißen<br>U: Upgrades · B: Bau-Modus (Entf: abbauen) · F: Förderband legen · I: Inventar · K: Sammelalbum · G: Grafik<br>Tab: Hilfe aus · Einfg / S-Abf: Dev-Cheats</div>
+  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>Rechtsklick / R: Packs in der Hand aufreißen<br>Mausrad / 1–3: Werkzeug wählen (Hand, Staubsauger, mechanische Hand)<br>U: Upgrades · B: Bau-Modus (Entf: abbauen) · F: Förderband legen · I: Inventar · K: Sammelalbum · G: Grafik<br>Tab: Hilfe aus · Einfg / S-Abf: Dev-Cheats</div>
   <div id="help-hint" class="panel">Tab: Hilfe</div>
   <div id="reveal"></div>
 </div>

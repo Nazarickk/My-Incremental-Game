@@ -43,6 +43,8 @@ import { gradeMult } from './upgrades.js';
 export const FURNITURE = [
   { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 2.4, max: 5,
     desc: 'Platz für 5 Öffner, eigener Packstapel und eigene Ablage' },
+  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.6, max: 3,
+    desc: 'Weiterer Abladeplatz für Regal-Roboter, bis zu 3 Förderbänder zu den Tischen' },
   { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 2.4, max: 4,
     desc: 'Platz für 4 Graderinnen, eigener Stapel fertiger Karten' },
 ];
@@ -144,6 +146,7 @@ export function gradePile(part, s) {
 export function newStation(id, type, x, z, rot) {
   const s = { id, type, x, z, rot };
   if (type === 'table') Object.assign(s, { queue: 0, tray: pile() });
+  else if (type === 'collector') Object.assign(s, { queue: 0 });
   else Object.assign(s, { queue: pile(), graded: { n: 0, value: 0 } });
   return s;
 }
@@ -160,7 +163,7 @@ export function newState() {
     streak: 0, // verbleibende Packs mit doppeltem Glück
     stations: DEFAULT_STATIONS.map((d, i) => newStation(i + 1, d.type, d.x, d.z, d.rot)),
     nextId: DEFAULT_STATIONS.length + 1,
-    storage: { table: 0, grading: 0 }, // gekauft, aber noch nicht aufgestellt
+    storage: { table: 0, grading: 0, collector: 0 }, // gekauft, aber noch nicht aufgestellt
     crew: { robot: [], opener: [], grader: [] }, // Stations-ID je Helfer (null = Pause)
     stats: { opened: 0, earned: 0, best: null },
     unlocked: false,
@@ -226,13 +229,13 @@ function migrate(data) {
       s.tray = toPile(s.tray);
       s.queue += (s.inProgress || []).length;
       delete s.inProgress;
-    } else s.queue = toPile(s.queue);
+    } else if (s.type === 'grading') s.queue = toPile(s.queue);
   }
   // Wer schon gegradet hat, behält den Grading-Tisch
   const L = st.levels;
   if (!L.gradingtisch && (L.lupe || L.lichtbox || L.grader || st.stations.some((s) => s.type === 'grading' && (s.queue.n || s.graded.n)))) L.gradingtisch = 1;
   // Stationen gibt es nicht mehr von Anfang an: leere Start-Stationen ohne Helfer/Upgrade wieder weg
-  st.stations = st.stations.filter((s) => (s.type === 'table'
+  st.stations = st.stations.filter((s) => (s.type === 'collector' ? true : s.type === 'table'
     ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
     : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
   st.removed = st.removed || [];
@@ -243,7 +246,12 @@ function migrate(data) {
     for (let i = 0; i < L.werfer; i++) st.money += Math.ceil(400 * Math.pow(2.5, i));
     delete L.werfer;
   }
+  // Rohrpost wurde zu den Band-Ausbaustufen umgebaut: Geld zurück
+  if (L.rohrpost) { st.money += 3000000; delete L.rohrpost; }
   if (st.crew) delete st.crew.runner;
+  // Regal-Roboter liefern jetzt an eine Sammelstation statt an Tische: Zuweisung neu
+  st.storage.collector = st.storage.collector || 0;
+  if (st.crew && st.crew.robot && st.crew.robot.some((id) => st.stations.some((s) => s.id === id && s.type !== 'collector'))) st.crew.robot = [];
   return st;
 }
 

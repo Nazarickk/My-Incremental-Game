@@ -97,10 +97,14 @@ export function createBuildMode(o) {
   /** F: Förderband an der Station starten, auf die man schaut. */
   m.startBelt = (sid) => {
     sid = sid ?? m.lookSid;
-    if (sid == null) { o.toast('Schau auf einen Öffnungstisch oder eine Grading-Station und drück F'); o.nope(); return; }
+    if (sid == null) { o.toast('Schau auf eine Station (Sammelstation, Öffnungstisch, Grading) und drück F'); o.nope(); return; }
     if (m.held) return;
-    if (belts.outBelt(sid)) { o.toast('Diese Station hat schon ein Förderband – zum Neu-Legen das Band anschauen und Entf drücken'); o.nope(); return; }
-    m.belt = { from: { kind: 'out', sid } };
+    const free = belts.freeOuts(sid);
+    if (!free.length) {
+      o.toast(o.stationById(sid).type === 'collector' ? 'Alle 3 Ausgänge dieser Sammelstation sind belegt' : 'Diese Station hat schon ein Förderband – zum Neu-Legen das Band anschauen und Entf drücken');
+      o.nope(); return;
+    }
+    m.belt = { from: { kind: 'out', sid }, froms: free.map((k) => ({ kind: 'out', sid, port: k })) };
     m.plan = null;
   };
 
@@ -113,7 +117,17 @@ export function createBuildMode(o) {
     const t = lookTarget();
     let cands = [];
     let problem = null;
-    if (t.chute) {
+    const ROUTES = {
+      collector: 'Packs von der Sammelstation gehen zu einem Öffnungstisch',
+      table: 'schau auf eine Grading-Station oder das Fallrohr',
+      grading: 'schau auf das Fallrohr',
+    };
+    if (src.type === 'collector') {
+      const g = t.sid != null ? o.stationById(t.sid) : null;
+      if (!g || g.type !== 'table') problem = ROUTES.collector;
+      else if (belts.inBelts(g.id).length) problem = 'dieser Tisch bekommt schon Packs über ein Band';
+      else cands = [{ kind: 'in', sid: g.id, port: 0 }];
+    } else if (t.chute) {
       const free = belts.ports.filter((p) => !belts.portBelt(p.i));
       if (t.port != null) {
         if (belts.portBelt(t.port)) problem = `Anschluss ${t.port + 1} ist schon belegt`;
@@ -122,7 +136,7 @@ export function createBuildMode(o) {
       else cands = free.map((p) => ({ kind: 'chute', port: p.i }));
     } else if (t.sid != null) {
       const g = o.stationById(t.sid);
-      if (t.sid === src.id) problem = 'schau auf das Ziel (Grading-Station oder Fallrohr)';
+      if (t.sid === src.id) problem = ROUTES[src.type];
       else if (g.type !== 'grading') problem = 'Bänder führen zu einer Grading-Station oder zum Fallrohr';
       else if (src.type === 'grading') problem = 'fertige Karten gehen direkt zum Fallrohr';
       else {
@@ -130,15 +144,15 @@ export function createBuildMode(o) {
         cands = T.ins.map((_, k) => ({ kind: 'in', sid: g.id, port: k })).filter((e) => !belts.inBelts(g.id).some((b) => b.to.port === e.port));
         if (!cands.length) problem = 'beide Eingänge dieser Grading-Station sind belegt';
       }
-    } else problem = 'schau auf eine Grading-Station oder das Fallrohr';
+    } else problem = ROUTES[src.type];
     const key = problem || JSON.stringify(cands) + st.stations.map((s) => `${s.x},${s.z},${s.rot}`).join('|');
     if (key !== planKey) {
       planKey = key;
       m.plan = null;
       if (!problem) {
         let best = null;
-        for (const c of cands) {
-          const p = belts.plan(m.belt.from, c);
+        for (const c of cands) for (const f of m.belt.froms) {
+          const p = belts.plan(f, c);
           if (!p.problem && (!best || p.len < best.len)) best = p;
           if (!best && p.problem) problem = p.problem;
         }
@@ -150,7 +164,7 @@ export function createBuildMode(o) {
     if (m.plan) {
       const tooPoor = st.money < m.plan.cost;
       belts.ghost.show(m.plan.cells, !tooPoor);
-      const where = m.plan.to.kind === 'chute' ? `Fallrohr-Anschluss ${m.plan.to.port + 1}` : 'Grading-Station';
+      const where = m.plan.to.kind === 'chute' ? `Fallrohr-Anschluss ${m.plan.to.port + 1}` : o.stationById(m.plan.to.sid).type === 'table' ? 'Öffnungstisch' : 'Grading-Station';
       const info = `${m.plan.len.toFixed(1).replace('.', ',')} m · ${o.money(m.plan.cost)}`;
       return tooPoor ? `Zu teuer: ${info}` : `Klick: Förderband zu ${where} bauen (${info}) · Q abbrechen`;
     }
@@ -171,8 +185,8 @@ export function createBuildMode(o) {
       m.lookSid = t.sid; m.lookDecor = t.decor; m.lookBid = t.bid;
       const s = m.lookSid != null ? o.stationById(m.lookSid) : null;
       if (s) {
-        const has = belts.outBelt(s.id);
-        return `Klick: ${STATION_TYPES[s.type].name} versetzen · ${has ? 'hat ein Förderband' : 'F: Förderband legen'} · Entf / X: abbauen (ins Lager)`;
+        const free = belts.freeOuts(s.id).length;
+        return `Klick: ${STATION_TYPES[s.type].name} versetzen · ${free ? 'F: Förderband legen' : 'alle Ausgänge belegt'} · Entf / X: abbauen (ins Lager)`;
       }
       if (m.lookBid != null) {
         const b = belts.beltById(m.lookBid);
@@ -249,10 +263,11 @@ export function createBuildMode(o) {
   /** Hinweis-Text für die HUD-Leiste. */
   m.hud = () => {
     const st = o.getState();
-    if (m.belt) return ['BAU-MODUS · FÖRDERBAND', 'auf Grading-Station oder Fallrohr schauen', 'Klick: bauen', 'Q / Rechtsklick abbrechen', `${belts.freePorts()}/6 Anschlüsse am Rohr frei`].join(' · ');
+    if (m.belt) return ['BAU-MODUS · FÖRDERBAND', 'aufs Ziel schauen', 'Klick: bauen', 'Q / Rechtsklick abbrechen', `${belts.freePorts()}/6 Anschlüsse am Rohr frei`].join(' · ');
     const parts = ['BAU-MODUS', 'Klick: aufnehmen / abstellen', 'F Förderband', 'R drehen', 'Entf / X abbauen', 'Q / Rechtsklick abbrechen'];
     if (st.storage.table) parts.push(`1: Tisch aus dem Lager (${st.storage.table})`);
     if (st.storage.grading) parts.push(`2: Grading aus dem Lager (${st.storage.grading})`);
+    if (st.storage.collector) parts.push(`3: Sammelstation aus dem Lager (${st.storage.collector})`);
     parts.push('B beenden');
     return parts.join(' · ');
   };

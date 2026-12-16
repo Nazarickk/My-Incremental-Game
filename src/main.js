@@ -381,6 +381,7 @@ window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyQ') build.cancel();
       if (e.code === 'Digit1') build.takeFromStorage('table');
       if (e.code === 'Digit2') build.takeFromStorage('grading');
+      if (e.code === 'Digit3') build.takeFromStorage('collector');
       if (e.code === 'Delete' || e.code === 'KeyX') build.remove();
     }
   }
@@ -514,13 +515,18 @@ ui.initMenu(buy, () => toggleMenu(false), () => {
 });
 
 /**
- * Der erste Öffnungstisch kommt automatisch mit dem ersten NPC-Öffner (oder Regal-Roboter),
+ * Die erste Sammelstation kommt mit dem ersten Regal-Roboter, der erste Öffnungstisch mit dem ersten NPC-Öffner,
  * die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Sie werden an einen freien Platz gestellt.
  */
 function ensureStations() {
-  const want = { table: S.openers > 0 || S.robots > 0, grading: S.grading };
+  const want = { collector: S.robots > 0, table: S.openers > 0, grading: S.grading };
+  const hint = {
+    collector: 'Sammelstation aufgestellt – hier laden die Roboter ab. Leg mit [F] Förderbänder zu den Tischen',
+    table: 'Öffnungstisch aufgestellt – schau ihn an und leg mit [F] ein Förderband zum Fallrohr',
+    grading: 'Grading-Station aufgestellt – leg ein Förderband vom Tisch hierher und von hier zum Fallrohr',
+  };
   let added = false;
-  for (const type of ['table', 'grading']) {
+  for (const type of ['collector', 'table', 'grading']) {
     if (!want[type] || st.stations.some((s) => s.type === type) || st.storage[type]) continue;
     const spot = freeSpot(type);
     if (!spot) { st.storage[type] = (st.storage[type] || 0) + 1; continue; }
@@ -529,7 +535,7 @@ function ensureStations() {
     addView(s);
     added = true;
     if (!quiet) {
-      ui.toast(`${STATION_TYPES[type].name} wurde aufgestellt – schau ihn an und leg mit [F] ein Förderband zum Fallrohr`, 'good');
+      ui.toast(hint[type], 'good');
       burst(new THREE.Vector3(s.x, 1.2, s.z), 16, 0xffe066, 2.5);
     }
   }
@@ -547,7 +553,8 @@ function freeSpot(type) {
 
 function buyFurniture(f) {
   if (!st.stations.some((s) => s.type === f.type) && !st.storage[f.type]) {
-    ui.toast(f.type === 'table' ? 'Der erste Öffnungstisch kommt mit dem ersten NPC-Öffner' : 'Die erste Grading-Station kommt mit dem Upgrade „Grading-Tisch“');
+    ui.toast(f.type === 'table' ? 'Der erste Öffnungstisch kommt mit dem ersten NPC-Öffner'
+      : f.type === 'collector' ? 'Die erste Sammelstation kommt mit dem ersten Regal-Roboter' : 'Die erste Grading-Station kommt mit dem Upgrade „Grading-Tisch“');
     ui.sfx.nope();
     return;
   }
@@ -672,6 +679,12 @@ function promptFor(t) {
       if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs für die NPC-Öffner auf ${stationName(st, s)} legen`;
       if (s.queue > 0 && !h.kind) return `Klick: Packs vom Tisch nehmen (${fmtInt(s.queue)})`;
       return S.openers ? `${stationName(st, s)} – hier öffnen deine Helfer` : 'Öffnungstisch für NPC-Öffner (Helfer-Upgrades). Du öffnest Packs in der Hand.';
+    case 'collector': {
+      const out = belts.outBelts(s.id).length;
+      if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs in die Sammelstation legen`;
+      if (s.queue > 0 && !h.kind) return `Klick: Packs nehmen (${fmtInt(s.queue)}) · ${out}/3 Bänder · F: Förderband zu einem Tisch`;
+      return `${stationName(st, s)} · ${fmtInt(s.queue)} Packs · ${out}/3 Bänder${out < 3 ? ' · F: Förderband zu einem Tisch' : ''}`;
+    }
     case 'tray': {
       const hint = belts.outBelt(s.id) ? 'Förderband läuft' : 'F: Förderband legen';
       if (!s.tray.n) return `Ablage leer · ${hint}`;
@@ -759,6 +772,14 @@ function interact(fromHold = false) {
         return true;
       }
       return false;
+    case 'collector':
+      if (h.kind === 'packs') { s.queue += h.n; clearHands(); ui.sfx.drop(); return true; }
+      if (!h.kind && s.queue > 0) {
+        const k = Math.min(s.queue, S.carry);
+        s.queue -= k; h.kind = 'packs'; h.n = k; ui.sfx.grab();
+        return true;
+      }
+      return false;
     case 'tray':
       if (!s.tray.n) return false;
       mergePile(st.pocket, s.tray);
@@ -831,8 +852,7 @@ function clearHands() { st.hands = { kind: null, n: 0, value: 0 }; }
 
 function gradeBatch(station, batch) {
   const g = gradePile(batch, S);
-  if (S.directToChute) cashIn(batch.n, g.value, false, true);
-  else { station.graded.n += batch.n; station.graded.value += g.value; }
+  station.graded.n += batch.n; station.graded.value += g.value;
   return g;
 }
 
@@ -968,7 +988,7 @@ function burst(pos, n, hex, speed = 2, coin = false) {
 // Öffner und Roboter arbeiten für Tische, Graderinnen und Schacht-Helfer für Grading-Stationen.
 const agents = [];
 const tmpV = new THREE.Vector3();
-const CREW_TYPE = { robot: 'table', opener: 'table', grader: 'grading' };
+const CREW_TYPE = { robot: 'collector', opener: 'table', grader: 'grading' };
 const SEATED = { opener: true, grader: true };
 const agentHitGeo = new THREE.BoxGeometry(0.8, 1.9, 0.8);
 const agentHitMat = new THREE.MeshBasicMaterial();
@@ -1125,7 +1145,7 @@ function releaseWork(a, into = st) {
   const own = into.stations.find((s) => s.id === into.crew[a.kind][a.slot]);
   // ohne passende Station: Packs zurück ins Regal, Karten in die Kartentasche des Spielers
   const packsBack = (n) => {
-    const t = own && own.type === 'table' ? own : firstOf('table');
+    const t = own && own.type !== 'grading' ? own : firstOf(a.kind === 'robot' ? 'collector' : 'table');
     if (t) t.queue += n;
     else into.shelves[a.shelf ?? 0] += n;
   };
@@ -1154,7 +1174,7 @@ function faceTowards(fig, x, z) {
 }
 
 function step(a, dt) {
-  const speed = (a.kind === 'robot' ? 2.6 : 2.0) * S.npcSpeed;
+  const speed = (a.kind === 'robot' ? 2.6 * S.robotSpeed : 2.0) * S.npcSpeed;
   if (a.path.length) {
     const p = a.path[0];
     tmpV.set(p.x - a.fig.position.x, 0, p.z - a.fig.position.z);
@@ -1201,7 +1221,7 @@ function think(a, dt) {
         return;
       }
       if (!own) { if (atHome(a)) a.wait = 1; return; }
-      if (own.queue >= 200 * S.npcCap) { if (atHome(a)) a.wait = 1; return; }
+      if (own.queue >= 600 * S.npcCap) { if (atHome(a)) a.wait = 1; return; }
       // nächstgelegenes Regal mit Packs (verteilt nach Nummer, damit nicht alle zum selben fahren)
       const from = homeOf(a);
       let best = -1, bd = Infinity;
@@ -1220,7 +1240,7 @@ function think(a, dt) {
     case 'opener': {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
-        a.work -= dt * S.npcSpeed;
+        a.work -= dt * S.npcSpeed * S.openerSpeed;
         if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet) ui.sfx.rip(); }
         return;
       }
@@ -1235,7 +1255,7 @@ function think(a, dt) {
     case 'grader': {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
-        a.work -= dt * S.npcSpeed;
+        a.work -= dt * S.npcSpeed * S.graderSpeed;
         if (a.work <= 0) {
           a.working = false;
           gradeBatch(own, a.batch);
@@ -1307,10 +1327,10 @@ function removeStation(s) {
   // Bänder an dieser Station abbauen (Geld zurück)
   for (const b of [...(st.belts || [])]) if (b.from.sid === s.id || b.to.sid === s.id) belts.remove(b.id, true);
   for (const a of agents) if (st.crew[a.kind][a.slot] === s.id) { releaseWork(a); a.phase = 'idle'; a.wait = 0; }
-  if (s.type === 'table') {
+  if (s.type === 'table' || s.type === 'collector') {
     let n = s.queue;
     for (let i = 0; i < st.shelves.length && n > 0; i++) { const room = 1000 - st.shelves[i]; const k = Math.min(room, n); st.shelves[i] += k; n -= k; }
-    mergePile(st.pocket, s.tray);
+    if (s.tray) mergePile(st.pocket, s.tray);
   } else {
     mergePile(st.pocket, s.queue);
     if (s.graded.n) cashIn(s.graded.n, s.graded.value, true, true);
@@ -1422,7 +1442,12 @@ function updateWorldVisuals(dt) {
   for (const s of st.stations) {
     const v = views.get(s.id);
     if (!v) continue;
-    if (s.type === 'table') {
+    if (s.type === 'collector') {
+      const f = Math.min(1, s.queue / 600);
+      v.fill.visible = s.queue > 0;
+      v.fill.scale.y = Math.max(0.05, f);
+      if (labels) v.label.set([stationName(st, s), `${fmtInt(s.queue)} Packs`]);
+    } else if (s.type === 'table') {
       setTablePile(v, s.queue);
       setCardPile(v.trayPile, s.tray.n);
       // Pack, das gerade von einem NPC-Öffner aufgerissen wird

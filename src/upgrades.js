@@ -21,6 +21,15 @@ const pct = (v, d = 1) => `${(v * 100).toFixed(d)} %`;
 const x = (v, d = 2) => `×${v.toFixed(d)}`;
 const n0 = (v) => new Intl.NumberFormat('de-DE').format(Math.round(v));
 
+// Ausbaustufen der Förderbänder (Upgrade „Förderband-Ausbau“): jede Stufe ×1,6 Tempo und neuer Look.
+export const BELT_TIERS = [
+  { name: 'Gummiband', frame: 0x5b6472, edge: '#f2c230' },
+  { name: 'Rollenband', frame: 0x3d6fb3, edge: '#9fd3ff' },
+  { name: 'Express-Band', frame: 0x2f9a5a, edge: '#7dffb0' },
+  { name: 'Turbo-Band', frame: 0xc9861f, edge: '#ffe066' },
+  { name: 'Hyper-Band', frame: 0x8a3ad1, edge: '#ff7df0' },
+];
+
 export const UPGRADES = [
   // ---------- Einsammeln ----------
   { id: 'arme', cat: 'regal', name: 'Lange Arme', base: 5, factor: 1.38, max: 50, every: 25,
@@ -78,8 +87,7 @@ export const UPGRADES = [
     desc: (s) => `Note 10 ${x(s.tenMult, 2)}`, next: (s, n) => `→ ${x(n.tenMult, 2)}` },
   { id: 'notenskala', cat: 'graden', name: 'Strenge Skala', base: 20000, factor: 2.2, max: 10, req: { up: ['gradingtisch', 1], opened: 10000 },
     desc: (s) => `Jede Note über 5 zählt +${pct(s.gradeStep, 0)}`, next: (s, n) => `→ +${pct(n.gradeStep, 0)}` },
-  { id: 'rohrpost', cat: 'graden', key: true, name: 'Rohrpost', base: 3000000, req: { up: ['gradingtisch', 1], opened: 60000 },
-    desc: () => 'Gegradete Karten schießen per Rohr direkt in den Schacht. Kein Laufen mehr zum Schacht.', next: () => '' },
+
 
   // ---------- Schacht ----------
   { id: 'schacht', cat: 'schacht', name: 'Breiterer Schacht', base: 20, factor: 1.17, max: 60, every: 10,
@@ -111,8 +119,17 @@ export const UPGRADES = [
     desc: (s) => `${s.openers} Helfer öffnen am Tisch`, next: (s, n) => `→ ${n.openers}` },
   { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 250, factor: 2.4, max: 8, req: { up: ['gradingtisch', 1] },
     desc: (s) => `${s.graders} Graderinnen bewerten die Karten ihrer Station`, next: (s, n) => `→ ${n.graders}` },
+  { id: 'bandstufe', cat: 'auto', name: 'Förderband-Ausbau', base: 5000, factor: 12, max: 4, req: { opened: 3000 },
+    desc: (s) => `${BELT_TIERS[s.beltTier].name}: ${x(s.beltTierMult, 1)} Tempo`, next: (s, n) => `→ ${BELT_TIERS[n.beltTier].name} (${x(n.beltTierMult, 1)})` },
   { id: 'bandmotor', cat: 'auto', name: 'Förderband-Motor', base: 400, factor: 2.2, max: 15,
     desc: (s) => `Förderbänder laufen ${s.beltSpeed.toFixed(1).replace('.', ',')} m/s`, next: (s, n) => `→ ${n.beltSpeed.toFixed(1).replace('.', ',')} m/s` },
+  // Tempo je Helferart (zusätzlich zur Kaffeemaschine, die alle schneller macht)
+  { id: 'robotempo', cat: 'auto', name: 'Roboter-Turbo', base: 300, factor: 1.7, max: 25, every: 10, req: { up: ['roboter', 1] },
+    desc: (s) => `Roboter fahren ${x(s.robotSpeed)}`, next: (s, n) => `→ ${x(n.robotSpeed)}` },
+  { id: 'oeffnertempo', cat: 'auto', name: 'Öffner-Training', base: 350, factor: 1.7, max: 25, every: 10, req: { up: ['oeffner', 1] },
+    desc: (s) => `Öffner reißen ${x(s.openerSpeed)} schneller auf`, next: (s, n) => `→ ${x(n.openerSpeed)}` },
+  { id: 'gradertempo', cat: 'auto', name: 'Grading-Routine', base: 500, factor: 1.7, max: 25, every: 10, req: { up: ['grader', 1] },
+    desc: (s) => `Graderinnen arbeiten ${x(s.graderSpeed)} schneller`, next: (s, n) => `→ ${x(n.graderSpeed)}` },
   { id: 'kaffee', cat: 'auto', name: 'Kaffeemaschine', base: 1500, factor: 1.6, max: 30, every: 15,
     desc: (s) => `Helfer-Tempo ${x(s.npcSpeed)}`, next: (s, n) => `→ ${x(n.npcSpeed)}` },
   { id: 'schulung', cat: 'auto', name: 'Schulung', base: 15000, factor: 2.2, max: 12, req: { opened: 5000 },
@@ -202,7 +219,6 @@ export function derive(levels) {
     minGrade: 1 + L('kalibrierung'),
     tenMult: 1.5 + 0.25 * L('gemmint'),
     gradeStep: 0.05 + 0.03 * L('notenskala'),
-    directToChute: !!L('rohrpost'),
     // Schacht
     valueMult: 1 + 0.1 * L('schacht'),
     bulk: 0.015 * L('grosseinwurf'),
@@ -219,9 +235,14 @@ export function derive(levels) {
     robots: L('roboter'),
     openers: L('oeffner'),
     graders: L('gradingtisch') ? L('grader') : 0,
-    beltSpeed: 1.2 * (1 + 0.25 * L('bandmotor')),
+    beltTier: Math.min(BELT_TIERS.length - 1, L('bandstufe')),
+    beltTierMult: 1.6 ** L('bandstufe'),
+    beltSpeed: 1.2 * (1 + 0.25 * L('bandmotor')) * 1.6 ** L('bandstufe'),
     npcSpeed: (1 + 0.15 * L('kaffee')) * ms(L('kaffee'), 15),
     npcCap,
+    robotSpeed: (1 + 0.15 * L('robotempo')) * ms(L('robotempo'), 10),
+    openerSpeed: (1 + 0.15 * L('oeffnertempo')) * ms(L('oeffnertempo'), 10),
+    graderSpeed: (1 + 0.15 * L('gradertempo')) * ms(L('gradertempo'), 10),
     offlineHours: L('nachtschicht') ? 12 : 2,
   };
 }

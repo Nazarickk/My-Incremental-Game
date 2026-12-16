@@ -1,4 +1,5 @@
 // Förderbänder: Der Spieler verbindet im Bau-Modus die Stationen der NPCs mit Bändern.
+//   Sammelstation (Packs der Roboter) → Öffnungstisch (bis zu 3 Bänder je Sammelstation)
 //   Öffnungstisch (Ablage) → Grading-Station (Eingang) oder → Fallrohr
 //   Grading-Station (fertige Karten) → Fallrohr
 // Ohne Band bleiben die Karten an der Station liegen (oder der Spieler holt sie selbst).
@@ -8,6 +9,7 @@
 import * as THREE from 'three';
 import { ROOM, STATION_TYPES, CHUTE, CHUTE_PORTS, SHELF_ZONE_FRONT, toWorld, stationRect } from './layout.js';
 import { toon, metal, Label } from './toon.js';
+import { BELT_TIERS } from './upgrades.js';
 
 export const BELT_COST_PER_M = 2;
 const CELL = 0.5;
@@ -41,18 +43,26 @@ export function createBelts(o) {
   const emitAcc = new Map();
 
   // ---------- gemeinsame Materialien ----------
-  const frameMat = metal(0x5b6472, 0.45);
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x5b6472, metalness: 0.85, roughness: 0.45 }); // eigenes Material: Farbe je Ausbaustufe
   const legMat = metal(0x3b414c, 0.5);
-  const beltTex = (() => {
-    const c = document.createElement('canvas'); c.width = 64; c.height = 64;
-    const x = c.getContext('2d');
+  const beltCanvas = document.createElement('canvas'); beltCanvas.width = 64; beltCanvas.height = 64;
+  const beltTex = new THREE.CanvasTexture(beltCanvas);
+  beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping; beltTex.colorSpace = THREE.SRGBColorSpace;
+  let tierShown = -1;
+  /** Ausbaustufe: Rahmenfarbe und Randstreifen des Bands. */
+  function setTier(t) {
+    if (t === tierShown) return;
+    tierShown = t;
+    const T = BELT_TIERS[t] || BELT_TIERS[0];
+    const x = beltCanvas.getContext('2d');
     x.fillStyle = '#2a2d33'; x.fillRect(0, 0, 64, 64);
     x.fillStyle = '#3c4049'; for (let y = 0; y < 64; y += 16) x.fillRect(0, y, 64, 7);
-    x.fillStyle = '#f2c230'; x.fillRect(0, 0, 4, 64); x.fillRect(60, 0, 4, 64);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  })();
+    x.fillStyle = T.edge; x.fillRect(0, 0, 4, 64); x.fillRect(60, 0, 4, 64);
+    // ab Stufe 2 Pfeile in Laufrichtung
+    if (t >= 2) { x.fillStyle = T.edge; for (let y = 4; y < 64; y += 32) { x.beginPath(); x.moveTo(32, y); x.lineTo(42, y + 10); x.lineTo(22, y + 10); x.fill(); } }
+    beltTex.needsUpdate = true;
+    frameMat.color.setHex(T.frame);
+  }
   const beltMat = new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.8, metalness: 0.1 });
   const rampMat = toon(0x8f99a8, { roughness: 0.35, metalness: 0.5, side: THREE.DoubleSide });
   const hitMat = new THREE.MeshBasicMaterial();
@@ -63,7 +73,7 @@ export function createBelts(o) {
   items.count = 0; items.frustumCulled = false; items.castShadow = true;
   items.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_ITEMS * 3), 3);
   scene.add(items);
-  const RAW = new THREE.Color(0xfbf7ee), GRADED = new THREE.Color(0xc8f5bc);
+  const RAW = new THREE.Color(0xfbf7ee), GRADED = new THREE.Color(0xc8f5bc), PACKS = new THREE.Color(0xff8a3d);
 
   // ---------- Fallrohr-Anschlüsse ----------
   const ports = CHUTE_PORTS.map((p, i) => {
@@ -116,7 +126,7 @@ export function createBelts(o) {
     const s = o.stationById(end.sid);
     if (!s) return null;
     const T = STATION_TYPES[s.type];
-    return stationPort(s, end.kind === 'out' ? T.out : T.ins[end.port]);
+    return stationPort(s, end.kind === 'out' ? T.outs[end.port ?? 0] : T.ins[end.port ?? 0]);
   }
 
   /** Statische Hindernisse neu (nach jeder Änderung am Grundriss). */
@@ -141,8 +151,7 @@ export function createBelts(o) {
     for (const s of o.getState().stations) {
       block(stationRect(s, 0), 0.2);
       const T = STATION_TYPES[s.type];
-      const out = stationPort(s, T.out);
-      if (out.cell >= 0) portOwner.set(out.cell, key({ kind: 'out', sid: s.id }));
+      T.outs.forEach((p, k) => { const e = stationPort(s, p); if (e.cell >= 0) portOwner.set(e.cell, key({ kind: 'out', sid: s.id, port: k })); });
       T.ins.forEach((p, k) => { const e = stationPort(s, p); if (e.cell >= 0) portOwner.set(e.cell, key({ kind: 'in', sid: s.id, port: k })); });
     }
     for (const p of ports) portOwner.set(p.cell, key({ kind: 'chute', port: p.i }));
@@ -285,11 +294,13 @@ export function createBelts(o) {
     if (!n) return;
     if (b.to.kind === 'chute') { o.cashIn(n, v, b, ports[b.to.port]); return; }
     const g = o.stationById(b.to.sid);
-    if (g) { g.queue.n += n; g.queue.v += v; } else returnToSource(b, n, v);
+    if (g && g.type === 'table') g.queue += n;
+    else if (g) { g.queue.n += n; g.queue.v += v; } else returnToSource(b, n, v);
   }
   function returnToSource(b, n, v, into = o.getState()) {
     const s = into.stations.find((x) => x.id === b.from.sid);
-    if (s && s.type === 'table') { s.tray.n += n; s.tray.v += v; }
+    if (s && s.type === 'collector') s.queue += n;
+    else if (s && s.type === 'table') { s.tray.n += n; s.tray.v += v; }
     else if (s) { s.graded.n += n; s.graded.value += v; }
     else { into.pocket.n += n; into.pocket.v += v; }
   }
@@ -301,6 +312,14 @@ export function createBelts(o) {
     hits: () => [...[...meshes.values()].flatMap((m) => m.hits), ...ports.map((p) => p.hit)],
     beltById: (id) => o.getState().belts.find((b) => b.id === id),
     outBelt: (sid) => o.getState().belts.find((b) => b.from.sid === sid),
+    outBelts: (sid) => o.getState().belts.filter((b) => b.from.sid === sid),
+    /** Freie Ausgänge einer Station (Index in STATION_TYPES[type].outs). */
+    freeOuts(sid) {
+      const s = o.stationById(sid);
+      if (!s) return [];
+      const used = sys.outBelts(sid).map((b) => b.from.port ?? 0);
+      return STATION_TYPES[s.type].outs.map((_, k) => k).filter((k) => !used.includes(k));
+    },
     inBelts: (sid) => o.getState().belts.filter((b) => b.to.kind === 'in' && b.to.sid === sid),
     portBelt: (i) => o.getState().belts.find((b) => b.to.kind === 'chute' && b.to.port === i),
     freePorts: () => ports.filter((p) => !sys.portBelt(p.i)).length,
@@ -371,6 +390,7 @@ export function createBelts(o) {
     tick(dt, S) {
       const st = o.getState();
       const speed = S.beltSpeed || 1.2;
+      const tableMax = 200 * (S.npcCap || 1);
       for (const b of st.belts) {
         const m = meshes.get(b.id);
         const len = m ? m.len : b.cells.length * CELL + 1;
@@ -380,7 +400,13 @@ export function createBelts(o) {
         if (acc >= EMIT_EVERY) {
           acc = 0;
           const s = o.stationById(b.from.sid);
-          if (s && s.type === 'table' && s.tray.n) { fl.push({ d: 0, n: s.tray.n, v: s.tray.v, g: 0 }); s.tray.n = 0; s.tray.v = 0; }
+          if (s && s.type === 'collector' && s.queue > 0) {
+            // Packs nur so viele, wie der Tisch gerade braucht (der Rest wartet in der Sammelstation)
+            const t = o.stationById(b.to.sid);
+            const coming = fl.reduce((a, it) => a + it.n, 0);
+            const k = t ? Math.min(s.queue, Math.max(0, Math.ceil(tableMax - t.queue - coming)), Math.max(8, Math.round(40 * speed))) : 0;
+            if (k > 0) { fl.push({ d: 0, n: k, v: 0, g: 2 }); s.queue -= k; }
+          } else if (s && s.type === 'table' && s.tray.n) { fl.push({ d: 0, n: s.tray.n, v: s.tray.v, g: 0 }); s.tray.n = 0; s.tray.v = 0; }
           else if (s && s.type === 'grading' && s.graded.n) { fl.push({ d: 0, n: s.graded.n, v: s.graded.value, g: 1 }); s.graded = { n: 0, value: 0 }; }
         }
         emitAcc.set(b.id, acc);
@@ -392,6 +418,7 @@ export function createBelts(o) {
     /** Karten auf den Bändern zeichnen, Band-Oberfläche laufen lassen. */
     update(dt, S) {
       beltTex.offset.y -= (S.beltSpeed || 1.2) * dt * 2;
+      setTier(S.beltTier || 0);
       const st = o.getState();
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       const up = new THREE.Vector3(0, 1, 0);
@@ -413,7 +440,7 @@ export function createBelts(o) {
           const h = 1 + Math.min(2.5, it.n / 40);
           m4.compose(p, q, one.set(1, h, 1));
           items.setMatrixAt(k, m4);
-          items.setColorAt(k, it.g ? GRADED : RAW);
+          items.setColorAt(k, it.g === 2 ? PACKS : it.g ? GRADED : RAW);
           k++;
         }
       }

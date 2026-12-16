@@ -768,7 +768,47 @@ function shadowsFor(root) {
 
 /** Neues Stationsmodell; Position setzt main.js. */
 export function createStationMesh(type) {
-  return type === 'table' ? buildTable() : buildGrading();
+  return type === 'table' ? buildTable() : type === 'collector' ? buildCollector() : buildGrading();
+}
+
+/** Sammelstation: großer Gitterbehälter auf einer Palette, Roboter laden vorne ab, Bänder gehen links/rechts/vorne weg. */
+function buildCollector() {
+  const g = new THREE.Group();
+  // Palette
+  part(new THREE.BoxGeometry(2.2, 0.12, 1.6), M.oak, [0, 0.06, 0], 0.01, g);
+  // Behälter: Boden, Gitterwände
+  const steel = M.darkSteel;
+  part(new THREE.BoxGeometry(2.0, 0.05, 1.4), steel, [0, 0.15, 0], 0, g);
+  const H = 0.85;
+  for (const [x, z, w, d] of [[0, -0.7, 2.0, 0.04], [0, 0.7, 2.0, 0.04], [-1.0, 0, 0.04, 1.4], [1.0, 0, 0.04, 1.4]]) {
+    part(new THREE.BoxGeometry(w, 0.05, d), steel, [x, 0.15 + H, z], 0, g);
+    const n = Math.round(Math.max(w, d) / 0.2);
+    for (let i = 0; i <= n; i++) {
+      const t = -0.5 + i / n;
+      part(new THREE.BoxGeometry(0.025, H, 0.025), metal(0xc9ced6, 0.35), [x + (w > d ? t * w : 0), 0.15 + H / 2, z + (d > w ? t * d : 0)], 0, g);
+    }
+  }
+  // gelbes Schild + Trichter-Klappen an den Ausgängen
+  for (const [x, z, ry] of [[-1.05, 0, Math.PI / 2], [1.05, 0, -Math.PI / 2], [0.6, 0.75, 0]]) {
+    const f = part(new THREE.BoxGeometry(0.5, 0.3, 0.05), toon(0xf2c230, { roughness: 0.4 }), [x, 0.6, z], 0.01, g);
+    f.rotation.y = ry;
+  }
+  // Packs im Behälter (Füllhöhe zeigt main.js über scale.y)
+  const fill = new THREE.Group(); fill.position.y = 0.18; g.add(fill);
+  const rand = rng(31);
+  for (let i = 0; i < 70; i++) {
+    const p = new THREE.Mesh(packGeo, packMaterial(i));
+    p.position.set(-0.85 + rand() * 1.7, rand() * 0.8, -0.55 + rand() * 1.1);
+    p.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    p.castShadow = true;
+    fill.add(p);
+  }
+  fill.scale.y = 0.01; fill.visible = false;
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.6), new THREE.MeshBasicMaterial());
+  hit.visible = false; hit.position.y = 0.6; hit.userData = { kind: 'collector' }; g.add(hit);
+  const label = new Label(2.2, 0.5, { bg: '#ffe9c7' }); label.sprite.position.set(0, 1.9, 0); g.add(label.sprite);
+  shadowsFor(g);
+  return { group: g, hits: [hit], fill, label };
 }
 
 /** Halbdurchsichtige Vorschau für den Bau-Modus (Grundfläche + Pfeil zur Vorderseite). */

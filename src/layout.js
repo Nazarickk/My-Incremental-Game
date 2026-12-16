@@ -78,14 +78,23 @@ export const STATION_TYPES = {
     robotDrop: [-1.75, 0.85],
     pickup: [1.0, 1.0], // Ablage (ungegradete Karten)
     // Förderband-Anschlüsse: at = Startpunkt des Bands am Boden, edge = Rand der Station (Rutsche), y = Höhe dort
-    out: { at: [0.75, 1.45], edge: [0.75, 0.45], y: 0.9 },
+    outs: [{ at: [0.75, 1.45], edge: [0.75, 0.45], y: 0.9 }],
+    // Eingang für Packs von der Sammelstation (vorne links, beim Packstapel)
+    ins: [{ at: [-0.75, 1.45], edge: [-0.75, 0.45], y: 0.95, packs: true }],
+  },
+  // Sammelstation: Regal-Roboter laden hier Packs ab, Förderbänder bringen sie zu den Tischen
+  collector: {
+    name: 'Sammelstation', short: 'Sammel', w: 2.2, d: 1.6,
+    seats: [],
+    robotDrop: [-0.6, 1.3],
+    outs: [{ at: [-2.05, 0], edge: [-1.1, 0], y: 0.75 }, { at: [2.05, 0], edge: [1.1, 0], y: 0.75 }, { at: [0.6, 1.75], edge: [0.6, 0.8], y: 0.75 }],
     ins: [],
   },
   grading: {
     name: 'Grading-Station', short: 'Grading', w: 2.0, d: 1.1,
     seats: [[-0.5, -0.95], [0.5, -0.95], [-1.5, -0.2], [-1.5, 0.75]],
     pickup: [1.0, 1.0], // fertige Karten
-    out: { at: [0.65, 1.45], edge: [0.65, 0.45], y: 0.88 },
+    outs: [{ at: [0.65, 1.45], edge: [0.65, 0.45], y: 0.88 }],
     ins: [{ at: [-0.55, 1.45], edge: [-0.55, 0.45], y: 0.88 }, { at: [1.95, -0.1], edge: [0.95, -0.1], y: 0.88 }],
   },
 };
@@ -94,6 +103,7 @@ export const STATION_TYPES = {
 // die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Hier werden sie dann aufgestellt.
 export const DEFAULT_STATIONS = [];
 export const AUTO_SPOTS = {
+  collector: [{ x: -12, z: 5.5, rot: 0 }, { x: 12, z: 5.5, rot: 0 }, { x: -18, z: 5.5, rot: 0 }],
   table: [{ x: -12, z: 10, rot: 0 }, { x: -12, z: 15, rot: 0 }, { x: -6, z: 10, rot: 0 }],
   grading: [{ x: 6, z: 16, rot: 0 }, { x: 10, z: 12, rot: 0 }, { x: 6, z: 10, rot: 0 }],
 };

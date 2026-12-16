@@ -15,7 +15,7 @@ function ctx() {
   if (ac.state === 'suspended') ac.resume();
   return ac;
 }
-function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slide = 0) {
+export function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slide = 0) {
   const a = ctx(); if (!a) return;
   const t = a.currentTime + delay;
   const o = a.createOscillator(); const g = a.createGain();
@@ -24,20 +24,24 @@ function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slide = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
 }
-function noise(dur, vol = 0.12) {
+export function noise(dur, vol = 0.12, type = 'highpass', freq = 1800) {
   const a = ctx(); if (!a) return;
   const buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate);
   const d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
   const s = a.createBufferSource(); s.buffer = buf;
-  const f = a.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800;
+  const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq;
   const g = a.createGain(); g.gain.value = vol;
   s.connect(f); f.connect(g); g.connect(a.destination); s.start();
 }
 export const sfx = {
   grab: () => tone(520, 0.08, 'triangle', 0.06, 0, 200),
   drop: () => tone(300, 0.1, 'triangle', 0.06, 0, -120),
-  rip: () => noise(0.22, 0.1),
+  rip: (combo = 0) => { noise(0.22, 0.1, 'highpass', 1800 + Math.min(40, combo) * 60); tone(180 + Math.min(40, combo) * 12, 0.06, 'triangle', 0.03, 0.02, 120); },
+  // Knistern der Folie, während ein Pack aufgerissen wird
+  crinkle: () => noise(0.05, 0.035, 'bandpass', 3500 + Math.random() * 2500),
+  // Schritt: dumpfer Absatz + Sohle, abwechselnd links/rechts etwas anders
+  step: (i = 0, run = false) => { tone(i % 2 ? 95 : 82, 0.09, 'sine', run ? 0.09 : 0.065, 0, -35); noise(0.07, run ? 0.05 : 0.035, 'lowpass', i % 2 ? 900 : 750); },
   stamp: () => { tone(140, 0.08, 'square', 0.05); tone(90, 0.12, 'sine', 0.08, 0.02); },
   coin: () => { tone(988, 0.08, 'square', 0.04); tone(1319, 0.18, 'square', 0.04, 0.07); },
   rare: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.06, i * 0.07)),
@@ -102,55 +106,6 @@ export function floatText(text, x, y, cls = '') {
   el.style.top = `${y}px`;
   $('floats').appendChild(el);
   setTimeout(() => el.remove(), 1300);
-}
-
-// ---------- Karten-Enthüllung beim Öffnen ----------
-// Die Karten fächern sich unten auf; der beste Treffer erscheint groß in der Mitte.
-let revealTimer = null;
-const HIT_TAG = { S: 'SPECIAL ART!', M: 'MYTHIC!', R: 'RARE!' };
-function cardEl(c, cls = '') {
-  const el = document.createElement('div');
-  el.className = `tcg r-${c.r}${c.foil ? ' foil' : ''} ${cls}`;
-  const img = document.createElement('img');
-  img.src = cardUrl(c.id, c.r === 'S');
-  img.alt = cardName(c);
-  img.draggable = false;
-  el.appendChild(img);
-  return addFx(el);
-}
-export function revealPack(cards, fresh = new Set()) {
-  const box = $('reveal');
-  box.innerHTML = '';
-  const sorted = cards.slice().sort((a, b) => a.v - b.v);
-  const fan = document.createElement('div');
-  fan.className = 'fan';
-  const n = sorted.length;
-  sorted.forEach((c, i) => {
-    const el = cardEl(c, fresh.has(c) ? 'new' : '');
-    el.style.setProperty('--i', i);
-    el.style.setProperty('--rot', `${(i - (n - 1) / 2) * 3.2}deg`);
-    el.style.setProperty('--x', `${(i - (n - 1) / 2) * 38}px`);
-    if (fresh.has(c)) el.insertAdjacentHTML('beforeend', '<b class="badge">NEU</b>');
-    fan.appendChild(el);
-  });
-  box.appendChild(fan);
-  const best = sorted[n - 1];
-  const big = best.r === 'M' || best.r === 'S' || best.r === 'R' || best.foil;
-  if (big) {
-    const wrap = document.createElement('div');
-    wrap.className = `hit r-${best.r}`;
-    const tag = HIT_TAG[best.r] || 'FOIL!';
-    wrap.innerHTML = `<b>${best.foil && best.r !== 'S' ? `${tag.replace('!', '')} FOIL!` : tag}</b>`;
-    if (best.r !== 'U' && best.r !== 'C') wrap.appendChild(raysNode(best.r));
-    wrap.appendChild(cardEl(best, 'big sway'));
-    wrap.insertAdjacentHTML('beforeend', `<strong>${fmtMoney(best.v)}</strong>`);
-    box.appendChild(wrap);
-    if (best.r === 'M' || best.r === 'S') sfx.mythic(); else sfx.rare();
-  }
-  box.className = 'show';
-  clearTimeout(revealTimer);
-  const t = best.r === 'M' || best.r === 'S' ? 3200 : big ? 2400 : 1600;
-  revealTimer = setTimeout(() => { box.className = ''; }, t);
 }
 
 // ---------- Sammelalbum ----------

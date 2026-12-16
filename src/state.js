@@ -164,6 +164,7 @@ export function newState() {
     pocket: pile(), // Kartentasche: ungegradete Karten aus selbst geöffneten Packs
     inProgress: [], // Packs, die gerade in der Hand aufgerissen werden: { t, n }
     streak: 0, // verbleibende Packs mit doppeltem Glück
+    dry: 0, // Packs seit der letzten Mythic/Special Art (Glücksdruck)
     stations: DEFAULT_STATIONS.map((d, i) => newStation(i + 1, d.type, d.x, d.z, d.rot)),
     nextId: DEFAULT_STATIONS.length + 1,
     storage: { table: 0, grading: 0, collector: 0 }, // gekauft, aber noch nicht aufgestellt

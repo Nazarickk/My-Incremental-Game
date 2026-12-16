@@ -1,6 +1,7 @@
 // Kartenset „Erwachen“ (ERW): alle Karten des ersten Boosters, eigene Namen, Texte und Bilder.
 // Rahmen und Kartenbild werden als SVG gebaut und als Bild-URL zwischengespeichert.
 import { drawArt, PALETTES, INK, mix } from './cardart.js';
+import { frameDefs, borderBase, borderTop, artFrame, rarityPlate, TRIM } from './cardframe.js';
 
 export const SET = { code: 'ERW', name: 'Erwachen' };
 
@@ -179,7 +180,7 @@ function wrap(text, max) {
   return lines;
 }
 
-const RARITY_COL = { C: '#2b2140', U: '#c9d3dc', R: '#ffcf40', M: '#ff7a1a', S: '#ff5df0' };
+const RARITY_COL = { C: '#2b2140', U: 'url(#gSv)', R: 'url(#gGv)', M: 'url(#gMv)', S: 'url(#gH1)' };
 
 function frameColors(card) {
   const cols = card.cols;
@@ -213,61 +214,17 @@ function costSvg(cost, right, y) {
 // Set-Symbol: kleines Booster-Pack in der Farbe der Seltenheit
 function setSymbol(x, y, r) {
   const c = RARITY_COL[r];
-  const fill = r === 'S' ? 'url(#rb)' : c;
+  const fill = c;
   return `<path d="M${x - 6},${y - 8} l3,-2 l3,2 l3,-2 l3,2 L${x + 6},${y + 8} L${x - 6},${y + 8}Z" fill="${fill}" stroke="${r === 'C' ? '#fff' : INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M${x - 3},${y} L${x + 3},${y}" stroke="${r === 'C' ? '#fff' : INK}" stroke-width="1.4"/>`;
 }
 
-// Rand je Seltenheit: Common schlicht, Uncommon Silber, Rare Gold, Mythic Glut-Gold mit Edelsteinen, Special Art Regenbogen
-const BORDER = {
-  C: { g: ['#2b2140', '#2b2140'], line: null, gem: null },
-  U: { g: ['#f4f8fb', '#8d99a6'], line: '#ffffff', gem: '#c9d3dc' },
-  R: { g: ['#fff0a0', '#c98b1a'], line: '#fff6c8', gem: '#ffcf40' },
-  M: { g: ['#ffd27a', '#e0401a'], line: '#ffe9a8', gem: '#ff5d2a' },
-  S: { g: null, line: '#ffffff', gem: '#ff5df0' },
-};
-function rarityBorder(r) {
-  const b = BORDER[r];
-  let s = '';
-  if (r === 'S') s += `<rect width="250" height="350" rx="16" fill="url(#rb)"/>`;
-  else s += `<defs><linearGradient id="bd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${b.g[0]}"/><stop offset=".5" stop-color="${b.g[1]}"/><stop offset="1" stop-color="${b.g[0]}"/></linearGradient></defs><rect width="250" height="350" rx="16" fill="url(#bd)"/>`;
-  s += `<rect x="1" y="1" width="248" height="348" rx="15" fill="none" stroke="${INK}" stroke-width="2"/>`;
-  if (b.line) s += `<rect x="4" y="4" width="242" height="342" rx="13" fill="none" stroke="${b.line}" stroke-width="1" opacity=".8"/>`;
-  if (r === 'U') {
-    // Silber: feine Nieten entlang des Randes
-    for (let y = 40; y < 330; y += 30) s += `<circle cx="5" cy="${y}" r="1.6" fill="#fff" stroke="${INK}" stroke-width=".8"/><circle cx="245" cy="${y}" r="1.6" fill="#fff" stroke="${INK}" stroke-width=".8"/>`;
-  }
-  if (r === 'R') {
-    // Gold: gravierte Rauten entlang des Randes
-    for (let y = 40; y < 330; y += 24) s += `<path d="M5,${y - 4} L8,${y} L5,${y + 4} L2,${y}Z M245,${y - 4} L248,${y} L245,${y + 4} L242,${y}Z" fill="#fff6c8" stroke="#8a5a1a" stroke-width=".8"/>`;
-  }
-  if (r === 'M') {
-    // Mythic: Flammenzacken an den Seiten
-    for (let y = 30; y < 330; y += 20) s += `<path d="M1,${y} Q7,${y + 5} 3,${y + 12} Q9,${y + 6} 9,${y}Z M249,${y} Q243,${y + 5} 247,${y + 12} Q241,${y + 6} 241,${y}Z" fill="#ffe066" opacity=".9"/>`;
-  }
-  if (r === 'S') {
-    for (let i = 0; i < 14; i++) { const y = 30 + i * 22; s += `<circle cx="5" cy="${y}" r="1.4" fill="#fff"/><circle cx="245" cy="${y + 11}" r="1.4" fill="#fff"/>`; }
-  }
-  if (r === 'R' || r === 'M' || r === 'S') {
-    // Ecken-Ornamente
-    for (const [x, y] of [[9, 9], [241, 9], [9, 341], [241, 341]]) {
-      s += `<path d="M${x},${y - 7} L${x + 7},${y} L${x},${y + 7} L${x - 7},${y}Z" fill="${b.gem}" stroke="${INK}" stroke-width="1.6"/>`;
-      if (r !== 'R') s += `<circle cx="${x}" cy="${y}" r="2" fill="#fff"/>`;
-    }
-  }
-  if (r === 'M' || r === 'S') {
-    // Zacken oben und unten in der Mitte
-    s += `<path d="M105,7 L115,-1 L125,6 L135,-1 L145,7Z" fill="${r === 'M' ? '#ffb347' : 'url(#rb)'}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`;
-  }
-  return s;
+// grobe Textbreite, damit lange Zeilen nicht aus der Textbox laufen
+function textW(t, size) {
+  let w = 0;
+  for (const ch of t) w += /[mwMW]/.test(ch) ? 0.84 : /[A-ZÄÖÜ]/.test(ch) ? 0.68 : /[iljtfr.,:;'!|() ]/.test(ch) ? 0.3 : 0.55;
+  return w * size;
 }
-const RARITY_LABEL = { C: 'COMMON', U: 'UNCOMMON', R: 'RARE', M: 'MYTHIC', S: 'SPECIAL ART' };
-function rarityPlate(r, cx) {
-  const t = RARITY_LABEL[r];
-  const w = t.length * 5.4 + 14;
-  const fill = r === 'S' ? 'url(#rb)' : r === 'C' ? '#4a3f5e' : BORDER[r].g[1];
-  const tc = r === 'C' ? '#fff' : INK;
-  return `<rect x="${cx - w / 2}" y="329" width="${w}" height="12" rx="6" fill="${fill}" stroke="${INK}" stroke-width="1.4"/><text x="${cx}" y="338" font-size="7.5" font-weight="900" text-anchor="middle" fill="${tc}" letter-spacing=".6">${t}</text>`;
-}
+const fit = (t, size, max) => (textW(t, size) > max ? ` textLength="${max}" lengthAdjust="spacingAndGlyphs"` : '');
 
 function typeLine(card) {
   let t = TYPE_NAMES[card.type];
@@ -280,64 +237,75 @@ function typeLine(card) {
 export function cardSvg(card, special = false) {
   const [f1, f2] = frameColors(card);
   const rc = special ? 'S' : card.r;
+  const trim = TRIM[rc];
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 350" width="250" height="350" font-family="Trebuchet MS, Verdana, sans-serif">`;
   s += `<defs><linearGradient id="fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${f1}"/><stop offset="1" stop-color="${f2}"/></linearGradient>`;
   s += `<linearGradient id="rb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5d8f"/><stop offset=".25" stop-color="#ffb347"/><stop offset=".5" stop-color="#ffe066"/><stop offset=".75" stop-color="#7ed6c0"/><stop offset="1" stop-color="#9b6bff"/></linearGradient>`;
-  s += `<clipPath id="cardclip"><rect x="7" y="7" width="236" height="336" rx="11"/></clipPath></defs>`;
-  s += rarityBorder(rc);
+  s += frameDefs();
+  s += `<clipPath id="cardclip"><rect x="12" y="12" width="226" height="326" rx="8"/></clipPath></defs>`;
+  s += borderBase(rc, card.seed);
 
   const nameBar = '#fff7e6';
-  const boxFill = special ? 'rgba(255,253,246,.82)' : mix('#fffdf6', f1, 0.08);
+  const glass = 'rgba(255,250,240,.86)';
+  const boxFill = special ? 'rgba(255,253,246,.84)' : mix('#fffdf6', f1, 0.08);
+  // Zeile (Name/Typ/Stärke) mit Zierlinie je Seltenheit
+  const bar = (x, y, w, h, rx, fill) => {
+    let b = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${INK}" stroke-width="2"/>`;
+    if (trim) b += `<rect x="${x + 2.2}" y="${y + 2.2}" width="${w - 4.4}" height="${h - 4.4}" rx="${rx - 2}" fill="none" stroke="${trim}" stroke-width="1.6"/>`;
+    return b;
+  };
   if (special) {
-    s += `<g clip-path="url(#cardclip)"><svg x="7" y="7" width="236" height="336" viewBox="25 0 150 213.6" preserveAspectRatio="xMidYMid slice">${drawArt(card, true)}</svg></g>`;
-    s += `<rect x="7" y="7" width="236" height="336" rx="11" fill="none" stroke="url(#rb)" stroke-width="5"/>`;
+    s += `<g clip-path="url(#cardclip)"><svg x="12" y="12" width="226" height="326" viewBox="25 0 150 213.6" preserveAspectRatio="xMidYMid slice">${drawArt(card, true)}</svg></g>`;
+    s += `<rect x="12" y="12" width="226" height="326" rx="8" fill="none" stroke="${INK}" stroke-width="2"/>`;
   } else {
-    s += `<rect x="10" y="10" width="230" height="330" rx="10" fill="url(#fr)"/>`;
-    s += `<path d="M10,60 Q125,40 240,70 L240,10 L10,10Z" fill="#fff" opacity=".12"/>`;
-    s += `<rect x="10" y="10" width="230" height="330" rx="10" fill="none" stroke="${INK}" stroke-width="2"/>`;
-    s += `<rect x="18" y="47" width="214" height="150" fill="#fff"/><svg x="18" y="47" width="214" height="150" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice">${drawArt(card)}</svg>`;
-    s += `<rect x="18" y="47" width="214" height="150" fill="none" stroke="${INK}" stroke-width="2.5"/>`;
+    s += `<rect x="12" y="12" width="226" height="326" rx="8" fill="url(#fr)"/>`;
+    s += `<path d="M12,60 Q125,40 238,70 L238,12 L12,12Z" fill="#fff" opacity=".12"/>`;
+    s += `<rect x="12" y="12" width="226" height="326" rx="8" fill="none" stroke="${INK}" stroke-width="2"/>`;
+    s += `<rect x="21" y="48" width="208" height="148" fill="#fff"/><svg x="21" y="48" width="208" height="148" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice">${drawArt(card)}</svg>`;
+    s += artFrame(rc, 21, 48, 208, 148);
   }
 
   // Namenszeile
   const costW = card.cost ? (card.cost.match(/\d+|[FWHLS]/g) || []).length * 16 : 0;
-  const nameMax = 222 - costW - 16;
+  const nameMax = 218 - costW - 18;
   const nameLen = card.name.length * 7.6;
-  s += `<rect x="14" y="14" width="222" height="28" rx="9" fill="${special ? 'rgba(255,247,230,.88)' : nameBar}" stroke="${INK}" stroke-width="2"/>`;
-  s += `<text x="22" y="33" font-size="14" font-weight="800" fill="${INK}"${nameLen > nameMax ? ` textLength="${nameMax}" lengthAdjust="spacingAndGlyphs"` : ''}>${esc(card.name)}</text>`;
-  s += costSvg(card.cost, 230, 28);
+  s += bar(16, 16, 218, 28, 9, special ? glass : nameBar);
+  s += `<text x="25" y="35" font-size="14" font-weight="800" fill="${INK}"${nameLen > nameMax ? ` textLength="${nameMax}" lengthAdjust="spacingAndGlyphs"` : ''}>${esc(card.name)}</text>`;
+  s += costSvg(card.cost, 228, 30);
 
   // Typzeile
   const tl = typeLine(card);
   const tlLen = tl.length * 6.1;
-  s += `<rect x="14" y="200" width="222" height="24" rx="8" fill="${special ? 'rgba(255,247,230,.88)' : nameBar}" stroke="${INK}" stroke-width="2"/>`;
-  s += `<text x="22" y="216.5" font-size="11.5" font-weight="700" fill="${INK}"${tlLen > 186 ? ' textLength="186" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(tl)}</text>`;
-  s += setSymbol(222, 212, rc);
+  s += bar(16, 200, 218, 24, 8, special ? glass : nameBar);
+  s += `<text x="25" y="216.5" font-size="11.5" font-weight="700" fill="${INK}"${tlLen > 180 ? ' textLength="180" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(tl)}</text>`;
+  s += setSymbol(219, 212, rc);
 
   // Textbox
-  s += `<rect x="18" y="228" width="214" height="94" rx="6" fill="${boxFill}" stroke="${INK}" stroke-width="2"/>`;
-  const rules = card.text ? wrap(card.text, 36) : [];
-  const flav = card.flavor ? wrap(card.flavor, 40) : [];
+  s += `<rect x="20" y="228" width="210" height="92" rx="6" fill="${boxFill}" stroke="${INK}" stroke-width="2"/>`;
+  if (rc !== 'C') s += `<rect x="23" y="231" width="204" height="86" rx="4" fill="none" stroke="${trim}" stroke-width=".9" opacity=".75"/>`;
+  const rules = card.text ? wrap(card.text, 34) : [];
+  const flav = card.flavor ? wrap(card.flavor, 39) : [];
   let y = 244;
   const maxLines = 6;
   const useFlavor = flav.length && rules.length + flav.length <= maxLines;
   const block = rules.length + (useFlavor ? flav.length : 0);
   if (block <= 3) y = 262 - block * 6.5;
-  for (const line of rules.slice(0, maxLines)) { s += `<text x="26" y="${y}" font-size="11" fill="${INK}">${esc(line)}</text>`; y += 13; }
+  for (const line of rules.slice(0, maxLines)) { s += `<text x="28" y="${y}" font-size="11" fill="${INK}"${fit(line, 11, 196)}>${esc(line)}</text>`; y += 13; }
   if (useFlavor) {
     if (rules.length) { s += `<line x1="40" y1="${y - 6}" x2="210" y2="${y - 6}" stroke="${INK}" stroke-width="1" opacity=".35"/>`; y += 3; }
-    for (const line of flav) { s += `<text x="26" y="${y}" font-size="10" font-style="italic" fill="${INK}" opacity=".8">${esc(line)}</text>`; y += 12; }
+    for (const line of flav) { s += `<text x="28" y="${y}" font-size="10" font-style="italic" fill="${INK}" opacity=".8"${fit(line, 10, 196)}>${esc(line)}</text>`; y += 12; }
   }
 
   // Stärke/Widerstand
   if (card.pt) {
-    s += `<rect x="182" y="310" width="54" height="25" rx="9" fill="${special ? 'rgba(255,247,230,.95)' : nameBar}" stroke="${INK}" stroke-width="2"/>`;
-    s += `<text x="209" y="328" font-size="15" font-weight="900" text-anchor="middle" fill="${INK}">${esc(card.pt)}</text>`;
+    s += bar(180, 308, 54, 26, 9, special ? 'rgba(255,247,230,.95)' : nameBar);
+    s += `<text x="207" y="326.5" font-size="15" font-weight="900" text-anchor="middle" fill="${INK}">${esc(card.pt)}</text>`;
   }
   // Fußzeile
   const no = String(card.no).padStart(3, '0');
-  s += `<text x="16" y="337" font-size="7.5" font-weight="700" fill="#fff" opacity=".9">${no}/${String(CARDS.length).padStart(3, '0')} · ${SET.code}</text>`;
-  s += rarityPlate(rc, card.pt ? 120 : 125);
+  s += `<text x="31" y="333" font-size="7.5" font-weight="700" fill="#fff" opacity=".9">${no} · ${SET.code}</text>`;
+  s += borderTop(rc);
+  s += rarityPlate(rc, card.pt ? 121 : 125);
   s += `</svg>`;
   return s;
 }

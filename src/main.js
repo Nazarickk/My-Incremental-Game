@@ -26,7 +26,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Filmischer Look: weiche Schatten, Tone-Mapping, Spiegelungen über eine Raum-Umgebung
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -34,39 +34,62 @@ renderer.shadowMap.needsUpdate = true;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdfe9f0);
 // leichter Dunst, damit die 80 m lange Halle Tiefe bekommt
-scene.fog = new THREE.Fog(0xd9dfe3, 30, 85);
+scene.fog = new THREE.Fog(0xd9dfe3, 32, 88);
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = 0.2;
   pmrem.dispose();
 }
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 95);
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xfff8ee, 0x8a7560, 0.75));
-// „Deckenlicht“: weiche Hauptlichtquelle von schräg oben. Der Schattenbereich (28 × 24 m) wandert mit dem Spieler mit.
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
-const SUN_OFFSET = new THREE.Vector3(3, 12, 4);
+// Grundhelligkeit bewusst niedriger als früher: sonst überstrahlt sie alle Schatten
+const hemi = new THREE.HemisphereLight(0xfff6e8, 0x6e5a48, 0.24);
+scene.add(hemi);
+// „Deckenlicht“: kräftige Hauptlichtquelle schräg von vorne oben. Die Neigung ist so gewählt, dass
+// Regale, Tische, Helfer und Packs deutlich sichtbare Schatten in die Gänge werfen.
+// Der Schattenbereich wandert mit dem Spieler mit.
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.0);
+const SUN_OFFSET = new THREE.Vector3(5, 12, 10);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
-sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
-sun.shadow.camera.near = 2; sun.shadow.camera.far = 30;
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.02;
-sun.shadow.radius = 4;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.03;
 scene.add(sun);
 scene.add(sun.target);
-// zwei schwache Fülllichter, die mit dem Spieler mitgehen, damit Gesichter und Regale nicht zu dunkel werden
-const fillA = new THREE.PointLight(0xffe6c4, 12, 16, 1.6); scene.add(fillA);
-const fillB = new THREE.PointLight(0xdbeaff, 12, 16, 1.6); scene.add(fillB);
+// zwei schwache Fülllichter, die mit dem Spieler mitgehen, damit Gesichter und Regale nicht absaufen
+const fillA = new THREE.PointLight(0xffe6c4, 3, 12, 1.6); scene.add(fillA);
+const fillB = new THREE.PointLight(0xdbeaff, 2.5, 12, 1.6); scene.add(fillB);
+// Grafikstufen: „Hoch“ = scharfe, weite Echtzeitschatten + Umgebungsverdeckung, „Schnell“ =
+// keine Echtzeitschatten, kein AO, einfache Pixeldichte. Das gebackene Bodenlicht (Lichtkegel, Kontaktschatten) gibt es immer.
+const GFX = {
+  high: { map: 4096, half: 22, snap: 2, radius: 3, pixel: 2, ao: true },
+  low: { map: 0, half: 13, snap: 3, radius: 1, pixel: 1, ao: false },
+};
+let gfx = GFX.high;
+let lastSnap = '';
 function followLights(p) {
-  // in 2-m-Schritten nachziehen, damit die Schatten nicht flimmern
-  const sx = Math.round(p.x / 2) * 2, sz = Math.round(p.z / 2) * 2;
+  // in festen Schritten nachziehen, damit die Schatten nicht flimmern
+  const sx = Math.round(p.x / gfx.snap) * gfx.snap, sz = Math.round(p.z / gfx.snap) * gfx.snap;
   sun.position.set(sx + SUN_OFFSET.x, SUN_OFFSET.y, sz + SUN_OFFSET.z);
   sun.target.position.set(sx, 0, sz);
   fillA.position.set(p.x - 6, 3.6, p.z + 2);
   fillB.position.set(p.x + 6, 3.6, p.z - 2);
+  const key = sx + ',' + sz;
+  if (key !== lastSnap) { lastSnap = key; renderer.shadowMap.needsUpdate = true; }
+}
+function applyGfx() {
+  gfx = hiQuality ? GFX.high : GFX.low;
+  const sc = sun.shadow;
+  sun.castShadow = gfx.map > 0; // „Schnell“: keine Echtzeitschatten (nur gebackene Boden- und Figurenschatten)
+  if (gfx.map && sc.mapSize.x !== gfx.map) { sc.mapSize.set(gfx.map, gfx.map); sc.map?.dispose(); sc.map = null; }
+  sc.camera.left = -gfx.half; sc.camera.right = gfx.half;
+  sc.camera.top = gfx.half; sc.camera.bottom = -gfx.half;
+  sc.camera.near = 2; sc.camera.far = 40;
+  sc.camera.updateProjectionMatrix();
+  sc.radius = gfx.radius;
+  lastSnap = '';
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, gfx.pixel));
+  renderer.shadowMap.needsUpdate = true;
 }
 
 // Nachbearbeitung: Umgebungsverdeckung (dunkle Ecken, Kontaktschatten) für einen realistischeren Look.
@@ -90,6 +113,7 @@ composer.addPass(gtao);
 composer.addPass(new OutputPass());
 let hiQuality = true;
 try { hiQuality = localStorage.getItem('tcg-gfx') !== 'low'; } catch (e) { /* egal */ }
+applyGfx();
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -166,6 +190,7 @@ const player = { pos: new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z), yaw:
 const keys = new Set();
 let locked = false;
 let dragMode = false;
+let mouseDown = false;
 let menuOpen = false;
 let started = false;
 
@@ -178,6 +203,7 @@ camera.add(view);
 const hand = makeHand(); view.add(hand);
 hand.rotation.set(0.25, 0.25, 0.08);
 hand.position.set(0, -0.02, 0.02);
+let handBack = 1; // 0 = Handfläche oben, 1 = Handrücken oben (leere Hand)
 const heldPacks = new THREE.Group(); heldPacks.position.set(0, 0.0, -0.01); heldPacks.rotation.set(0.25, 0.25, 0.08); view.add(heldPacks);
 for (let i = 0; i < 8; i++) {
   const p = new THREE.Mesh(packGeo, packMaterial(i));
@@ -199,6 +225,10 @@ function updateViewmodel(dt, moving) {
   const h = st.hands;
   const packs = h.kind === 'packs' ? Math.min(8, Math.ceil(h.n / Math.max(1, S.carry / 8))) : 0;
   heldPacks.children.forEach((p, i) => { p.visible = i < packs; });
+  // Leere Hand: Handrücken nach oben drehen (wirkt natürlicher), mit Packs/Karten Handfläche nach oben
+  const empty = !h.kind && !st.inProgress.length;
+  handBack += ((empty ? 1 : 0) - handBack) * Math.min(1, dt * 9);
+  hand.userData.setBack(Math.min(1, Math.max(0, handBack)));
   // Packs wackeln, während sie in der Hand aufgerissen werden
   heldPacks.rotation.z = 0.08 + (st.inProgress.length ? Math.sin(performance.now() / 30) * 0.12 : 0);
   if (h.kind === 'graded') {
@@ -210,24 +240,52 @@ function updateViewmodel(dt, moving) {
 }
 
 // ---------- Steuerung ----------
-function requestLock() {
-  if (dragMode) return;
+// Mauszeiger-Sperre: Der Browser lehnt requestPointerLock() oft kurzzeitig ab, z. B. direkt nach
+// dem Schließen eines Menüs per Taste (Esc ist keine „Nutzergeste“) oder ~1 s nachdem die Sperre
+// mit Esc verlassen wurde. Früher schaltete schon EINE Ablehnung dauerhaft in den Zieh-Modus
+// (linke Maustaste halten zum Umsehen). Jetzt zeigen wir bei einer Ablehnung nur „Klicken zum
+// Weiterspielen“; erst wenn die Sperre auch bei mehreren echten Klicks scheitert, ist sie wirklich
+// nicht verfügbar und der Zieh-Modus springt ein. Auch im Zieh-Modus wird bei jedem Klick weiter
+// versucht, die Sperre zu bekommen.
+let lockClickFails = 0;
+let lockWantedAt = -1e9;
+function requestLock(fromClick = false, retries = 0) {
+  if (!canvas.requestPointerLock) { enableDrag(); return; }
+  if (document.pointerLockElement === canvas) return;
+  lockWantedAt = performance.now();
+  const fail = () => {
+    if (locked || menuOpen) return;
+    if (fromClick && ++lockClickFails >= 3) { enableDrag(); return; }
+    // Kurz nach dem Schließen eines Menüs lehnt der Browser oft ab: noch ein paar Mal nachfassen,
+    // solange der Tastendruck/Klick als Nutzergeste gilt, sonst „Klicken zum Weiterspielen“.
+    if (!fromClick && retries < 8) { setTimeout(() => { if (!locked && !menuOpen && started) requestLock(false, retries + 1); }, 200); return; }
+    if (!dragMode && started) showPause(true);
+  };
   try {
     const r = canvas.requestPointerLock();
-    if (r && r.catch) r.catch(() => enableDrag());
-  } catch (e) { enableDrag(); }
+    if (r && r.catch) r.catch(fail);
+  } catch (e) { fail(); }
 }
 function enableDrag() {
   if (dragMode) return;
   dragMode = true;
+  showPause(false);
   ui.toast('Maus ziehen zum Umsehen (Mauszeiger-Sperre nicht verfügbar)');
   document.body.classList.add('drag');
 }
-document.addEventListener('pointerlockerror', enableDrag);
+function disableDrag() {
+  if (!dragMode) return;
+  dragMode = false;
+  document.body.classList.remove('drag');
+}
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (!locked && started && !menuOpen && !dragMode) showPause(true);
-  if (locked) showPause(false);
+  if (locked) { lockClickFails = 0; lockWantedAt = -1e9; disableDrag(); showPause(false); mouseDown = false; return; }
+  if (!started || menuOpen || dragMode) return;
+  // Sperre ging verloren, während wir sie gerade wieder angefordert haben (Menü wurde schnell
+  // geschlossen, Freigabe kam erst danach an): erneut anfordern statt Pause zu zeigen.
+  if (performance.now() - lockWantedAt < 1500) requestLock();
+  else showPause(true);
 });
 
 function showPause(on) {
@@ -235,21 +293,21 @@ function showPause(on) {
 }
 
 document.getElementById('start-btn').onclick = () => startGame();
-document.getElementById('pause').onclick = () => { showPause(false); requestLock(); };
+document.getElementById('pause').onclick = () => { showPause(false); requestLock(true); };
 
 function startGame() {
   started = true;
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
-  requestLock();
+  requestLock(true);
 }
 
-let mouseDown = false;
 let dragDist = 0;
 let holdTimer = 0;
 canvas.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
-  if (!locked && !dragMode) { requestLock(); return; }
+  if (!locked && !dragMode) { requestLock(true); return; }
+  if (dragMode) requestLock(true); // Sperre ist evtl. wieder verfügbar
   if (e.button === 2) { if (build.active) build.cancel(); else if (locked) ripInHand(); return; }
   if (e.button !== 0) return;
   mouseDown = true; dragDist = 0; holdTimer = 0.28;
@@ -298,7 +356,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') {
     hiQuality = !hiQuality;
     try { localStorage.setItem('tcg-gfx', hiQuality ? 'high' : 'low'); } catch (err) { /* egal */ }
-    ui.toast(hiQuality ? 'Grafik: Hoch (mit Umgebungsverdeckung)' : 'Grafik: Schnell');
+    applyGfx(); resize();
+    ui.toast(hiQuality ? 'Grafik: Hoch (scharfe Schatten, Umgebungsverdeckung)' : 'Grafik: Schnell (ohne Echtzeitschatten und AO)');
   }
   if (e.code === 'KeyE' && started && !menuOpen) use();
   if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
@@ -1507,7 +1566,8 @@ function frame(now) {
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
 
   followLights(player.pos);
-  shadowTick = (shadowTick + 1) % 2;
+  // Schatten neu zeichnen: sofort wenn der Bereich mitwandert, sonst alle 4 Bilder (Helfer, Packs, Stationen)
+  shadowTick = (shadowTick + 1) % 4;
   if (shadowTick === 0) renderer.shadowMap.needsUpdate = true;
   if (hiQuality) composer.render(); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -1515,4 +1575,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };
+window.__tcg = { get st() { return st; }, get hiQuality() { return hiQuality; }, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };

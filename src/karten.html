@@ -17,11 +17,11 @@
   #filters button.on { background: var(--mint); color: var(--ink); border-color: var(--mint); }
   #count { padding: 0 22px; font-weight: 700; opacity: .7; }
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; padding: 14px 22px 40px; }
-  #grid img { width: 100%; aspect-ratio: 5 / 7; cursor: zoom-in; transition: transform .12s; }
-  #grid img:hover { transform: scale(1.04) rotate(-1deg); }
+  #grid .tcg { width: 100%; aspect-ratio: 5 / 7; border-radius: 6.4% / 4.6%; cursor: zoom-in; transition: transform .12s; }
+  #grid .tcg:hover { transform: scale(1.04) rotate(-1deg); }
   #zoom { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(20,14,34,.8); cursor: zoom-out; z-index: 5; }
   #zoom.show { display: flex; }
-  #zoom img { height: min(90vh, 760px); max-width: 94vw; }
+  #zoom .zoomcard { height: min(90vh, 760px); max-width: 94vw; aspect-ratio: 5 / 7; border-radius: 6.4% / 4.6%; cursor: zoom-out; }
 </style>
 </head>
 <body>

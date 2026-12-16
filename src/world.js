@@ -24,7 +24,7 @@ function materials() {
   const wainBack = wood('#6e4a32', 8, [RW / 12, 1]);
   const wainSide = wood('#6e4a32', 9, [RD / 12, 1]);
   return {
-    floor: toon(0xffffff, { map: tile.map, bumpMap: tile.bumpMap, bumpScale: 1.2, roughness: 0.42 }),
+    floor: toon(0xffffff, { map: tile.map, bumpMap: tile.bumpMap, bumpScale: 1.2, roughness: 0.42, envMapIntensity: 0.35 }),
     wallBack: toon(0xffffff, { map: wallBack.map, bumpMap: wallBack.bumpMap, bumpScale: 0.6, roughness: 0.9 }),
     wallSide: toon(0xffffff, { map: wallSide.map, bumpMap: wallSide.bumpMap, bumpScale: 0.6, roughness: 0.9 }),
     wainBack: toon(0xffffff, { map: wainBack.map, bumpMap: wainBack.bumpMap, bumpScale: 1, roughness: 0.55 }),
@@ -39,6 +39,8 @@ function materials() {
     trim: toon(0x3b2c24, { roughness: 0.6 }),
     crown: toon(0xf4efe6, { roughness: 0.8 }),
     peg: toon(0xffffff, { map: pegboard(), roughness: 0.8 }),
+    // Leuchtengehäuse an der Decke: werfen keine Schatten (sonst dunkle Rechtecke auf dem Boden)
+    lampFrame: (() => { const m = metal(0xc9ced6, 0.4); const c = m.clone(); c.userData.noShadow = true; return c; })(),
     lightPanel: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e4, emissiveIntensity: 1.6, roughness: 1 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0xdff4ff, roughness: 0.05, metalness: 0, transmission: 0, transparent: true, opacity: 0.22, depthWrite: false }),
   };
@@ -235,10 +237,65 @@ function plant(scale = 1) {
 
 function ceilingLight() {
   const g = new THREE.Group();
-  part(new THREE.BoxGeometry(1.25, 0.06, 0.62), M.steel, [0, 0, 0], 0.01, g);
+  part(new THREE.BoxGeometry(1.25, 0.06, 0.62), M.lampFrame, [0, 0, 0], 0.01, g);
   const panel = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.02, 0.52), M.lightPanel);
   panel.position.y = -0.035; g.add(panel);
   return g;
+}
+
+// ---------- Gebackenes Bodenlicht ----------
+// Eine Helligkeitskarte für den ganzen Hallenboden (10 cm pro Pixel): helle Lichtkegel unter jeder
+// Deckenleuchte, weiche dunkle Kontaktschatten unter Regalen und an den Wänden. Kostet beim Spielen
+// nichts (eine Textur-Abfrage pro Pixel) und wirkt in jedem Grafikmodus, auch weit weg vom Spieler.
+const SHADE_PX = 10; // Pixel pro Meter
+const LAMP_STEP_X = 6, LAMP_STEP_Z = 5;
+function floorShadeTexture(lamps) {
+  const c = document.createElement('canvas');
+  c.width = RW * SHADE_PX; c.height = RD * SHADE_PX;
+  const ctx = c.getContext('2d');
+  const px = (x) => (x - ROOM.minX) * SHADE_PX, pz = (z) => (z - ROOM.minZ) * SHADE_PX;
+  // 128 = Helligkeit unverändert (Shader rechnet Wert × 2)
+  ctx.fillStyle = 'rgb(92,92,92)'; ctx.fillRect(0, 0, c.width, c.height);
+  // Lichtkegel der Deckenleuchten
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [x, z] of lamps) {
+    const r = 3.4 * SHADE_PX;
+    const g = ctx.createRadialGradient(px(x), pz(z), 0, px(x), pz(z), r);
+    g.addColorStop(0, 'rgba(85,85,85,1)'); g.addColorStop(0.35, 'rgba(45,45,45,1)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.fillStyle = g;
+    ctx.fillRect(px(x) - r, pz(z) - r, 2 * r, 2 * r);
+  }
+  // Kontaktschatten: unter und direkt neben Regalen, an Wänden
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.filter = `blur(${Math.round(0.35 * SHADE_PX)}px)`;
+  ctx.fillStyle = 'rgb(120,120,120)';
+  for (const [x, z] of SHELF_PLACES) ctx.fillRect(px(x - 1.42), pz(z - 0.42), 2.84 * SHADE_PX, 0.84 * SHADE_PX);
+  ctx.filter = `blur(${Math.round(0.12 * SHADE_PX)}px)`;
+  ctx.fillStyle = 'rgb(90,90,90)';
+  for (const [x, z] of SHELF_PLACES) ctx.fillRect(px(x - 1.3), pz(z - 0.33), 2.6 * SHADE_PX, 0.66 * SHADE_PX);
+  ctx.filter = `blur(${Math.round(0.5 * SHADE_PX)}px)`;
+  ctx.lineWidth = 0.9 * SHADE_PX; ctx.strokeStyle = 'rgb(150,150,150)';
+  ctx.strokeRect(0, 0, c.width, c.height);
+  ctx.filter = 'none'; ctx.globalCompositeOperation = 'source-over';
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  t.flipY = false; // Zeile 0 = Hallenrückwand (ROOM.minZ)
+  t.anisotropy = 8;
+  return t;
+}
+
+function applyFloorShade(mat, tex) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.shadeMap = { value: tex };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vShadeUv;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vShadeUv = ((modelMatrix * vec4(transformed, 1.0)).xz - vec2(${ROOM.minX.toFixed(1)}, ${ROOM.minZ.toFixed(1)})) / vec2(${RW.toFixed(1)}, ${RD.toFixed(1)});`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vShadeUv;\nuniform sampler2D shadeMap;')
+      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= texture2D(shadeMap, vShadeUv).r * 2.0;\n#include <tonemapping_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'floorShade';
 }
 
 function boxCollider(x, z, hw, hd) {
@@ -289,9 +346,12 @@ export function buildWorld(scene) {
     static_.push(wall);
   }
   // Deckenleuchten (Rasterleuchten)
-  for (let x = ROOM.minX + 3; x < ROOM.maxX; x += 6) for (let z = ROOM.minZ + 2.5; z < ROOM.maxZ; z += 5) {
+  const lamps = [];
+  for (let x = ROOM.minX + 3; x < ROOM.maxX; x += LAMP_STEP_X) for (let z = ROOM.minZ + 2.5; z < ROOM.maxZ; z += LAMP_STEP_Z) {
     const l = ceilingLight(); l.position.set(x, ROOM.h - 0.03, z); keep(l);
+    lamps.push([x, z]);
   }
+  applyFloorShade(M.floor, floorShadeTexture(lamps));
   // Poster
   const posters = [
     ['ERWACHEN', 'Jetzt neu!', 20, [ROOM.minX + 0.03, 2.6, 8], Math.PI / 2],

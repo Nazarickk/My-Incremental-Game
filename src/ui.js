@@ -2,6 +2,7 @@
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
 import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf } from './upgrades.js';
 import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
+import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -112,7 +113,7 @@ function cardEl(c, cls = '') {
   img.alt = cardName(c);
   img.draggable = false;
   el.appendChild(img);
-  return el;
+  return addFx(el);
 }
 export function revealPack(cards, fresh = new Set()) {
   const box = $('reveal');
@@ -137,7 +138,8 @@ export function revealPack(cards, fresh = new Set()) {
     wrap.className = `hit r-${best.r}`;
     const tag = HIT_TAG[best.r] || 'FOIL!';
     wrap.innerHTML = `<b>${best.foil && best.r !== 'S' ? `${tag.replace('!', '')} FOIL!` : tag}</b>`;
-    wrap.appendChild(cardEl(best, 'big'));
+    if (best.r !== 'U' && best.r !== 'C') wrap.appendChild(raysNode(best.r));
+    wrap.appendChild(cardEl(best, 'big sway'));
     wrap.insertAdjacentHTML('beforeend', `<strong>${fmtMoney(best.v)}</strong>`);
     box.appendChild(wrap);
     if (best.r === 'M' || best.r === 'S') sfx.mythic(); else sfx.rare();
@@ -197,10 +199,14 @@ function renderAlbum() {
     const el = document.createElement('div');
     el.className = `slot r-${tab.special ? 'S' : c.r}${n ? '' : ' empty'}`;
     if (n) {
-      el.innerHTML = `<img src="${cardUrl(c.id, tab.special)}" alt="" draggable="false"><span>×${fmtInt(n)}</span>`;
+      const r = tab.special ? 'S' : c.r;
+      el.appendChild(cardNode(cardUrl(c.id, tab.special), r));
+      el.insertAdjacentHTML('beforeend', `<span>×${fmtInt(n)}</span>`);
       el.onclick = () => {
-        $('album-zoom').innerHTML = `<img src="${cardUrl(c.id, tab.special)}" alt="">`;
-        $('album-zoom').classList.add('show');
+        const z = $('album-zoom');
+        z.innerHTML = '';
+        z.appendChild(attachTilt(cardNode(cardUrl(c.id, tab.special), r, 'zoomcard')));
+        z.classList.add('show');
       };
     } else {
       el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${RARITY_NAMES[c.r][0]}</span>`;

@@ -51,7 +51,7 @@ export function bakeStatic(roots, scene) {
     m.raycast = () => {};
     // Schatten wie bei den Originalen (Leuchtflächen und einfache Materialien werfen keine)
     const basic = mat.isMeshBasicMaterial || mat.transparent;
-    m.castShadow = !basic && !(mat.emissiveIntensity > 1);
+    m.castShadow = !basic && !(mat.emissiveIntensity > 1) && !mat.userData.noShadow;
     m.receiveShadow = !basic;
     if (mat.transparent) m.userData.noAO = true;
     scene.add(m);

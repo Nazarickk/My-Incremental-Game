@@ -1,0 +1,277 @@
+// Spielzustand, Upgrades, Kartenwerte und Speicherstand.
+import { CARDS, POOL, colorIndex } from './cards.js';
+// Zahlen folgen docs/design.md (Erdgeschoss, Draft-Booster „Erwachen“).
+import { SHELF_PLACES, DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
+
+export const SHELF_COUNT = SHELF_PLACES.length; // 500 Regale in 25 Reihen
+export const PACKS_PER_SHELF = 1000;
+export const FLOOR_PACKS = SHELF_COUNT * PACKS_PER_SHELF; // Erdgeschoss: 500.000
+export const UNLOCK_SHARE = 0.98; // nächstes Stockwerk ab 98 % geöffnet
+export const CARDS_PER_PACK = 15;
+
+const SAVE_KEY = 'packrush-demo-v1';
+
+// Fünf eigene Farben (keine Magic-Begriffe).
+export const COLORS = [
+  { id: 'glut', name: 'Glut', hex: '#ff6b4a' },
+  { id: 'flut', name: 'Flut', hex: '#47a8ff' },
+  { id: 'hain', name: 'Hain', hex: '#4fcf6a' },
+  { id: 'licht', name: 'Licht', hex: '#ffd84a' },
+  { id: 'schatten', name: 'Schatten', hex: '#9b6bff' },
+];
+
+export const RARITY = {
+  C: { name: 'Common', base: 0.05 },
+  U: { name: 'Uncommon', base: 0.2 },
+  R: { name: 'Rare', base: 2 },
+  M: { name: 'Mythic', base: 15 },
+  S: { name: 'Special Art', base: 250 },
+};
+
+/** Name einer gezogenen Karte (auch für alte Speicherstände ohne Karten-ID). */
+export function cardName(card) {
+  return card && card.id != null && CARDS[card.id] ? CARDS[card.id].name : card && card.name;
+}
+
+// ---------- Upgrades ----------
+// Daten und Formeln liegen in upgrades.js.
+export { CATEGORIES, UPGRADES, upgradeCost, derive } from './upgrades.js';
+import { gradeMult } from './upgrades.js';
+
+// ---------- Einrichtung (frei platzierbar) ----------
+// Gekaufte Stationen landen im Lager und werden im Bau-Modus [B] aufgestellt.
+export const FURNITURE = [
+  { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 2.4, max: 5,
+    desc: 'Platz für 5 Öffner, eigener Packstapel und eigene Ablage' },
+  { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 2.4, max: 4,
+    desc: 'Platz für 4 Graderinnen, eigener Stapel fertiger Karten' },
+];
+
+// ---------- Booster öffnen / Graden ----------
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// Wertfaktor einzelner Karten (z. B. begehrte Mythics) so normiert, dass der Schnitt je Seltenheit gleich bleibt
+const VM_NORM = {};
+for (const r of Object.keys(POOL)) VM_NORM[r] = POOL[r].reduce((a, id) => a + CARDS[id].vm, 0) / POOL[r].length;
+
+// Zieht eine konkrete Karte aus dem Set „Erwachen“. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
+function makeCard(r, s, foil = false) {
+  let id;
+  if (r === 'S') {
+    const pool = Math.random() < 0.3 ? POOL.M : POOL.R;
+    id = pool[(Math.random() * pool.length) | 0];
+  } else {
+    id = POOL[r][(Math.random() * POOL[r].length) | 0];
+  }
+  const def = CARDS[id];
+  const ci = colorIndex(def);
+  const vm = r === 'S' ? 1 : def.vm / VM_NORM[r];
+  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: RARITY[r].base * vm * rnd(0.8, 1.5) };
+  if (foil) card.v *= 3;
+  if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
+  if (r === 'M' || r === 'S') card.v *= s.chaseMult || 1;
+  return card;
+}
+
+const rareOrMythic = (s) => (Math.random() < s.mythic ? 'M' : 'R');
+
+/**
+ * Ein Draft-Booster „Erwachen“: 10 C, 3 U, 1 R/M, ggf. Foil-Bonus und Special Art.
+ * Upgrades: zweite Rare (Kleeblatt), Götterpack (alles Rare+). Rückgabe: Karten-Array, `.god` = Götterpack.
+ */
+export function openPack(s) {
+  const cards = [];
+  if (s.godPack && Math.random() < s.godPack) {
+    for (let i = 0; i < CARDS_PER_PACK; i++) cards.push(makeCard(Math.random() < s.special * 5 ? 'S' : rareOrMythic(s), s, Math.random() < s.foil));
+    cards.god = true;
+    return cards;
+  }
+  for (let i = 0; i < 10; i++) cards.push(makeCard('C', s));
+  for (let i = 0; i < 3; i++) cards.push(makeCard('U', s));
+  cards.push(makeCard(rareOrMythic(s), s));
+  if (Math.random() < s.foil) {
+    const roll = Math.random();
+    const r = roll < 0.7 ? 'C' : roll < 0.92 ? 'U' : roll < 0.985 ? 'R' : 'M';
+    cards.push(makeCard(r, s, true));
+  } else {
+    cards.push(makeCard('C', s));
+  }
+  if (s.extraRare && Math.random() < s.extraRare) cards[9] = makeCard(rareOrMythic(s), s);
+  if (Math.random() < s.special) cards[(Math.random() * 9) | 0] = makeCard('S', s);
+  return cards;
+}
+
+/** Note 1–10 (PSA-Stil) mit kleinem Multiplikator, siehe gradeMult in upgrades.js. */
+export function gradeCard(card, s) {
+  const roll = Math.round(2.5 + Math.random() * 5 + Math.random() * 2.5 + s.gradeBonus);
+  const g = Math.max(s.minGrade || 1, Math.min(10, roll));
+  return { grade: g, value: card.v * gradeMult(g, s) };
+}
+
+// ---------- Kartenstapel ----------
+// Ablage, Kartentasche und Grading-Warteschlange speichern nur Anzahl und Gesamtwert ({ n, v }),
+// damit auch Millionen Karten flüssig laufen und in den Speicherstand passen.
+export const pile = () => ({ n: 0, v: 0 });
+export function addCards(p, cards) {
+  for (const c of cards) p.v += c.v;
+  p.n += cards.length;
+}
+export function mergePile(into, from) { into.n += from.n; into.v += from.v; from.n = 0; from.v = 0; }
+/** Bis zu k Karten (anteiliger Wert) aus einem Stapel nehmen. */
+export function takePile(p, k) {
+  const n = Math.min(p.n, Math.max(0, Math.floor(k)));
+  const v = p.n ? p.v * (n / p.n) : 0;
+  p.n -= n; p.v -= v;
+  if (p.n <= 0) { p.n = 0; p.v = 0; }
+  return { n, v };
+}
+
+/** Einen Stapel graden: bis zu 100 Noten würfeln, der Durchschnitt gilt für alle Karten. */
+export function gradePile(part, s) {
+  const m = Math.min(part.n, 100);
+  let mult = 0, gsum = 0, ten = false;
+  for (let i = 0; i < m; i++) {
+    const g = gradeCard({ v: 1 }, s);
+    mult += g.value; gsum += g.grade;
+    if (g.grade === 10) ten = true;
+  }
+  return { value: m ? part.v * (mult / m) : 0, avg: m ? gsum / m : 0, ten };
+}
+
+// ---------- Zustand ----------
+/** Eine Station mit ihrem Inhalt. Tisch: queue = Packs für NPC-Öffner, tray = ungegradete Karten.
+ *  Grading: queue = wartende Karten, graded = fertige Karten. Kartenstapel sind { n, v }. */
+export function newStation(id, type, x, z, rot) {
+  const s = { id, type, x, z, rot };
+  if (type === 'table') Object.assign(s, { queue: 0, tray: pile() });
+  else Object.assign(s, { queue: pile(), graded: { n: 0, value: 0 } });
+  return s;
+}
+
+export function newState() {
+  return {
+    v: 4,
+    money: 0,
+    shelves: Array(SHELF_COUNT).fill(PACKS_PER_SHELF),
+    levels: {},
+    hands: { kind: null, n: 0, value: 0 }, // 'packs' oder 'graded'
+    pocket: pile(), // Kartentasche: ungegradete Karten aus selbst geöffneten Packs
+    inProgress: [], // Packs, die gerade in der Hand aufgerissen werden: { t, n }
+    streak: 0, // verbleibende Packs mit doppeltem Glück
+    stations: DEFAULT_STATIONS.map((d, i) => newStation(i + 1, d.type, d.x, d.z, d.rot)),
+    nextId: DEFAULT_STATIONS.length + 1,
+    storage: { table: 0, grading: 0 }, // gekauft, aber noch nicht aufgestellt
+    crew: { robot: [], opener: [], grader: [], runner: [] }, // Stations-ID je Helfer (null = Pause)
+    stats: { opened: 0, earned: 0, best: null },
+    unlocked: false,
+    seenIntro: false,
+    album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen
+    removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
+  };
+}
+
+/** Spielstand der ersten Demo (10 Regale, feste Stationen) übernehmen. */
+function takeFromShelves(st, gone) {
+  for (let i = st.shelves.length - 1; i >= 0 && gone > 0; i--) { // vorderste Reihen zuerst
+    const take = Math.min(gone, st.shelves[i]);
+    st.shelves[i] -= take; gone -= take;
+  }
+}
+
+const toPile = (x) => (Array.isArray(x) ? (() => { const p = pile(); addCards(p, x); return p; })() : x || pile());
+
+/** Alte Speicherstände anpassen: v1 (10 Regale), v2/v3 (große Halle, Karten als Listen), v4 (Kartenstapel). */
+function migrate(data) {
+  let st;
+  if (data.v === 4) st = Object.assign(newState(), data);
+  else if (data.v === 3 || data.v === 2) {
+    st = Object.assign(newState(), data, { v: 4 });
+    if (data.v === 2) {
+      // Halle mit 70 Regalen: Freifläche lag 10 m weiter hinten, Regale neu befüllen
+      for (const s of st.stations) s.z += 10;
+      const old = Array.isArray(data.shelves) ? data.shelves : [];
+      st.shelves = Array(SHELF_COUNT).fill(PACKS_PER_SHELF);
+      takeFromShelves(st, Math.max(0, old.length * PACKS_PER_SHELF - old.reduce((a, b) => a + b, 0)));
+    }
+  } else {
+    st = newState();
+    st.money = data.money || 0;
+    st.levels = data.levels || {};
+    st.stats = data.stats || st.stats;
+    st.seenIntro = !!data.seenIntro;
+    st.hands = data.hands || st.hands;
+    const oldShelves = Array.isArray(data.shelves) ? data.shelves : [];
+    takeFromShelves(st, Math.max(0, 10000 - oldShelves.reduce((a, b) => a + b, 0)));
+    // Die erste Demo hatte feste Stationen: an den alten Plätzen aufstellen (leere fallen unten wieder weg)
+    const table = newStation(1, 'table', -12, 10, 0);
+    const grading = newStation(2, 'grading', 6, 16, 0);
+    st.stations = [table, grading];
+    st.nextId = 3;
+    table.queue = data.tableQueue || 0;
+    table.tray = data.tray || [];
+    grading.queue = data.gradeQueue || [];
+    grading.graded = data.graded || { n: 0, value: 0 };
+  }
+  // Karten als Stapel { n, v }; Packs, die am Tisch aufgerissen wurden, zurück auf den Tisch
+  const h = st.hands || {};
+  st.pocket = toPile(st.pocket);
+  if (h.kind === 'raw') addCards(st.pocket, h.cards || []);
+  if (h.kind !== 'packs' && h.kind !== 'graded') st.hands = { kind: null, n: 0, value: 0 };
+  delete st.hands.cards;
+  st.inProgress = (st.inProgress || []).map((e) => (typeof e === 'number' ? { t: e, n: 1 } : e));
+  for (const s of st.stations) {
+    if (s.type === 'table') {
+      s.tray = toPile(s.tray);
+      s.queue += (s.inProgress || []).length;
+      delete s.inProgress;
+    } else s.queue = toPile(s.queue);
+  }
+  // Wer schon gegradet hat, behält den Grading-Tisch
+  const L = st.levels;
+  if (!L.gradingtisch && (L.lupe || L.lichtbox || L.grader || st.stations.some((s) => s.type === 'grading' && (s.queue.n || s.graded.n)))) L.gradingtisch = 1;
+  // Stationen gibt es nicht mehr von Anfang an: leere Start-Stationen ohne Helfer/Upgrade wieder weg
+  st.stations = st.stations.filter((s) => (s.type === 'table'
+    ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
+    : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
+  st.removed = st.removed || [];
+  return st;
+}
+
+export function stationName(st, station) {
+  const same = st.stations.filter((s) => s.type === station.type);
+  const t = STATION_TYPES[station.type];
+  return same.length > 1 ? `${t.short} ${same.indexOf(station) + 1}` : t.short;
+}
+
+export function packsLeft(st) {
+  return st.shelves.reduce((a, b) => a + b, 0);
+}
+
+export function packsOpened(st) {
+  return st.stats.opened;
+}
+
+export function save(st) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...st, t: Date.now() }));
+  } catch (e) { /* privater Modus o. ä. */ }
+}
+
+export function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    return migrate(JSON.parse(raw));
+  } catch (e) {
+    return null;
+  }
+}
+
+export function wipe() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* egal */ }
+}
+
+const moneyFmt = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const intFmt = new Intl.NumberFormat('de-DE');
+export const fmtMoney = (v) => `${moneyFmt.format(v)} $`;
+export const fmtInt = (v) => intFmt.format(Math.floor(v));

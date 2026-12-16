@@ -6,7 +6,7 @@ Stand: 16.12.2026
 
 Der Spieler steht in einem mehrstöckigen TCG-Laden, der bis unter die Decke mit Booster-Packs vollgestellt ist. Das Ziel ist, den kompletten Laden leer zu machen: jedes Pack auf jedem Stockwerk öffnen. Jedes Pack wird aus dem Regal genommen, geöffnet, gegradet und in einen Schacht geworfen, der die Karten zu Geld macht. Dieses Geld fließt in ein großes Upgrade-Menü.
 
-- **Arbeitstitel:** Pack Rush (Platzhalter).
+- **Titel:** TCG Madness.
 - **Format:** Browser-Spiel, ein Bildschirm, läuft auch im Hintergrund weiter.
 - **Kein Ladenbetrieb:** Es gibt keine Kunden, keinen Verkauf und keinen Nachschub. Es geht nur ums Öffnen.
 - **Ziel:** Alle Stockwerke leer. Die Zahl der Packs ist so riesig, dass sie zuerst unmöglich wirkt.
@@ -55,7 +55,7 @@ Die Stockwerke sind die große Fortschrittsachse: jedes hat etwa 1.000-mal so vi
 
 | Stockwerk | Packs | Booster-Sorten (Platzhalter) | Wert pro Pack (ca.) |
 | --- | --- | --- | --- |
-| Erdgeschoss | 10.000 | Draft-Booster „Erwachen“ | 3 $ |
+| Erdgeschoss | 500.000 (500 Regale in 25 Reihen) | Draft-Booster „Erwachen“ | 3 $ |
 | 1. Stock | 10 Mio. | Set-Booster „Erwachen“, Draft-Booster „Schattenreich“ | 12 bis 60 $ |
 | 2. Stock | 10 Mrd. | Collector-Booster | 400 $ |
 | 3. Stock | 10 Bio. | Vintage-Booster (alte Sets) | 5.000 $ |
@@ -92,6 +92,12 @@ Jede der vier Stationen wird einzeln automatisiert, so wird aus dem Klickspiel n
 | Grading-Station | NPC-Grader bewertet Karten | Scanner-Roboter, bessere Noten durch geschulte NPCs |
 | Schacht | NPC wirft die Karten ein | Rutsche vom Grading direkt in den Schacht |
 
+### Laden selbst einrichten
+
+Jede Etage ist eine große Halle: hinten stehen die Regale in langen Reihen mit Gängen dazwischen, vorne ist freie Fläche. Der Schacht ist fest in eine Seitenwand eingebaut, weit weg von den Tischen, damit die Wege zählen. Öffnungstische und Grading-Stationen stellt der Spieler selbst auf: im Bau-Modus aufnehmen, verschieben, drehen. Weitere Stationen kauft er im Reiter „Einrichtung“; sie landen im Lager, bis er ihnen einen Platz gibt. Die Regalgänge müssen frei bleiben.
+
+Jeder Helfer gehört zu einer Station. Öffner und Regal-Roboter arbeiten für einen Tisch, Graderinnen und Schacht-Helfer für eine Grading-Station. Ein Tisch hat 5 Plätze für Öffner, eine Grading-Station 4 für Graderinnen. Zugewiesen wird im Reiter „Personal“ oder per Klick auf den Helfer im Laden. Wer keinen Platz hat, wartet in der Pausenecke. Die Helfer finden ihren Weg selbst um alle Stationen herum, so wird das Layout selbst zur Optimierung: kurze Wege zwischen Regal, Tisch, Grading und Schacht bringen mehr Durchsatz.
+
 Die Stationen bilden eine Kette: ist eine zu langsam, staut es sich davor. Der Spieler hilft dort per Klick aus, wo es gerade hakt, und kauft gezielt das Upgrade für den Engpass.
 
 - **Saugroboter:** Räumt automatisch Reste früherer Stockwerke leer, während der Spieler oben weitermacht.
@@ -111,7 +117,7 @@ Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am n�
 
 ## Offene Fragen und nächste Schritte
 
-- [ ] Arbeitstitel festlegen („Pack Rush“ ist nur ein Platzhalter).
+- [x] Titel festgelegt: „TCG Madness“.
 - [ ] Sollen Karten einzeln sichtbar sein (mit Namen und Bild) oder reicht eine Zusammenfassung pro Pack?
 - [ ] Grafik: einfache Formen und Farben zum Start, oder gleich gezeichnete Karten?
 - [ ] Technik: reines HTML/JavaScript oder ein Framework wie React? Speicherstand im Browser (localStorage).

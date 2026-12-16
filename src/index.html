@@ -75,23 +75,47 @@
   @keyframes shine { from { background-position: 150% 0; } to { background-position: -110% 0; } }
   @keyframes pop { from { transform: translate(-50%, -62%) scale(.3) rotate(-8deg); } to { transform: translate(-50%, -62%) scale(1); } }
 
-  #album .panel { width: min(1100px, 96vw); height: 90vh; display: flex; flex-direction: column; padding: 16px 20px; }
-  #album header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  #album h2 { margin: 0; font-size: 30px; }
-  #album-count { font-weight: 900; background: var(--pop); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 12px; }
-  #album-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
-  #album-tabs button, #album-close { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; }
-  #album-tabs button.on { background: var(--mint); }
-  #album-close { background: var(--pop); align-self: flex-end; margin-top: 10px; }
+  #album .panel, #inventory .panel { width: min(1100px, 96vw); height: 90vh; display: flex; flex-direction: column; padding: 16px 20px; }
+  #album header, #inventory header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #album h2, #inventory h2 { margin: 0; font-size: 30px; }
+  .hgroup { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { font-weight: 900; background: var(--pop); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 12px; }
+  .pill.mint { background: var(--mint); }
+  #album .hint, #inventory .hint { margin: 8px 0 0; font-weight: 700; font-size: 14px; }
+  #album-tabs, #inv-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+  #album-tabs button, #inv-tabs button, #album .foot button, #inventory .foot button { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; }
+  #album-tabs button.on, #inv-tabs button.on { background: var(--mint); }
+  #album .foot, #inventory .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  #album-close, #inv-close { background: var(--pop) !important; }
+  #album-to-inv.glow { background: var(--mint) !important; animation: pulseBtn 1.2s ease-in-out infinite; }
+  @keyframes pulseBtn { 50% { transform: scale(1.05); } }
   #album-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 12px; padding: 6px; }
   #album .slot { position: relative; cursor: pointer; text-align: center; }
   #album .slot img { width: 100%; aspect-ratio: 5 / 7; display: block; border-radius: 8px; }
   #album .slot .tcg { border-radius: 6.4% / 4.6%; transition: transform .12s; }
-  #album .slot:not(.empty):hover .tcg { transform: scale(1.05) rotate(-1deg); }
+  #album .slot:not(.empty):hover .tcg, #album .slot.ready:hover .tcg { transform: scale(1.05) rotate(-1deg); }
   #album .slot.empty { cursor: default; }
   #album .slot.empty img { opacity: .35; filter: grayscale(.6); }
+  #album .slot.ready { cursor: pointer; }
+  #album .slot.ready .tcg.ghost { opacity: .55; outline: 3px dashed var(--ink); outline-offset: 3px; }
+  #album .slot.ready .tcg.ghost img { opacity: 1; filter: none; }
   #album .slot span { display: block; font-size: 12px; font-weight: 800; margin-top: 3px; }
-  #album-zoom { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(43,33,64,.6); cursor: zoom-out; }
+  #album .slot .place { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font: inherit; font-size: 12px; font-weight: 900; padding: 3px 8px; border: 3px solid var(--ink); border-radius: 10px; background: var(--mint); cursor: pointer; }
+  #inventory .keep { font-weight: 700; font-size: 14px; display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  #inv-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; padding: 6px; align-content: start; }
+  #inv-grid .item { display: grid; grid-template-columns: 72px 1fr; grid-template-rows: auto auto; gap: 4px 10px; background: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 8px; }
+  #inv-grid .item.wants { background: #eafff4; }
+  #inv-grid .item .tcg { grid-row: span 2; width: 72px; height: 100px; border-radius: 6px; cursor: zoom-in; }
+  #inv-grid .item .tcg img { width: 100%; height: 100%; display: block; }
+  #inv-grid .item .info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  #inv-grid .item .info b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #inv-grid .item .info small { font-size: 12px; font-weight: 700; opacity: .75; }
+  #inv-grid .item .info em { font-style: normal; font-weight: 900; font-size: 18px; }
+  #inv-grid .item button { font: inherit; font-size: 13px; font-weight: 900; padding: 4px 8px; border: 3px solid var(--ink); border-radius: 10px; background: var(--mint); cursor: pointer; align-self: end; }
+  #inv-grid .item button:disabled { background: #eee; cursor: default; opacity: .7; }
+  #inv-grid .tcg, #inv-grid .tcg *, #inv-grid .tcg::before, #inv-grid .tcg::after { animation: none !important; }
+  #inv-grid .more { grid-column: 1 / -1; font-weight: 700; opacity: .7; }
+  #album-zoom { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(43,33,64,.6); cursor: zoom-out; }
   #album-zoom.show { display: flex; }
   #album-zoom .zoomcard { height: min(84vh, 700px); aspect-ratio: 5 / 7; border-radius: 6.4% / 4.6%; box-shadow: 0 10px 40px rgba(0,0,0,.5); cursor: zoom-out; }
   #album-zoom .zoomcard img { animation: pop2 .3s cubic-bezier(.2,1.5,.4,1) both; }
@@ -168,7 +192,7 @@
   <div id="prompt"></div>
   <div id="hands" class="panel">Hände frei</div>
   <div id="build" class="panel"></div>
-  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>Rechtsklick / R: Packs in der Hand aufreißen<br>U: Upgrades · B: Bau-Modus (Entf: abbauen) · K: Sammelalbum · G: Grafik<br>Tab: Hilfe aus · Einfg / S-Abf: Dev-Cheats</div>
+  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>Rechtsklick / R: Packs in der Hand aufreißen<br>U: Upgrades · B: Bau-Modus (Entf: abbauen) · I: Inventar · K: Sammelalbum · G: Grafik<br>Tab: Hilfe aus · Einfg / S-Abf: Dev-Cheats</div>
   <div id="help-hint" class="panel">Tab: Hilfe</div>
   <div id="reveal"></div>
 </div>
@@ -202,13 +226,25 @@
 </div>
 <div id="album" class="overlay">
   <div class="panel">
-    <header><h2>Sammelalbum – Erwachen</h2><div id="album-count"></div></header>
+    <header><h2>Sammelalbum – Erwachen</h2><div class="hgroup"><div id="album-bonus" class="pill mint"></div><div id="album-count" class="pill"></div></div></header>
+    <p class="hint">Karten kommen nicht von selbst ins Album: Leg sie einzeln aus deinem Inventar ein. Jede eingelegte Karte erhöht dauerhaft den Erlös am Schacht, wird dafür aber nicht verkauft.</p>
     <div id="album-tabs"></div>
     <div id="album-grid"></div>
-    <button id="album-close">Weiter (K)</button>
+    <div class="foot"><button id="album-to-inv"></button><button id="album-close">Weiter (K)</button></div>
   </div>
-  <div id="album-zoom"></div>
 </div>
+<div id="inventory" class="overlay">
+  <div class="panel">
+    <header><h2>Inventar</h2><div id="inv-count" class="pill"></div></header>
+    <p id="inv-sell" class="hint"></p>
+    <div id="inv-tabs"></div>
+    <label class="keep"><input type="checkbox" id="inv-keep"> Karten, die im Album noch fehlen, beim Einwerfen und Graden zurückhalten (je 1 Stück)</label>
+    <div id="inv-grid"></div>
+    <p id="inv-bulk" class="hint"></p>
+    <div class="foot"><button id="inv-to-album">Sammelalbum (K)</button><button id="inv-close">Weiter (I)</button></div>
+  </div>
+</div>
+<div id="album-zoom"></div>
 <script>/*__GAME__*/</script>
 </body>
 </html>

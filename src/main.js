@@ -458,6 +458,14 @@ const CHEATS = [
     }],
     ['Etagen-Menü öffnen', () => { toggleCheat(false); ui.openTab('etagen'); toggleMenu(true); }],
   ]],
+  ['Teleport (schaltet die Etage frei)', FLOORS.map((fl, f) => [`→ ${fl.name}${f === FLOOR ? ' (hier)' : ''}`, () => {
+    if (f === FLOOR) return;
+    quiet = true;
+    while (st.reached < f) unlockFloor(st.reached + 1);
+    quiet = false;
+    toggleCheat(false);
+    travel(f);
+  }])],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {
       for (const u of UPGRADES) st.levels[u.id] = u.max || 1;

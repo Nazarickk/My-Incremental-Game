@@ -29,3 +29,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Helfer | Roboter, NPC-Öffner, NPC-Graderin, Schacht-Helfer, Kaffeemaschine, Schulung | Nachtschicht (12 statt 2 Stunden offline) |
 
 Kartenstapel (Tasche, Ablage, Grading) speichern nur Anzahl und Gesamtwert, damit auch sehr große Etagen mit Millionen Karten flüssig laufen.
+
+## Balance
+
+Abgestimmt auf ein Erdgeschoss mit etwa 500.000 Packs. Eine Simulation (kauft immer das billigste Upgrade, idealisiertes Laufen) braucht rund 45 Minuten bis 98 %, im echten Spiel dürfte es eher 1 bis 1,5 Stunden dauern. Grobe Stationen: Beidhändig und Grading-Tisch nach wenigen Minuten, Staubsauger nach etwa 8, Öffner-Arm nach etwa 20, Rohrpost und Auktionshaus nach etwa 40 Minuten. Alles auf Maximum kostet rund 8,7 Mrd. $, das reicht bis in die oberen Etagen. Simulation: Stufen, Kosten und Formeln stehen alle in `src/upgrades.js`.

@@ -62,7 +62,7 @@ const rareOrMythic = (s) => (Math.random() < s.mythic ? 'M' : 'R');
 export function openPack(s) {
   const cards = [];
   if (s.godPack && Math.random() < s.godPack) {
-    for (let i = 0; i < CARDS_PER_PACK; i++) cards.push(makeCard(Math.random() < s.special * 20 ? 'S' : rareOrMythic(s), s, Math.random() < s.foil));
+    for (let i = 0; i < CARDS_PER_PACK; i++) cards.push(makeCard(Math.random() < s.special * 5 ? 'S' : rareOrMythic(s), s, Math.random() < s.foil));
     cards.god = true;
     return cards;
   }

@@ -2,9 +2,9 @@
 // Zahlen folgen docs/design.md (Erdgeschoss, Draft-Booster „Erwachen“).
 import { SHELF_PLACES, DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
 
-export const SHELF_COUNT = SHELF_PLACES.length; // 70 Regale in Reihen
+export const SHELF_COUNT = SHELF_PLACES.length; // 500 Regale in 25 Reihen
 export const PACKS_PER_SHELF = 1000;
-export const FLOOR_PACKS = SHELF_COUNT * PACKS_PER_SHELF; // Erdgeschoss: 70.000
+export const FLOOR_PACKS = SHELF_COUNT * PACKS_PER_SHELF; // Erdgeschoss: 500.000
 export const UNLOCK_SHARE = 0.98; // nächstes Stockwerk ab 98 % geöffnet
 export const CARDS_PER_PACK = 15;
 
@@ -161,7 +161,7 @@ export function newStation(id, type, x, z, rot) {
 
 export function newState() {
   return {
-    v: 2,
+    v: 3,
     money: 0,
     shelves: Array(SHELF_COUNT).fill(PACKS_PER_SHELF),
     levels: {},
@@ -177,8 +177,24 @@ export function newState() {
 }
 
 /** Spielstand der ersten Demo (10 Regale, feste Stationen) übernehmen. */
+function takeFromShelves(st, gone) {
+  for (let i = st.shelves.length - 1; i >= 0 && gone > 0; i--) { // vorderste Reihen zuerst
+    const take = Math.min(gone, st.shelves[i]);
+    st.shelves[i] -= take; gone -= take;
+  }
+}
+
 function migrate(data) {
-  if (data.v === 2) return Object.assign(newState(), data);
+  if (data.v === 3) return Object.assign(newState(), data);
+  if (data.v === 2) {
+    // Halle mit 70 Regalen: Freifläche lag 10 m weiter hinten, Regale neu befüllen
+    const st = Object.assign(newState(), data, { v: 3 });
+    for (const s of st.stations) s.z += 10;
+    const old = Array.isArray(data.shelves) ? data.shelves : [];
+    st.shelves = Array(SHELF_COUNT).fill(PACKS_PER_SHELF);
+    takeFromShelves(st, Math.max(0, old.length * PACKS_PER_SHELF - old.reduce((a, b) => a + b, 0)));
+    return st;
+  }
   const st = newState();
   st.money = data.money || 0;
   st.levels = data.levels || {};
@@ -187,11 +203,7 @@ function migrate(data) {
   st.hands = data.hands || st.hands;
   // geöffnete Packs von den vorderen Regalen abziehen
   const oldShelves = Array.isArray(data.shelves) ? data.shelves : [];
-  let gone = Math.max(0, 10000 - oldShelves.reduce((a, b) => a + b, 0)); // aus den alten Regalen genommen
-  for (let i = 0; i < st.shelves.length && gone > 0; i++) {
-    const take = Math.min(gone, st.shelves[i]);
-    st.shelves[i] -= take; gone -= take;
-  }
+  takeFromShelves(st, Math.max(0, 10000 - oldShelves.reduce((a, b) => a + b, 0))); // aus den alten Regalen genommen
   const table = st.stations.find((s) => s.type === 'table');
   const grading = st.stations.find((s) => s.type === 'grading');
   table.queue = data.tableQueue || 0;

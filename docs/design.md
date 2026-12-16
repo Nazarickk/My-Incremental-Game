@@ -55,7 +55,7 @@ Die Stockwerke sind die große Fortschrittsachse: jedes hat etwa 1.000-mal so vi
 
 | Stockwerk | Packs | Booster-Sorten (Platzhalter) | Wert pro Pack (ca.) |
 | --- | --- | --- | --- |
-| Erdgeschoss | 70.000 (70 Regale in Reihen) | Draft-Booster „Erwachen“ | 3 $ |
+| Erdgeschoss | 500.000 (500 Regale in 25 Reihen) | Draft-Booster „Erwachen“ | 3 $ |
 | 1. Stock | 10 Mio. | Set-Booster „Erwachen“, Draft-Booster „Schattenreich“ | 12 bis 60 $ |
 | 2. Stock | 10 Mrd. | Collector-Booster | 400 $ |
 | 3. Stock | 10 Bio. | Vintage-Booster (alte Sets) | 5.000 $ |

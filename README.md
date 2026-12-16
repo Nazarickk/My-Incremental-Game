@@ -10,7 +10,7 @@ Incremental Game in First-Person: Du stehst in einem Kartenladen voller Booster-
 
 ## Was die Demo enthält
 
-- Das Erdgeschoss als große Halle (50 × 40 m) mit 70.000 Packs in 70 Regalen, aufgestellt in Reihen mit Gängen. Die Regale leeren sich sichtbar.
+- Das Erdgeschoss als große Halle (60 × 80 m) mit 500.000 Packs in 500 Regalen, aufgestellt in 25 Reihen mit Gängen. Die Regale leeren sich sichtbar.
 - Die vier Stationen aus dem Design: Regal → Öffnungstisch → Grading → Schacht (erst hier gibt es Geld). Der Schacht ist in die Wand eingebaut, die Stationen stehen weit auseinander.
 - Bau-Modus: Öffnungstische und Grading-Stationen frei aufstellen, verschieben und drehen. Weitere Stationen gibt es im Menü unter „Einrichtung“.
 - Helfer gehören zu einer Station und werden im Menü unter „Personal“ oder per Klick auf den Helfer zugewiesen. Sie finden ihren Weg selbst.

@@ -1,36 +1,45 @@
 // Grundriss der Etage: Raumgröße, Regalreihen, feste Punkte (Tür, Schacht, Terminal),
 // Stationstypen mit Sitzplätzen und Platzierungsregeln. Keine Grafik hier.
 
-export const ROOM = { minX: -25, maxX: 25, minZ: -20, maxZ: 20, h: 5 };
+export const ROOM = { minX: -30, maxX: 30, minZ: -50, maxZ: 30, h: 5 };
 
 export const SHELF_W = 2.55;
 export const SHELF_D = 0.6;
 
-// Regalreihen im hinteren Teil des Raums, links und rechts vom Mittelgang zur Tür.
-// Je Block 7 Spalten; Reihen: Wandreihe + zwei Doppelreihen (Rücken an Rücken).
+// Regalreihen im hinteren Teil der Halle, links und rechts vom Mittelgang zur Tür.
+// Je Block 10 Spalten; Reihen: Wandreihe + 12 Doppelreihen (Rücken an Rücken) = 25 Regalreihen × 20 = 500 Regale.
+const COL_X = [];
+for (let i = 0; i < 10; i++) COL_X.push(-28.3 + i * 2.65);
+const ROW_PITCH = 4.28; // Doppelreihe + Gang
+const FIRST_DOUBLE = ROOM.minZ + 4.6;
+export const SHELF_ROWS = (() => {
+  const rows = [{ z: ROOM.minZ + 0.38, faces: [0], name: 'A' }];
+  for (let k = 0; k < 12; k++) {
+    const c = FIRST_DOUBLE + k * ROW_PITCH;
+    rows.push({ z: c, faces: [Math.PI, 0], name: String.fromCharCode(66 + k) });
+  }
+  return rows;
+})();
 export const SHELF_PLACES = (() => {
   const out = [];
-  const cols = [];
-  for (let i = 0; i < 7; i++) cols.push(-22.3 + i * 2.65);
-  const xs = [...cols, ...cols.map((x) => -x).reverse()];
-  const rows = [
-    [-19.62, 0], // Wandreihe, Front nach vorne
-    [-14.32, Math.PI], [-13.68, 0], // Doppelreihe A
-    [-8.32, Math.PI], [-7.68, 0], // Doppelreihe B
-  ];
-  for (const [z, ry] of rows) for (const x of xs) out.push([x, z, ry]);
+  const xs = [...COL_X, ...COL_X.map((x) => -x).reverse()];
+  for (const r of SHELF_ROWS) {
+    const zs = r.faces.length === 1 ? [[r.z, 0]] : [[r.z - 0.32, Math.PI], [r.z + 0.32, 0]];
+    for (const [z, ry] of zs) for (const x of xs) out.push([x, z, ry]);
+  }
   return out;
 })();
+export const BLOCK_X = 16.375; // Mitte eines Regalblocks (für Reihenschilder)
 
 // Bereich, in dem nichts platziert werden darf (Regalblöcke inkl. Gänge bleiben frei begehbar).
-export const SHELF_ZONE_FRONT = -7.38;
+export const SHELF_ZONE_FRONT = FIRST_DOUBLE + 11 * ROW_PITCH + 1.9;
 
-export const DOOR = { x: 0, z: -19.95, w: 2.75 };
-export const CHUTE = { x: 24.9, z: 12, ry: -Math.PI / 2 }; // in der rechten Wand
-export const CHUTE_DROP = { x: 23.7, z: 12 };
-export const TERMINAL = { x: -3.5, z: 17.8, ry: 0.5 };
-export const PLAYER_START = { x: 0, z: 15 };
-export const BREAK_AREA = { x: -7, z: 17.5 }; // hier warten Helfer ohne Platz
+export const DOOR = { x: 0, z: ROOM.minZ + 0.05, w: 2.75 };
+export const CHUTE = { x: ROOM.maxX - 0.1, z: 22, ry: -Math.PI / 2 }; // in der rechten Wand
+export const CHUTE_DROP = { x: ROOM.maxX - 1.3, z: 22 };
+export const TERMINAL = { x: -3.5, z: 27.8, ry: 0.5 };
+export const PLAYER_START = { x: 0, z: 25 };
+export const BREAK_AREA = { x: -7, z: 27.5 }; // hier warten Helfer ohne Platz
 
 /**
  * Stationstypen. Maße in Metern (w entlang lokal x, d entlang lokal z).
@@ -51,8 +60,8 @@ export const STATION_TYPES = {
 };
 
 export const DEFAULT_STATIONS = [
-  { type: 'table', x: -12, z: 0, rot: 0 },
-  { type: 'grading', x: 6, z: 6, rot: 0 },
+  { type: 'table', x: -12, z: 10, rot: 0 },
+  { type: 'grading', x: 6, z: 16, rot: 0 },
 ];
 
 /** Lokaler Punkt einer Station -> Weltkoordinaten (Drehung in 90°-Schritten). */
@@ -80,7 +89,7 @@ export function boxRect(x, z, hw, hd) {
 
 /** Bereiche, die fest belegt sind (Tür, Schacht, Terminal, Eingangsbereich). */
 export const RESERVED = [
-  boxRect(DOOR.x, -18.5, 2.2, 1.6),
+  boxRect(DOOR.x, DOOR.z + 1.5, 2.2, 1.6),
   boxRect(CHUTE_DROP.x, CHUTE.z, 2.0, 2.0),
   boxRect(TERMINAL.x, TERMINAL.z, 1.3, 1.3),
   boxRect(PLAYER_START.x, PLAYER_START.z + 2, 1.5, 3),

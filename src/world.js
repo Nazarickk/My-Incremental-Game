@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { toon, part, outline, Label } from './toon.js';
 import { PACKS_PER_SHELF, COLORS } from './state.js';
-import { ROOM, SHELF_PLACES, DOOR, CHUTE, TERMINAL } from './layout.js';
+import { ROOM, SHELF_PLACES, SHELF_ROWS, BLOCK_X, DOOR, CHUTE, TERMINAL } from './layout.js';
 import { bakeStatic } from './bake.js';
 
 export { ROOM };
@@ -90,53 +90,77 @@ function buildShelf(idx) {
   }
   part(new THREE.BoxGeometry(W + 0.1, 0.25, 0.08), trim, [0, H + 0.1, D / 2 - 0.05], 0.02, g);
 
-  // 1.000 Packs als InstancedMesh pro Farbe (5 × 200)
-  const order = [];
-  for (let l = LEVELS - 1; l >= 0; l--)
-    for (let c = 0; c < COLS; c++)
-      for (let r = 0; r < ROWS; r++) order.push([l, c, r]);
-  // order = Reihenfolge des Herausnehmens; das zuletzt genommene Pack ist Instanz 0.
-  order.reverse();
-  const meshes = PACK_MATS.map((m) => {
-    const im = new THREE.InstancedMesh(packGeo, m, PACKS_PER_SHELF);
-    im.count = 0;
-    g.add(im);
-    return im;
-  });
-  const slots = []; // slot k -> [meshIndex, instanceIndex]
-  const m4 = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const e = new THREE.Euler();
-  const pos = new THREE.Vector3();
-  const one = new THREE.Vector3(1, 1, 1);
-  order.forEach(([l, c, r], k) => {
-    const mi = (c + l * 3 + idx) % meshes.length;
-    const im = meshes[mi];
-    e.set((Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.05);
-    q.setFromEuler(e);
-    pos.set((c - (COLS - 1) / 2) * 0.118, 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, D / 2 - 0.06 - r * 0.048);
-    m4.compose(pos, q, one);
-    im.setMatrixAt(im.count, m4);
-    slots.push([mi, im.count]);
-    im.count++;
-  });
-  meshes.forEach((im) => { im.instanceMatrix.needsUpdate = true; im.userData.total = im.count; });
-
   const hit = new THREE.Mesh(new THREE.BoxGeometry(W, H, D + 0.3), new THREE.MeshBasicMaterial());
   hit.visible = false;
   hit.position.set(0, H / 2, 0.15);
   hit.userData = { kind: 'shelf', idx };
   g.add(hit);
-  return { group: g, meshes, slots, hit };
+  return { group: g, hit, stacks: [] };
 }
 
-/** Sichtbare Packs im Regal = verbleibende Packs. */
+// ---------- Packs in den Regalen ----------
+// Jede Reihe hintereinander stehender Packs (10 tief) ist ein Quader, der beim Herausnehmen kürzer wird.
+// Alle Regale teilen sich 5 InstancedMeshes (eins pro Farbe): 500.000 Packs in wenigen Draw-Calls.
+const STACK_STEP = 0.048;
+const STACK_L = (ROWS - 1) * STACK_STEP + PACK_D;
+const SHELF_D = 0.6;
+const STACK_BACK = SHELF_D / 2 - 0.06 - (ROWS - 1) * STACK_STEP - PACK_D / 2;
+let STACK_MESHES = null;
+
+function stackMaterials(i) {
+  const hex = COLORS[i].hex;
+  const { tex } = canvasTex(128, 32, (ctx, w, h) => {
+    ctx.fillStyle = hex; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(0, 0, w, 5); ctx.fillRect(0, h - 5, w, 5);
+    ctx.fillStyle = 'rgba(43,33,64,0.55)';
+    for (let k = 1; k < ROWS; k++) ctx.fillRect((k / ROWS) * w - 1, 0, 2, h);
+  });
+  const side = toon(0xffffff, { map: tex });
+  const top = toon(new THREE.Color(hex).offsetHSL(0, 0, 0.08));
+  const front = PACK_MATS[i];
+  return [side, side, top, top, front, front];
+}
+
+function buildStacks(scene, shelves) {
+  const geo = new THREE.BoxGeometry(PACK_W, PACK_H, STACK_L);
+  const counts = COLORS.map(() => 0);
+  for (const sh of shelves) {
+    for (let l = LEVELS - 1; l >= 0; l--) for (let c = 0; c < COLS; c++) {
+      const mi = (c + l * 3 + sh.idx) % COLORS.length;
+      sh.stacks.push({ mi, i: counts[mi]++, x: (c - (COLS - 1) / 2) * 0.118, y: 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, n: -1, yaw: (Math.random() - 0.5) * 0.08 });
+    }
+  }
+  STACK_MESHES = COLORS.map((_, i) => {
+    const im = new THREE.InstancedMesh(geo, stackMaterials(i), counts[i]);
+    scene.add(im);
+    return im;
+  });
+  for (const sh of shelves) { sh.shown = -1; setShelfCount(sh, PACKS_PER_SHELF); }
+  for (const im of STACK_MESHES) im.computeBoundingSphere();
+}
+
+const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+/** Sichtbare Packs im Regal = verbleibende Packs (oben links vorne wird zuerst genommen). */
 export function setShelfCount(shelf, remaining) {
   if (shelf.shown === remaining) return;
   shelf.shown = remaining;
-  const counts = shelf.meshes.map(() => 0);
-  for (let k = 0; k < remaining; k++) counts[shelf.slots[k][0]]++;
-  shelf.meshes.forEach((im, i) => { im.count = counts[i]; });
+  const taken = PACKS_PER_SHELF - remaining;
+  shelf.stacks.forEach((st, k) => {
+    const n = ROWS - Math.max(0, Math.min(ROWS, taken - k * ROWS));
+    if (n === st.n) return;
+    st.n = n;
+    if (n === 0) _m.makeScale(0, 0, 0);
+    else {
+      const dn = (n - 1) * STACK_STEP + PACK_D;
+      _p.set(st.x, st.y, STACK_BACK + dn / 2);
+      _q.setFromEuler(_e.set(0, st.yaw, 0));
+      _s.set(1, 1, dn / STACK_L);
+      _m.compose(_p, _q, _s).premultiply(shelf.group.matrixWorld);
+    }
+    const im = STACK_MESHES[st.mi];
+    im.setMatrixAt(st.i, _m);
+    im.instanceMatrix.needsUpdate = true;
+  });
 }
 
 function boxCollider(x, z, hw, hd) {
@@ -208,16 +232,16 @@ export function buildWorld(scene) {
     static_.push(s.group);
     shelves.push(s);
   });
-  // Reihenschilder über den Doppelreihen
-  const rowNames = ['A', 'B', 'C', 'D', 'E'];
-  [[-19.62, 0], [-14, 1], [-8, 2]].forEach(([z, k]) => {
+  buildStacks(scene, shelves);
+  // Reihenschilder über jeder Regalreihe
+  for (const r of SHELF_ROWS) {
     for (const side of [-1, 1]) {
       const sign = new Label(1.4, 0.5, { bg: '#ffe066' });
-      sign.set(`Reihe ${rowNames[k]}${side < 0 ? 'L' : 'R'}`);
-      sign.sprite.position.set(side * 14.35, 3.0, z + (k === 0 ? 0.6 : 0));
+      sign.set(`Reihe ${r.name}${side < 0 ? 'L' : 'R'}`);
+      sign.sprite.position.set(side * BLOCK_X, 3.0, r.faces.length === 1 ? r.z + 0.6 : r.z);
       scene.add(sign.sprite);
     }
-  });
+  }
 
   // ---------- Schacht in der rechten Wand ----------
   const chute = new THREE.Group();

@@ -1,7 +1,9 @@
 # TCG Madness im Commander Playtester (F12)
 
 TCG Madness läuft als Nebenprogramm im Commander Playtester (mi3kk1/MTG-playtester, Branch `Eicler_Multiplayer`).
-F12 öffnet das Spiel als Vollbild-Ebene, F12 schließt es wieder (Spielstand wird dabei gespeichert).
+F12 öffnet das Spiel als schwebendes Fenster über dem Playtester, F12 (oder ✕) schließt es wieder; der Spielstand wird dabei gespeichert.
+Das Fenster lässt sich an der Titelleiste verschieben, unten rechts in der Größe ändern und mit ▢ oder Doppelklick auf die Leiste maximieren.
+Position und Größe werden gemerkt. Der Playtester bleibt dahinter sichtbar: Ein Klick in den Playtester gibt ihm die Tasten zurück, ein Klick ins Spielfenster holt sie wieder ins Spiel.
 
 ## Was gebaut wird
 
@@ -25,7 +27,7 @@ Die Einbindung hält die Sicherheitsarchitektur des Playtesters unverändert ein
 | `frame-ancestors 'none'`, `X-Frame-Options: DENY` | Kein iframe, das Spiel läuft im Shadow DOM derselben Seite |
 | Server: nur GET/HEAD, feste Dateiliste, keine Schreibzugriffe | Keine neue Route, kein Upload, keine Server-Speicherung |
 | Ein Script-Scope für engine.js und ui.js | Spielcode in eigener IIFE, nur `TCGMadness` ist global |
-| Tastenkürzel (U, A, M, F, L, G, X, B, ?, Leertaste …) | Bei offenem Spiel gehen Tasten, Maus und Mausrad nur ans Spiel |
+| Tastenkürzel (U, A, M, F, L, G, X, B, ?, Leertaste …) | Maus und Mausrad im Spielfenster gehen nur ans Spiel; Tasten nur, solange das Spielfenster aktiv ist |
 
 Spielstände liegen im `localStorage` des Browsers unter dem Präfix des Playtesters: `ctt.tcgm.*`.
 Der Server sieht sie nie.

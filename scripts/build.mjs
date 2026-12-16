@@ -38,9 +38,11 @@ const embed = {
         .replace(/:root\b/g, ':host')
         .replace(/\bhtml, body\b/g, '.tcgm-body')
         .replace(/(^|[\s,}])body\./g, '$1.tcgm-body.')
-        .replace(/(^|[\s,}])body\b/g, '$1.tcgm-body');
+        .replace(/(^|[\s,}])body\b/g, '$1.tcgm-body')
+        // Das Spiel läuft in einem Fenster: Viewport-Einheiten auf die Fenstergröße umstellen.
+        .replace(/(\d)vw\b/g, '$1cqw').replace(/(\d)vh\b/g, '$1cqh');
       const bodyHtml = html.match(/<body>([\s\S]*?)<script>\/\*__GAME__\*\/<\/script>/)[1].trim();
-      const hostCss = ':host { all: initial; }\n.tcgm-body { position: fixed; inset: 0; }\n';
+      const hostCss = '';
       const loader = await build({ entryPoints: ['src/embed/loader.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false,
         define: { __GAME_JS__: JSON.stringify(game), __GAME_HTML__: JSON.stringify(bodyHtml), __GAME_CSS__: JSON.stringify(hostCss + css) } });
       // Darf als inline <script> in eine HTML-Datei: kein "</script" im Text.

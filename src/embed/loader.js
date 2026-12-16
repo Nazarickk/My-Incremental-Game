@@ -3,12 +3,14 @@
 // Spiel als Text. Der Playtester bindet sie als ein inline <script> in seine HTML-Datei ein.
 //
 // Was der Lader tut, passend zur Sicherheitsarchitektur des Playtesters:
-// - F12 öffnet/schließt das Spiel als Vollbild-Ebene. Kein iframe (frame-ancestors 'none'),
+// - F12 öffnet/schließt das Spiel als schwebendes Fenster über dem Playtester (verschiebbar, Größe änderbar,
+//   maximierbar); der Playtester bleibt dahinter sichtbar und bedienbar. Kein iframe (frame-ancestors 'none'),
 //   kein neuer Host, keine Netzwerkzugriffe (connect-src bleibt unverändert), kein eval/new Function:
 //   das Spiel startet als inline <script>, das deckt script-src 'unsafe-inline' ab.
 // - Das Spiel läuft in einem eigenen Shadow DOM: sein CSS und seine IDs berühren die Seite nicht.
 // - Globale Namen: nur `TCGMadness` (die Spielmodule liegen in einer IIFE).
-// - Tasten und Maus gehen nur ans Spiel, solange es offen ist; der Playtester bekommt sie dann nicht.
+// - Maus im Fenster geht nur ans Spiel. Tasten gehen ans Spiel, solange es aktiv ist (zuletzt ins Fenster
+//   geklickt); ein Klick in den Playtester gibt die Tasten wieder an den Playtester.
 // - Spielstände liegen im Browser unter dem Präfix des Playtesters (`ctt.tcgm.`), nichts geht an den Server.
 // - Beim Schließen wird gespeichert und alles abgebaut: Ereignisse, Timer, WebGL, Audio, DOM.
 /* global __GAME_JS__, __GAME_HTML__, __GAME_CSS__ */
@@ -42,28 +44,76 @@
     has(t, k) { return k in t || k in real; },
   });
 
+  // Fenster-Rahmen (liegt im Shadow DOM, berührt die Seite nicht).
+  const WIN_CSS = `
+:host { all: initial; display: flex; flex-direction: column; background: #1b1530; border: 3px solid #2b2140; border-radius: 12px;
+  box-shadow: 0 18px 60px rgba(0,0,0,.45); overflow: hidden; font-family: "Trebuchet MS", system-ui, sans-serif; }
+:host(.tcgm-maxed) { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; border-radius: 0; }
+:host(.tcgm-inactive) { opacity: .92; }
+.tcgm-bar { flex: none; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 12px; background: #2b2140; color: #ffe066;
+  cursor: move; user-select: none; font-size: 14px; }
+.tcgm-bar b { flex: 1; letter-spacing: .5px; }
+.tcgm-hint { color: #cfc4ee; font-size: 12px; }
+.tcgm-bar button { width: 30px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+.tcgm-bar button:hover { background: #4a3d6b; } .tcgm-bar .tcgm-x:hover { background: #d8345f; }
+.tcgm-body { position: relative; flex: 1 1 auto; height: auto; min-height: 0; contain: strict; container-type: size; overflow: hidden; }
+.tcgm-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 10;
+  background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.55) 50%, rgba(255,255,255,.55) 60%, transparent 60%, transparent 72%, rgba(255,255,255,.55) 72%, rgba(255,255,255,.55) 82%, transparent 82%); }
+`;
+  const MIN_W = 480, MIN_H = 320;
+  function readWin() {
+    let v = null;
+    try { v = JSON.parse(store.getItem('win') || 'null'); } catch (e) { /* egal */ }
+    const vw = W.innerWidth, vh = W.innerHeight;
+    const w = Math.round(Math.min(vw * 0.72, 1280)), h = Math.round(Math.min(vh * 0.78, 820));
+    const d = { x: Math.round((vw - w) / 2), y: Math.round((vh - h) / 2), w, h };
+    return v && [v.x, v.y, v.w, v.h].every(Number.isFinite) ? v : d;
+  }
+  function readRect(host) { const b = host.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; }
+  function place(host, v) {
+    const vw = W.innerWidth, vh = W.innerHeight;
+    const w = Math.max(MIN_W, Math.min(v.w, vw)), h = Math.max(MIN_H, Math.min(v.h, vh));
+    const x = Math.max(0, Math.min(v.x, vw - w)), y = Math.max(0, Math.min(v.y, vh - h));
+    Object.assign(host.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  }
+  function saveWin(host) { store.setItem('win', JSON.stringify(readRect(host))); }
+
   function start() {
     const host = D.createElement('div');
     host.id = 'tcg-madness';
-    host.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;');
+    host.setAttribute('style', 'position:fixed;z-index:2147483000;');
     const root = host.attachShadow({ mode: 'open' });
     const style = D.createElement('style');
-    style.textContent = __GAME_CSS__;
+    style.textContent = __GAME_CSS__ + WIN_CSS;
     root.appendChild(style);
+    const bar = D.createElement('div');
+    bar.className = 'tcgm-bar';
+    bar.innerHTML = '<b>TCG Madness</b><span class="tcgm-hint">F12: schließen</span><button class="tcgm-max" title="Maximieren">▢</button><button class="tcgm-x" title="Schließen (F12)">✕</button>';
+    root.appendChild(bar);
     const body = D.createElement('div');
     body.className = 'tcgm-body';
     body.innerHTML = __GAME_HTML__; // fester Text aus src/index.html, keine Variablen
     root.appendChild(body);
+    const grip = D.createElement('div');
+    grip.className = 'tcgm-grip';
+    root.appendChild(grip);
     D.body.appendChild(host);
+    place(host, readWin());
 
     const r = {
-      host, root, body, dead: false, listeners: [], keyHandlers: [], timers: new Set(), intervals: new Set(), frames: new Set(), audio: [], win: null,
+      host, root, body, active: true, dead: false, listeners: [], keyHandlers: [], timers: new Set(), intervals: new Set(), frames: new Set(), audio: [], win: null,
     };
     // Ereignisse der Seite vom Spiel fernhalten, solange es offen ist.
     const stop = (e) => e.stopPropagation();
     for (const t of POINTER_EVENTS) host.addEventListener(t, stop);
+    // Aktiv = Tasten gehen ans Spiel. Klick ins Fenster aktiviert, Klick in den Playtester deaktiviert.
+    const setActive = (on) => { r.active = on; host.classList.toggle('tcgm-inactive', !on); };
+    host.addEventListener('pointerdown', () => setActive(true), true);
+    const outside = (e) => { if (!e.composedPath().includes(host)) setActive(false); };
+    W.addEventListener('pointerdown', outside, true); r.listeners.push([W, 'pointerdown', outside, true]);
     const onKey = (e) => {
       if (r.dead || e.key === 'F12') return;
+      if (!r.active && root.pointerLockElement == null) return;
       for (const [type, fn] of r.keyHandlers.slice()) if (type === e.type) { try { fn(e); } catch (err) { console.error(err); } }
       e.stopImmediatePropagation();
     };
@@ -108,6 +158,8 @@
     const loc = { reload: () => { W.setTimeout(restart, 0); }, get href() { return W.location.href; } };
     r.win = bindAll(W, {
       get name() { return winName; }, set name(v) { winName = String(v); },
+      get innerWidth() { return body.clientWidth || 1; },
+      get innerHeight() { return body.clientHeight || 1; },
       addEventListener: (t, f, o) => listen(W, t, f, o),
       removeEventListener: (t, f, o) => unlisten(W, t, f, o),
       get document() { return docProxy; },
@@ -117,6 +169,29 @@
       requestAnimationFrame: raf, cancelAnimationFrame: caf,
       AudioContext: AC, webkitAudioContext: undefined,
     });
+
+    // Fenster verschieben, Größe ändern, maximieren. Größenänderung meldet das Spiel als 'resize'.
+    const fireResize = () => { for (const [t, type, fn] of r.listeners) if (t === W && type === 'resize') { try { fn(new Event('resize')); } catch (e) { console.error(e); } } };
+    const ro = new ResizeObserver(fireResize); ro.observe(body); r.ro = ro;
+    const keepIn = () => { if (!host.classList.contains('tcgm-maxed')) place(host, readRect(host)); };
+    W.addEventListener('resize', keepIn); r.listeners.push([W, 'resize', keepIn, undefined]);
+    const drag = (e, mode) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const s0 = readRect(host), x0 = e.clientX, y0 = e.clientY;
+      host.classList.remove('tcgm-maxed');
+      const move = (ev) => {
+        const dx = ev.clientX - x0, dy = ev.clientY - y0;
+        place(host, mode === 'move' ? { ...s0, x: s0.x + dx, y: s0.y + dy } : { ...s0, w: s0.w + dx, h: s0.h + dy });
+      };
+      const up = () => { W.removeEventListener('pointermove', move, true); W.removeEventListener('pointerup', up, true); saveWin(host); };
+      W.addEventListener('pointermove', move, true); W.addEventListener('pointerup', up, true);
+    };
+    bar.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) drag(e, 'move'); });
+    grip.addEventListener('pointerdown', (e) => drag(e, 'size'));
+    bar.querySelector('.tcgm-x').onclick = () => close();
+    bar.querySelector('.tcgm-max').onclick = () => { host.classList.toggle('tcgm-maxed'); place(host, readWin()); saveWin(host); };
+    bar.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) bar.querySelector('.tcgm-max').onclick(); });
 
     W.__TCGM_RUN__ = {
       window: r.win, document: docProxy, localStorage: store, location: loc,
@@ -136,6 +211,7 @@
     run = null;
     if (save) for (const [, type, fn] of r.listeners.filter((l) => l[1] === 'beforeunload')) { try { fn(new Event('beforeunload')); } catch (e) { console.error(e); } }
     r.dead = true;
+    if (r.ro) r.ro.disconnect();
     for (const [t, type, fn, o] of r.listeners) t.removeEventListener(type, fn, o);
     r.timers.forEach((id) => W.clearTimeout(id));
     r.intervals.forEach((id) => W.clearInterval(id));

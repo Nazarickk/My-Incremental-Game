@@ -39,6 +39,8 @@ await page.keyboard.press('F12');
 await page.waitForTimeout(2500);
 check(await page.evaluate(() => TCGMadness.isOpen && !!document.getElementById('tcg-madness')?.shadowRoot.getElementById('game')), 'F12 öffnet das Spiel im Shadow DOM');
 check(await page.evaluate(() => !document.getElementById('hud') && !document.getElementById('game')), 'keine Spiel-IDs in der Seite');
+const rect = await page.evaluate(() => { const b = document.getElementById('tcg-madness').getBoundingClientRect(); const c = document.getElementById('tcg-madness').shadowRoot.getElementById('game').getBoundingClientRect(); return { w: b.width, h: b.height, cw: c.width, ch: c.height, cx: c.left, bx: b.left }; });
+check(rect.w < 1280 && rect.h < 800 && rect.cw <= rect.w && rect.ch < rect.h && rect.cx >= rect.bx, 'schwebendes Fenster, Spiel passt hinein (' + JSON.stringify(rect) + ')');
 await page.screenshot({ path: process.env.SHOT || '/tmp/test-embed-offen.png' });
 // Taste "?" öffnet sonst die Tastenhilfe des Playtesters: darf bei offenem Spiel nicht ankommen
 const before = await page.evaluate(() => document.body.innerText.length);
@@ -46,6 +48,13 @@ await page.keyboard.press('Shift+Slash');
 await page.keyboard.press('KeyM');
 await page.waitForTimeout(300);
 check(await page.evaluate((b) => document.body.innerText.length === b, before), 'Tasten gehen nicht an den Playtester');
+// Klick in den Playtester gibt die Tasten zurück
+await page.mouse.click(15, 15);
+await page.keyboard.press('Shift+Slash');
+await page.waitForTimeout(400);
+check(await page.evaluate((b) => document.body.innerText.length !== b, before), 'nach Klick daneben bekommt der Playtester die Tasten');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
 const g = () => page.evaluate(() => { const t = TCGMadness._game; return t && { floor: t.st.floor, money: t.st.money }; });
 check(!!(await g()), 'Spielzustand erreichbar');
 // Etagenwechsel ohne Neuladen der Seite

@@ -1,15 +1,14 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
 import { CARDS, POOL, colorIndex } from './cards.js';
-// Zahlen folgen docs/design.md (Erdgeschoss, Draft-Booster „Erwachen“).
-import { SHELF_PLACES, DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
+// Zahlen folgen docs/design.md. Etagen, Packzahlen und Wert-Faktoren stehen in floors.js.
+import { ensureCollection } from './inventory.js';
+import { DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
+import { FLOOR, FLOORS, SAVE_KEY, UNLOCK_SHARE, fullShelves, shelfCount, takeHandoff } from './floors.js';
 
-export const SHELF_COUNT = SHELF_PLACES.length; // 500 Regale in 25 Reihen
-export const PACKS_PER_SHELF = 1000;
-export const FLOOR_PACKS = SHELF_COUNT * PACKS_PER_SHELF; // Erdgeschoss: 500.000
-export const UNLOCK_SHARE = 0.98; // nächstes Stockwerk ab 98 % geöffnet
+export { FLOOR, FLOORS, UNLOCK_SHARE };
+export const SHELF_COUNT = shelfCount(FLOOR); // Erdgeschoss: 500 Regale in 25 Reihen
+export const FLOOR_PACKS = FLOORS[FLOOR].packs; // Erdgeschoss: 500.000
 export const CARDS_PER_PACK = 15;
-
-const SAVE_KEY = 'packrush-demo-v1';
 
 // Fünf eigene Farben (keine Magic-Begriffe).
 export const COLORS = [
@@ -20,12 +19,14 @@ export const COLORS = [
   { id: 'schatten', name: 'Schatten', hex: '#9b6bff' },
 ];
 
+// Listenpreise je Seltenheit (Durchschnitt). Jede Karte hat einen festen Preis um diesen Wert,
+// Mythics je nach Begehrtheit (vm in cards.js). Foil ×3, Upgrades (Sammlerbörse, Auktionshaus) obendrauf.
 export const RARITY = {
-  C: { name: 'Common', base: 0.05 },
-  U: { name: 'Uncommon', base: 0.2 },
-  R: { name: 'Rare', base: 2 },
-  M: { name: 'Mythic', base: 15 },
-  S: { name: 'Special Art', base: 250 },
+  C: { name: 'Common', base: 0.1 },
+  U: { name: 'Uncommon', base: 0.5 },
+  R: { name: 'Rare', base: 5 },
+  M: { name: 'Mythic', base: 20 },
+  S: { name: 'Special Art', base: 50 },
 };
 
 /** Name einer gezogenen Karte (auch für alte Speicherstände ohne Karten-ID). */
@@ -43,16 +44,29 @@ import { gradeMult } from './upgrades.js';
 export const FURNITURE = [
   { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 2.4, max: 5,
     desc: 'Platz für 5 Öffner, eigener Packstapel und eigene Ablage' },
+  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.6, max: 3,
+    desc: 'Weiterer Abladeplatz für Regal-Roboter, bis zu 3 Förderbänder zu den Tischen' },
   { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 2.4, max: 4,
     desc: 'Platz für 4 Graderinnen, eigener Stapel fertiger Karten' },
 ];
 
 // ---------- Booster öffnen / Graden ----------
-const rnd = (a, b) => a + Math.random() * (b - a);
 
 // Wertfaktor einzelner Karten (z. B. begehrte Mythics) so normiert, dass der Schnitt je Seltenheit gleich bleibt
 const VM_NORM = {};
 for (const r of Object.keys(POOL)) VM_NORM[r] = POOL[r].reduce((a, id) => a + CARDS[id].vm, 0) / POOL[r].length;
+
+// Feste Streuung je Karte (0,75 bis 1,35), damit nicht jede Common gleich viel kostet
+const spread = (id) => 0.75 + ((id * 37 + 11) % 61) / 100;
+const cents = (v) => Math.max(0.01, Math.round(v * 100) / 100);
+
+/** Listenpreis einer Karte ohne Upgrades. Special Art einer Mythic-Karte kostet doppelt. */
+export function cardPrice(id, r) {
+  const def = CARDS[id];
+  if (r === 'S') return cents(RARITY.S.base * spread(id) * (def.r === 'M' ? 2 : 1));
+  if (r === 'M') return cents(RARITY.M.base * def.vm / VM_NORM.M);
+  return cents(RARITY[r].base * spread(id));
+}
 
 // Zieht eine konkrete Karte aus dem Set „Erwachen“. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
 function makeCard(r, s, foil = false) {
@@ -65,9 +79,9 @@ function makeCard(r, s, foil = false) {
   }
   const def = CARDS[id];
   const ci = colorIndex(def);
-  const vm = r === 'S' ? 1 : def.vm / VM_NORM[r];
-  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: RARITY[r].base * vm * rnd(0.8, 1.5) };
+  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
   if (foil) card.v *= 3;
+  card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
   if (r === 'M' || r === 'S') card.v *= s.chaseMult || 1;
   return card;
@@ -144,6 +158,7 @@ export function gradePile(part, s) {
 export function newStation(id, type, x, z, rot) {
   const s = { id, type, x, z, rot };
   if (type === 'table') Object.assign(s, { queue: 0, tray: pile() });
+  else if (type === 'collector') Object.assign(s, { queue: 0 });
   else Object.assign(s, { queue: pile(), graded: { n: 0, value: 0 } });
   return s;
 }
@@ -152,21 +167,31 @@ export function newState() {
   return {
     v: 4,
     money: 0,
-    shelves: Array(SHELF_COUNT).fill(PACKS_PER_SHELF),
+    floor: 0, // Etage, auf der man steht (siehe floors.js)
+    reached: 0, // höchste freigeschaltete Etage
+    shelves: fullShelves(0), // Regale der aktuellen Etage (dasselbe Array wie floorShelves[floor])
+    floorShelves: {}, // Etage -> Regale (nur besuchte/freigeschaltete Etagen)
+    won: false, // „Gras anfassen“ gekauft
     levels: {},
     hands: { kind: null, n: 0, value: 0 }, // 'packs' oder 'graded'
     pocket: pile(), // Kartentasche: ungegradete Karten aus selbst geöffneten Packs
     inProgress: [], // Packs, die gerade in der Hand aufgerissen werden: { t, n }
     streak: 0, // verbleibende Packs mit doppeltem Glück
+    dry: 0, // Packs seit der letzten Mythic/Special Art (Glücksdruck)
     stations: DEFAULT_STATIONS.map((d, i) => newStation(i + 1, d.type, d.x, d.z, d.rot)),
     nextId: DEFAULT_STATIONS.length + 1,
-    storage: { table: 0, grading: 0 }, // gekauft, aber noch nicht aufgestellt
-    crew: { robot: [], opener: [], grader: [], runner: [] }, // Stations-ID je Helfer (null = Pause)
+    storage: { table: 0, grading: 0, collector: 0 }, // gekauft, aber noch nicht aufgestellt
+    crew: { robot: [], opener: [], grader: [] }, // Stations-ID je Helfer (null = Pause)
     stats: { opened: 0, earned: 0, best: null },
     unlocked: false,
     seenIntro: false,
-    album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen
+    album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen (gesehen)
+    inv: {}, // Inventar: Inventar-Schlüssel → { n, v }, siehe inventory.js
+    binder: {}, // Sammelalbum: Album-Platz → { foil, v } (selbst eingelegt)
+    keepNew: true, // fürs Album fehlende Karten beim Einwerfen zurückhalten
     removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
+    belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)
+    nextBelt: 0,
   };
 }
 
@@ -190,8 +215,8 @@ function migrate(data) {
       // Halle mit 70 Regalen: Freifläche lag 10 m weiter hinten, Regale neu befüllen
       for (const s of st.stations) s.z += 10;
       const old = Array.isArray(data.shelves) ? data.shelves : [];
-      st.shelves = Array(SHELF_COUNT).fill(PACKS_PER_SHELF);
-      takeFromShelves(st, Math.max(0, old.length * PACKS_PER_SHELF - old.reduce((a, b) => a + b, 0)));
+      st.shelves = fullShelves(0);
+      takeFromShelves(st, Math.max(0, old.length * 1000 - old.reduce((a, b) => a + b, 0)));
     }
   } else {
     st = newState();
@@ -224,18 +249,62 @@ function migrate(data) {
       s.tray = toPile(s.tray);
       s.queue += (s.inProgress || []).length;
       delete s.inProgress;
-    } else s.queue = toPile(s.queue);
+    } else if (s.type === 'grading') s.queue = toPile(s.queue);
   }
   // Wer schon gegradet hat, behält den Grading-Tisch
   const L = st.levels;
   if (!L.gradingtisch && (L.lupe || L.lichtbox || L.grader || st.stations.some((s) => s.type === 'grading' && (s.queue.n || s.graded.n)))) L.gradingtisch = 1;
   // Stationen gibt es nicht mehr von Anfang an: leere Start-Stationen ohne Helfer/Upgrade wieder weg
-  st.stations = st.stations.filter((s) => (s.type === 'table'
+  st.stations = st.stations.filter((s) => (s.type === 'collector' ? true : s.type === 'table'
     ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
     : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
   st.removed = st.removed || [];
+  st.belts = st.belts || [];
+  st.nextBelt = st.nextBelt || 0;
+  // Schacht-Helfer gibt es nicht mehr (Karten laufen jetzt über Förderbänder): Geld für das Upgrade zurück
+  if (L.werfer) {
+    for (let i = 0; i < L.werfer; i++) st.money += Math.ceil(400 * Math.pow(2.5, i));
+    delete L.werfer;
+  }
+  // Rohrpost wurde zu den Band-Ausbaustufen umgebaut: Geld zurück
+  if (L.rohrpost) { st.money += 3000000; delete L.rohrpost; }
+  if (st.crew) delete st.crew.runner;
+  // Regal-Roboter liefern jetzt an eine Sammelstation statt an Tische: Zuweisung neu
+  st.storage.collector = st.storage.collector || 0;
+  if (st.crew && st.crew.robot && st.crew.robot.some((id) => st.stations.some((s) => s.id === id && s.type !== 'collector'))) st.crew.robot = [];
+  // Etagen (ab Version mit fünf Etagen): alte Stände kennen nur das Erdgeschoss
+  if (st.reached == null) st.reached = st.unlocked ? 1 : 0;
+  delete st.unlocked;
+  st.floor = st.floor | 0;
+  st.floorShelves = st.floorShelves || {};
+  if (!st.floorShelves[0] && (st.floor === 0 || !data.floorShelves)) st.floorShelves[0] = st.shelves;
+  for (let f = 0; f <= st.reached; f++) {
+    const want = shelfCount(f);
+    const arr = st.floorShelves[f];
+    if (!Array.isArray(arr) || arr.length !== want) st.floorShelves[f] = fullShelves(f);
+  }
+  ensureCollection(st);
   return st;
 }
+
+/** Spielstand auf die Etage einstellen, deren Halle gerade geladen ist. */
+function onFloor(st) {
+  if (st.floor !== FLOOR) st.floor = FLOOR;
+  if (FLOOR > st.reached) st.reached = FLOOR;
+  if (!st.floorShelves[FLOOR] || st.floorShelves[FLOOR].length !== SHELF_COUNT) st.floorShelves[FLOOR] = fullShelves(FLOOR);
+  st.shelves = st.floorShelves[FLOOR];
+  return st;
+}
+
+/** Packs, die auf Etage f noch in den Regalen stehen. */
+export function floorLeft(st, f) {
+  const arr = st.floorShelves[f];
+  return arr ? arr.reduce((a, b) => a + b, 0) : FLOORS[f].packs;
+}
+/** Anteil geöffnet (bzw. aus den Regalen genommen) auf Etage f, 0..1. */
+export const floorDone = (st, f) => 1 - floorLeft(st, f) / FLOORS[f].packs;
+/** Packs auf allen Etagen zusammen. */
+export const storeLeft = (st) => FLOORS.reduce((a, _, f) => a + floorLeft(st, f), 0);
 
 export function stationName(st, station) {
   const same = st.stations.filter((s) => s.type === station.type);
@@ -251,21 +320,29 @@ export function packsOpened(st) {
   return st.stats.opened;
 }
 
+export const serialize = (st) => JSON.stringify({ ...st, shelves: undefined, t: Date.now() });
+
 export function save(st) {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...st, t: Date.now() }));
+    localStorage.setItem(SAVE_KEY, serialize(st));
   } catch (e) { /* privater Modus o. ä. */ }
 }
 
 export function load() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    return migrate(JSON.parse(raw));
+    const hand = takeHandoff(); // Etagenwechsel ohne localStorage
+    const raw = hand ? null : localStorage.getItem(SAVE_KEY);
+    const data = hand || (raw && JSON.parse(raw));
+    if (!data) return null;
+    if (!data.shelves) data.shelves = (data.floorShelves || {})[data.floor | 0] || fullShelves(0);
+    return onFloor(migrate(data));
   } catch (e) {
     return null;
   }
 }
+
+/** Neuer Spielstand, passend zur geladenen Halle. */
+export const freshState = () => onFloor(newState());
 
 export function wipe() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* egal */ }

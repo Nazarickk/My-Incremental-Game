@@ -1,11 +1,11 @@
-// Der Laden: Halle, Regalreihen voller Packs, großes Fallrohr als Schacht, Tür zum 1. Stock
+// Der Laden: Halle, Regalreihen voller Packs, großes Fallrohr als Schacht, Treppenhaus zur nächsten Etage
 // und die Modelle der platzierbaren Stationen. Wo etwas steht, regelt layout.js.
 // Look: stilisiert-realistisch (PBR-Materialien, prozedurale Texturen, Schatten).
 import * as THREE from 'three';
 import { toon, part, outline, Label, metal, plastic, roundBox } from './toon.js';
 import { SETS, VARIANTS, makePackGeometry, packMaterials as makePackMaterials } from './packs.js';
 import { canvasTex, rng, wood, floorTiles, paint, ceilingTiles, pegboard, priceStrip, cardboard, cuttingMat, hazard, streetView } from './textures.js';
-import { PACKS_PER_SHELF } from './state.js';
+import { FLOOR, CUR, shelfCap } from './floors.js';
 import { ROOM, SHELF_PLACES, SHELF_ROWS, BLOCK_X, DOOR, CHUTE, TERMINAL, DECOR, ENTRANCE, decorBoxId } from './layout.js';
 import { bakeStatic } from './bake.js';
 
@@ -17,7 +17,7 @@ const RW = ROOM.maxX - ROOM.minX, RD = ROOM.maxZ - ROOM.minZ;
 let M = null;
 function materials() {
   const tile = floorTiles([RW / 2.4, RD / 2.4]);
-  const wallBack = paint('#9cc7d9', 5, [RW / 4, 1]);
+  const wallBack = paint(CUR.wall, 5, [RW / 4, 1]); // jede Etage hat ihre eigene Wandfarbe
   const wallSide = paint('#f2dcc2', 6, [RD / 4, 1]);
   const ceil = ceilingTiles([RW / 0.6, RD / 0.6]);
   const oak = wood('#b9824f', 3, [1, 1]);
@@ -176,7 +176,7 @@ function buildStacks(scene, shelves) {
     scene.add(im);
     return im;
   });
-  for (const sh of shelves) { sh.shown = -1; setShelfCount(sh, PACKS_PER_SHELF); }
+  for (const sh of shelves) { sh.cap = shelfCap(FLOOR, sh.idx); sh.shown = -1; setShelfCount(sh, sh.cap); }
   for (const im of STACK_MESHES) im.computeBoundingSphere();
 }
 
@@ -185,7 +185,8 @@ const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quatern
 export function setShelfCount(shelf, remaining) {
   if (shelf.shown === remaining) return;
   shelf.shown = remaining;
-  const taken = PACKS_PER_SHELF - remaining;
+  // Ein Regal zeigt 1.000 Pack-Plätze; auf höheren Etagen steht jeder Platz für viele Packs
+  const taken = remaining <= 0 ? 1000 : Math.min(999, Math.floor((1 - remaining / shelf.cap) * 1000)); // nicht leer = mind. 1 Pack sichtbar
   shelf.stacks.forEach((st, k) => {
     const n = ROWS - Math.max(0, Math.min(ROWS, taken - k * ROWS));
     if (n === st.n) return;
@@ -570,7 +571,7 @@ export function buildWorld(scene) {
     part(new THREE.BoxGeometry(0.012, 0.19, 0.005), toon(0xc0392b), [-0.05, -0.07, 0.065], 0, clock).rotation.z = 2.5;
   }
 
-  // ---------- Tür zum 1. Stock + LED-Zähler ----------
+  // ---------- Treppenhaus-Tür + LED-Zähler ----------
   const door = new THREE.Group(); door.position.set(DOOR.x, 0, DOOR.z); scene.add(door);
   part(new THREE.BoxGeometry(0.25, 2.9, 0.3), M.oak, [-1.25, 1.45, 0], 0.015, door);
   part(new THREE.BoxGeometry(0.25, 2.9, 0.3), M.oak, [1.25, 1.45, 0], 0.015, door);
@@ -768,7 +769,47 @@ function shadowsFor(root) {
 
 /** Neues Stationsmodell; Position setzt main.js. */
 export function createStationMesh(type) {
-  return type === 'table' ? buildTable() : buildGrading();
+  return type === 'table' ? buildTable() : type === 'collector' ? buildCollector() : buildGrading();
+}
+
+/** Sammelstation: großer Gitterbehälter auf einer Palette, Roboter laden vorne ab, Bänder gehen links/rechts/vorne weg. */
+function buildCollector() {
+  const g = new THREE.Group();
+  // Palette
+  part(new THREE.BoxGeometry(2.2, 0.12, 1.6), M.oak, [0, 0.06, 0], 0.01, g);
+  // Behälter: Boden, Gitterwände
+  const steel = M.darkSteel;
+  part(new THREE.BoxGeometry(2.0, 0.05, 1.4), steel, [0, 0.15, 0], 0, g);
+  const H = 0.85;
+  for (const [x, z, w, d] of [[0, -0.7, 2.0, 0.04], [0, 0.7, 2.0, 0.04], [-1.0, 0, 0.04, 1.4], [1.0, 0, 0.04, 1.4]]) {
+    part(new THREE.BoxGeometry(w, 0.05, d), steel, [x, 0.15 + H, z], 0, g);
+    const n = Math.round(Math.max(w, d) / 0.2);
+    for (let i = 0; i <= n; i++) {
+      const t = -0.5 + i / n;
+      part(new THREE.BoxGeometry(0.025, H, 0.025), metal(0xc9ced6, 0.35), [x + (w > d ? t * w : 0), 0.15 + H / 2, z + (d > w ? t * d : 0)], 0, g);
+    }
+  }
+  // gelbes Schild + Trichter-Klappen an den Ausgängen
+  for (const [x, z, ry] of [[-1.05, 0, Math.PI / 2], [1.05, 0, -Math.PI / 2], [0.6, 0.75, 0]]) {
+    const f = part(new THREE.BoxGeometry(0.5, 0.3, 0.05), toon(0xf2c230, { roughness: 0.4 }), [x, 0.6, z], 0.01, g);
+    f.rotation.y = ry;
+  }
+  // Packs im Behälter (Füllhöhe zeigt main.js über scale.y)
+  const fill = new THREE.Group(); fill.position.y = 0.18; g.add(fill);
+  const rand = rng(31);
+  for (let i = 0; i < 70; i++) {
+    const p = new THREE.Mesh(packGeo, packMaterial(i));
+    p.position.set(-0.85 + rand() * 1.7, rand() * 0.8, -0.55 + rand() * 1.1);
+    p.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    p.castShadow = true;
+    fill.add(p);
+  }
+  fill.scale.y = 0.01; fill.visible = false;
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.6), new THREE.MeshBasicMaterial());
+  hit.visible = false; hit.position.y = 0.6; hit.userData = { kind: 'collector' }; g.add(hit);
+  const label = new Label(2.2, 0.5, { bg: '#ffe9c7' }); label.sprite.position.set(0, 1.9, 0); g.add(label.sprite);
+  shadowsFor(g);
+  return { group: g, hits: [hit], fill, label };
 }
 
 /** Halbdurchsichtige Vorschau für den Bau-Modus (Grundfläche + Pfeil zur Vorderseite). */

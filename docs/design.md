@@ -51,17 +51,17 @@ Alle Werte sind Startwerte für das erste Set und wachsen mit jedem neuen Set (s
 
 ## Stockwerke und Booster-Sorten
 
-Die Stockwerke sind die große Fortschrittsachse: jedes hat etwa 1.000-mal so viele Packs wie das vorige, und neue, wertvollere Booster-Sorten. Das nächste Stockwerk öffnet sich erst, wenn 98 % des aktuellen geöffnet sind. Die letzten 2 % räumt später der Saugroboter leer.
+Die Stockwerke sind die große Fortschrittsachse: fünf Etagen, jede eine größere Halle mit zehnmal so vielen Packs wie die darunter und wertvolleren Booster-Sorten. Das nächste Stockwerk öffnet sich erst, wenn 98 % des aktuellen geöffnet sind. Die letzten 2 % räumt später der Saugroboter leer. Upgrades, Stationen und Helfer nimmt man mit; jede Etage schaltet neue Upgrades frei. Im Erdgeschoss gibt es nur Handarbeit (Staubsauger, mechanische Hand), Helfer und Roboter erst ab dem 1. Stock.
 
-| Stockwerk | Packs | Booster-Sorten (Platzhalter) | Wert pro Pack (ca.) |
+| Stockwerk | Packs | Booster-Sorten (Platzhalter) | Kartenwert |
 | --- | --- | --- | --- |
-| Erdgeschoss | 500.000 (500 Regale in 25 Reihen) | Draft-Booster „Erwachen“ | 3 $ |
-| 1. Stock | 10 Mio. | Set-Booster „Erwachen“, Draft-Booster „Schattenreich“ | 12 bis 60 $ |
-| 2. Stock | 10 Mrd. | Collector-Booster | 400 $ |
-| 3. Stock | 10 Bio. | Vintage-Booster (alte Sets) | 5.000 $ |
-| Dachboden | 1 Billiarde | verstaubte Erstauflagen | 100.000 $ |
+| Erdgeschoss | 500.000 (500 Regale) | Draft-Booster „Erwachen“ | ×1 |
+| 1. Stock | 5 Mio. (744 Regale) | Set-Booster | ×4 |
+| 2. Stock | 50 Mio. (962 Regale) | Collector-Booster | ×15 |
+| 3. Stock | 500 Mio. (1.204 Regale) | Vintage-Booster (alte Sets) | ×60 |
+| Dachboden | 5 Mrd. (1.470 Regale) | verstaubte Erstauflagen | ×250 |
 
-Insgesamt liegen gut 1 Billiarde Packs im Laden. Wenn der Dachboden leer ist, ist das Spiel gewonnen: Im Upgrade-Menü erscheint ein letztes, kostenloses Upgrade „Gras anfassen“. Wer es kauft, bekommt das Abschluss-Achievement und wird aus dem Laden entlassen. Weitere Stockwerke (Keller, Lager im Hinterhof) können später als Erweiterung dazukommen.
+Insgesamt liegen gut 5,5 Milliarden Packs im Laden. Wenn alle fünf Etagen leer sind, ist das Spiel gewonnen: Im Upgrade-Menü erscheint ein letztes, kostenloses Upgrade „Gras anfassen“. Wer es kauft, bekommt das Abschluss-Achievement und wird aus dem Laden entlassen. Weitere Stockwerke (Keller, Lager im Hinterhof) können später als Erweiterung dazukommen.
 
 Innerhalb eines Stockwerks wählt der Spieler, welchen Stapel er öffnet. Wertvollere Sorten bringen mehr Geld pro Pack, öffnen sich aber langsamer.
 
@@ -96,7 +96,9 @@ Jede der vier Stationen wird einzeln automatisiert, so wird aus dem Klickspiel n
 
 Jede Etage ist eine große Halle: hinten stehen die Regale in langen Reihen mit Gängen dazwischen, vorne ist freie Fläche. Der Schacht ist fest in eine Seitenwand eingebaut, weit weg von den Tischen, damit die Wege zählen. Öffnungstische und Grading-Stationen stellt der Spieler selbst auf: im Bau-Modus aufnehmen, verschieben, drehen. Weitere Stationen kauft er im Reiter „Einrichtung“; sie landen im Lager, bis er ihnen einen Platz gibt. Die Regalgänge müssen frei bleiben.
 
-Jeder Helfer gehört zu einer Station. Öffner und Regal-Roboter arbeiten für einen Tisch, Graderinnen und Schacht-Helfer für eine Grading-Station. Ein Tisch hat 5 Plätze für Öffner, eine Grading-Station 4 für Graderinnen. Zugewiesen wird im Reiter „Personal“ oder per Klick auf den Helfer im Laden. Wer keinen Platz hat, wartet in der Pausenecke. Die Helfer finden ihren Weg selbst um alle Stationen herum, so wird das Layout selbst zur Optimierung: kurze Wege zwischen Regal, Tisch, Grading und Schacht bringen mehr Durchsatz.
+Jeder Helfer gehört zu einer Station. Öffner arbeiten für einen Tisch, Regal-Roboter für eine Sammelstation, Graderinnen für eine Grading-Station. Ein Tisch hat 5 Plätze für Öffner, eine Grading-Station 4 für Graderinnen. Zugewiesen wird im Reiter „Personal“ oder per Klick auf den Helfer im Laden. Wer keinen Platz hat, wartet in der Pausenecke. Die Helfer finden ihren Weg selbst um alle Stationen herum, so wird das Layout selbst zur Optimierung: kurze Wege zwischen Regal und Tisch bringen mehr Durchsatz.
+
+**Förderbänder.** Karten wandern nicht von selbst weiter: Zwischen den Stationen legt der Spieler Förderbänder (Bau-Modus, Taste F an einer Station). Regal-Roboter laden die Packs an einer **Sammelstation** ab (kommt mit dem ersten Roboter); von dort führen bis zu 3 Bänder zu den Öffnungstischen. Öffnungstisch → Grading-Station oder → Fallrohr, Grading-Station → Fallrohr. Das Fallrohr hat 6 Anschlüsse, jeder nimmt ein Band; eine Grading-Station hat 2 Eingänge. Bänder kosten 2 $ pro Meter (beim Abbauen gibt es das Geld zurück), suchen sich selbst einen Weg im 0,5-m-Raster, kreuzen sich nicht und werden beim Versetzen einer Station automatisch neu verlegt. Ohne Band bleiben die Karten an der Station liegen, bis der Spieler sie holt. Der Förderband-Motor und der Förderband-Ausbau (5 sichtbare Ausbaustufen, ersetzt die frühere Rohrpost) machen die Bänder schneller.
 
 Die Stationen bilden eine Kette: ist eine zu langsam, staut es sich davor. Der Spieler hilft dort per Klick aus, wo es gerade hakt, und kauft gezielt das Upgrade für den Engpass.
 

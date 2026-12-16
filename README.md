@@ -22,8 +22,7 @@ Alle Karten ansehen: `dist/karten.html` (Kartengalerie mit Filtern nach Farbe, T
 - Bau-Modus: Stationen frei aufstellen, verschieben, drehen und wieder abbauen (ins Lager). Deko am Eingang (Terminal, Theke, Vitrine, Kartons, Pflanzen) lässt sich entfernen. Weitere Stationen gibt es im Menü unter „Einrichtung“.
 - Helfer gehören zu einer Station und werden im Menü unter „Personal“ oder per Klick auf den Helfer zugewiesen. Sie finden ihren Weg selbst.
 - Upgrade-Menü mit 7 Kategorien, über 40 Upgrades, Gamechangern (Staubsauger, Öffner-Arm, Autoklick-Handschuh, Rohrpost …) und Meilensteinen ([docs/upgrades.md](docs/upgrades.md)).
-- Set „Erwachen“ mit 110 eigenen Karten: Kreaturen, Artefakte, Sofortzauber, Hexereien und Länder in fünf Farben (Glut, Flut, Hain, Licht, Schatten), dazu mehrfarbige und farblose Karten. Jede Rare und Mythic gibt es zusätzlich als Special Art im Vollbild.
-- Eigener Rand je Seltenheit (src/cardframe.js): Common Schiefer mit Eckwinkeln, Uncommon gebürstetes Silber mit Nieten und Ranken, Rare poliertes Gold mit Rautengravur und Rubin-Ecken, Mythic Obsidian mit glühenden Lavarissen, Flammen-Ecken und Krone, Special Art Holo-Prisma mit Kristall-Ecken. Bildfenster, Namens- und Typzeile tragen die Zierlinie der Seltenheit. Die Farbe der Karte steckt im Rahmen und in den Kosten-Symbolen.
+- Karten aus der Deckbibliothek des Commander Playtesters (mi3kk1/MTG-playtester, Branch `Eicler_Multiplayer`): alle 1.221 Karten aus dessen 21 Decks, ohne Standardländer (src/decklib.js, erzeugt von `scripts/import-decks.mjs`). Die Seltenheit stammt aus den Forge-Editionsdaten, auf denen auch der Playtester aufbaut (häufigste Seltenheit der normalen Drucke); nur 5 Karten ohne Eintrag sind geschätzt. Kartenbilder werden wie im Playtester von Scryfall verlinkt, nicht kopiert; ohne Internet zeigt die Karte einen schlichten Ersatz mit Name, Typ und Seltenheit. Special Art = das Artwork der Rare/Mythic über die ganze Karte mit Namensband. Foils bekommen eine Regenbogen-Folie über dem Kartenbild.
 - Effekte im Spiel und in der Galerie (src/cardfx.js): Goldglanz (Rare), Glutpulsieren und Funken (Mythic), Holo-Schimmer (Special Art), Strahlenkranz hinter großen Treffern, vergrößerte Karte kippt mit der Maus.
 - Aufreißen mit Spannung (src/hype.js): Die Packs werden angehoben und zittern immer stärker, die 15 Karten werden verdeckt ausgeteilt und einzeln umgedreht. Die beste Karte bleibt verdeckt und lädt sich Farbstufe für Farbstufe auf (manchmal zuckt sie eine Stufe höher und fällt zurück), dann dreht sie sich mit einem Highlight je Stufe um: Guter Zug (Gold), Mythic (Orange), Episch (Violett, Münzregen), Legendär (Special Art, Holo), Jackpot (Götterpack, zwei Special Arts oder Special Art einer Mythic). Dazu Lichtblitz aus der Hand, Kamerastoß, Funkenfontäne, Fanfare, hochrollender Geldzähler und „Neuer Rekord“.
 - Glücksdruck: Ein Balken füllt sich mit jedem Pack ohne Mythic; nach 30 Packs ist die nächste Mythic garantiert. Packs kurz hintereinander zählen als Serie (🔥), das Reißgeräusch wird dabei immer höher.
@@ -39,5 +38,18 @@ npm install
 npm run build   # baut dist/index.html und dist/karten.html
 npm run dev     # baut bei jeder Änderung neu
 ```
+
+Karten neu aus der Deckbibliothek holen (nach neuen Decks im Playtester):
+
+```bash
+git clone -b Eicler_Multiplayer https://github.com/mi3kk1/MTG-playtester ../mtg-playtester
+git clone --depth 1 --filter=blob:none --sparse https://github.com/Card-Forge/forge ../forge
+git -C ../forge sparse-checkout set forge-gui/res/editions
+node scripts/import-decks.mjs ../mtg-playtester ../forge/forge-gui/res/editions
+npm run build
+```
+
+Alte Spielstände mit Karten aus dem früheren Set werden beim Laden umgestellt: Inventar und Album-Karten werden zu Bulk in der Kartentasche (Wert bleibt).
+
 
 Code in `src/`: `upgrades.js` (alle Upgrades und Formeln), `state.js` (Zahlen, Booster-Ziehung, Speicherstand), `cards.js` (Kartenliste und Kartenrahmen), `cardart.js` (gezeichnete Kartenbilder als SVG), `gallery.js` (Kartengalerie), `layout.js` (Grundriss, Stationstypen, Platzierungsregeln), `nav.js` (Wegfindung), `build.js` (Bau-Modus), `bake.js` (fasst statische Modelle zusammen), `world.js` (Modelle des Ladens), `packs.js` (Booster-Sets), `textures.js` (prozedurale Texturen), `characters.js` (Figuren), `hand.js` (Hand in der Ich-Perspektive), `main.js` (Steuerung, Spiellogik, Helfer), `ui.js` (HUD, Menü, Album). Grafik mit [three.js](https://threejs.org), keine externen Bilder.

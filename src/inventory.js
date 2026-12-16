@@ -23,8 +23,12 @@ export function parseKey(key) {
 }
 
 // Album-Bonus je eingelegter Karte (Anteil am Schacht-Erlös). Foil zählt doppelt.
-// Komplett (110 Karten + 31 Special Arts) ≈ +135 %.
-export const ALBUM_BONUS = { C: 0.002, U: 0.005, R: 0.01, M: 0.03, S: 0.02 };
+// Gesamtbonus je Seltenheit wie beim alten 110-Karten-Set (komplett ≈ +135 %), verteilt auf die vielen Deck-Karten.
+const OLD_TOTAL = { C: 0.002 * 43, U: 0.005 * 36, R: 0.01 * 23, M: 0.03 * 8, S: 0.02 * 31 };
+const COUNT = { C: 0, U: 0, R: 0, M: 0, S: 0 };
+for (const c of CARDS) { COUNT[c.r]++; if (c.r === 'R' || c.r === 'M') COUNT.S++; }
+export const ALBUM_BONUS = {};
+for (const r of Object.keys(OLD_TOTAL)) ALBUM_BONUS[r] = OLD_TOTAL[r] / Math.max(1, COUNT[r]);
 
 export function ensureCollection(st) {
   if (!st.inv || typeof st.inv !== 'object') st.inv = {};

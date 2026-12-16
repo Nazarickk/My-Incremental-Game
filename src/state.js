@@ -1,5 +1,34 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
-import { CARDS, POOL, colorIndex } from './cards.js';
+import { CARDS, POOL, colorIndex, OWN, DECKLIB_ID } from './cards.js';
+
+/** Kartenset der Karten-IDs im Spielstand: 'erw' (eigenes Set) oder die Deckbibliothek (Anzahl + Prüfsumme der Namen). */
+export const CARD_SET = OWN ? 'erw' : DECKLIB_ID;
+
+/**
+ * Jedes Kartenset hat eigenes Album und „gesehen“-Liste (die Karten-IDs bedeuten je Set etwas anderes).
+ * Beim Wechsel wird die Sammlung des alten Sets in st.sets abgelegt und die des neuen hervorgeholt;
+ * Inventar-Karten bleiben als Bulk in der Tasche (Wert bleibt).
+ * Alte Spielstände ohne cardSet stammen aus dem eigenen Set „Erwachen“.
+ */
+function switchCardSet(st) {
+  const cur = st.cardSet || 'erw';
+  if (cur === CARD_SET) { st.cardSet = CARD_SET; return; }
+  st.sets = st.sets || {};
+  // Inventar-Karten liegen ohnehin in der Tasche: sie werden Bulk. Album (eingelegt) und „gesehen“ bleiben beim Set.
+  st.sets[cur] = { binder: st.binder, album: st.album || {} };
+  const next = st.sets[CARD_SET] || { binder: {}, album: {} };
+  delete st.sets[CARD_SET];
+  // Deckbibliothek neu importiert (andere Prüfsumme): alte Deck-Sammlung passt nicht mehr, Karten werden Bulk
+  for (const k of Object.keys(st.sets)) {
+    if (k.startsWith('decklib-') && k !== DECKLIB_ID) {
+      const old = st.sets[k];
+      for (const e of Object.values(old.binder || {})) { st.pocket.n++; st.pocket.v += e.v || 0; }
+      delete st.sets[k];
+    }
+  }
+  st.inv = {}; st.binder = next.binder || {}; st.album = next.album || {};
+  st.cardSet = CARD_SET;
+}
 // Zahlen folgen docs/design.md. Etagen, Packzahlen und Wert-Faktoren stehen in floors.js.
 import { ensureCollection } from './inventory.js';
 import { DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
@@ -68,7 +97,7 @@ export function cardPrice(id, r) {
   return cents(RARITY[r].base * spread(id));
 }
 
-// Zieht eine konkrete Karte aus dem Set „Erwachen“. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
+// Zieht eine konkrete Karte aus der Deckbibliothek. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
 function makeCard(r, s, foil = false) {
   let id;
   if (r === 'S') {
@@ -93,7 +122,7 @@ export const BONUS_HIT = 0.02;
 const rareOrMythic = (s) => (Math.random() < s.mythic ? 'M' : 'R');
 
 /**
- * Ein Draft-Booster „Erwachen“: 10 C, 3 U, 1 R/M, ggf. Foil-Bonus und Special Art.
+ * Ein Booster aus der Deckbibliothek: 10 C, 3 U, 1 R/M, ggf. Foil-Bonus und Special Art.
  * Meist ist die Rare der einzige Treffer (kein Highlight). Selten werden Uncommons zu Bonus-Treffern.
  * Upgrades: zweite Rare (Kleeblatt), Götterpack (alles Rare+). Rückgabe: Karten-Array, `.god` = Götterpack.
  */
@@ -198,6 +227,7 @@ export function newState() {
     removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
     belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)
     nextBelt: 0,
+    cardSet: CARD_SET, // welches Kartenset die Karten-IDs meinen
   };
 }
 
@@ -213,6 +243,7 @@ const toPile = (x) => (Array.isArray(x) ? (() => { const p = pile(); addCards(p,
 
 /** Alte Speicherstände anpassen: v1 (10 Regale), v2/v3 (große Halle, Karten als Listen), v4 (Kartenstapel). */
 function migrate(data) {
+  const fromSet = data.cardSet || 'erw'; // Stände ohne Angabe stammen aus dem eigenen Set
   let st;
   if (data.v === 4) st = Object.assign(newState(), data);
   else if (data.v === 3 || data.v === 2) {
@@ -290,6 +321,8 @@ function migrate(data) {
     if (!Array.isArray(arr) || arr.length !== want) st.floorShelves[f] = fullShelves(f);
   }
   ensureCollection(st);
+  st.cardSet = fromSet;
+  switchCardSet(st);
   return st;
 }
 

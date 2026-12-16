@@ -24,6 +24,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import * as ui from './ui.js';
 import * as hype from './hype.js';
 import * as coll from './collection.js';
+import { probeCardImages } from './cards.js';
 import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
@@ -678,6 +679,7 @@ function toggleAlbum(which = false) {
 }
 coll.initCollection({
   ctx: () => ({ st, S }),
+  restart: () => restartSame(),
   placed: () => { recompute(); ui.sfx.drop(); doSave(); },
   switchTo: (w) => toggleAlbum(w),
   closeAlbum: () => toggleAlbum(false),
@@ -1825,6 +1827,17 @@ function travel(f) {
   document.getElementById('travel').classList.add('show');
   setTimeout(() => travelTo(json), 350);
 }
+
+/** Spiel mit gleichem Spielstand neu starten (z. B. anderes Kartenset). */
+function restartSame() {
+  if (resetting) return;
+  const json = serialize(snapshot());
+  try { localStorage.setItem('packrush-demo-v1', json); } catch (e) { /* egal */ }
+  resetting = true;
+  travelTo(json);
+}
+// Bilder der Deckbibliothek erreichbar? Sonst mit den eigenen Motiven weiterspielen.
+probeCardImages(restartSame);
 
 /** Übersicht für den Reiter „Etagen“. */
 function floorInfo() {

@@ -1,39 +1,42 @@
-// Kartengalerie: zeigt alle Karten des Sets „Erwachen“ inklusive Special Arts (dist/karten.html).
-import { CARDS, SET, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
-import { cardNode, attachTilt } from './cardfx.js';
+// Kartengalerie: alle Karten aus der Deckbibliothek des Playtesters, wie sie in den Boostern stecken (dist/karten.html).
+import { CARDS, DECKS, SET, RARITY_NAMES, cardEl, cardBackUrl } from './cards.js';
+import { attachTilt } from './cardfx.js';
 
 const grid = document.getElementById('grid');
 const zoom = document.getElementById('zoom');
 const filters = document.getElementById('filters');
 const GROUPS = [
-  ['alle', 'Alle'], ['glut', 'Glut'], ['flut', 'Flut'], ['hain', 'Hain'], ['licht', 'Licht'], ['schatten', 'Schatten'],
-  ['multi', 'Mehrfarbig'], ['art', 'Artefakte'], ['land', 'Länder'], ['C', 'Common'], ['U', 'Uncommon'], ['R', 'Rare'], ['M', 'Mythic'], ['S', 'Special Art'],
+  ['alle', 'Alle'], ['licht', 'Weiß'], ['flut', 'Blau'], ['schatten', 'Schwarz'], ['glut', 'Rot'], ['hain', 'Grün'],
+  ['multi', 'Mehrfarbig'], ['farblos', 'Farblos'], ['cmdr', 'Commander'], ['C', 'Common'], ['U', 'Uncommon'], ['R', 'Rare'], ['M', 'Mythic'], ['S', 'Special Art'], ['foil', 'Foil-Ansicht'],
 ];
 const match = {
   alle: () => true,
-  multi: (c) => c.cols.length > 1 && c.type !== 'L',
-  art: (c) => c.type === 'A' || c.type === 'AK',
-  land: (c) => c.type === 'L',
+  foil: () => true,
+  multi: (c) => c.cols.length > 1,
+  farblos: (c) => !c.cols.length,
+  cmdr: (c) => c.cmdr,
 };
 let cur = 'alle';
+let deck = -1;
 function render() {
   grid.innerHTML = '';
   const special = cur === 'S';
-  const list = CARDS.filter((c) => special ? (c.r === 'R' || c.r === 'M')
-    : match[cur] ? match[cur](c) : ['C', 'U', 'R', 'M'].includes(cur) ? c.r === cur : c.cols.length === 1 && c.cols[0] === cur && c.type !== 'L');
+  const foil = cur === 'foil';
+  const list = CARDS.filter((c) => (deck < 0 || c.decks & (1 << deck)) && (special ? (c.r === 'R' || c.r === 'M')
+    : match[cur] ? match[cur](c) : ['C', 'U', 'R', 'M'].includes(cur) ? c.r === cur : c.cols.length === 1 && c.cols[0] === cur));
   for (const c of list) {
     const r = special ? 'S' : c.r;
-    const el = cardNode(cardUrl(c.id, special), r);
-    el.title = `${c.name} · ${RARITY_NAMES[r]}`;
+    const el = cardEl(c.id, r, foil);
+    el.title = `${c.name} · ${RARITY_NAMES[r]}${c.guessed ? ' (Seltenheit geschätzt)' : ''}`;
     el.onclick = () => {
       zoom.innerHTML = '';
-      zoom.appendChild(attachTilt(cardNode(cardUrl(c.id, special), r, 'zoomcard')));
+      zoom.appendChild(attachTilt(cardEl(c.id, r, foil, 'zoomcard')));
       zoom.classList.add('show');
     };
     grid.appendChild(el);
   }
   document.getElementById('count').textContent = `${list.length} Karten`;
-  for (const b of filters.children) b.classList.toggle('on', b.dataset.f === cur);
+  for (const b of filters.children) if (b.dataset.f) b.classList.toggle('on', b.dataset.f === cur);
 }
 for (const [id, name] of GROUPS) {
   const b = document.createElement('button');
@@ -41,7 +44,11 @@ for (const [id, name] of GROUPS) {
   b.onclick = () => { cur = id; render(); };
   filters.appendChild(b);
 }
+const sel = document.createElement('select');
+sel.innerHTML = `<option value="-1">Alle Decks</option>` + DECKS.map((d, i) => `<option value="${i}">${d.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</option>`).join('');
+sel.onchange = () => { deck = +sel.value; render(); };
+filters.appendChild(sel);
 zoom.onclick = () => zoom.classList.remove('show');
-document.getElementById('title').textContent = `Set „${SET.name}“ (${SET.code}) · ${CARDS.length} Karten`;
+document.getElementById('title').textContent = `${SET.name}: ${CARDS.length} Karten aus ${DECKS.length} Decks`;
 document.getElementById('back').src = cardBackUrl();
 render();

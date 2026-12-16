@@ -1,22 +1,16 @@
 // Oberfläche für Inventar [I] und Sammelalbum [K].
 // Logik (Einlegen, Zurückhalten, Bonus) liegt in inventory.js.
-import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
-import { cardNode, attachTilt } from './cardfx.js';
+import { CARDS, RARITY_NAMES, COL_NAMES, OWN, SET, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
+import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
 import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
-const pct = (v) => `+${(v * 100).toFixed(1).replace('.', ',').replace(',0', '')} %`;
+const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
 
 let getCtx = () => null; // () => { st, S }
 let onPlaced = () => {};
 let onSwitch = () => {};
-
-function cardEl(id, r, foil, cls = '') {
-  const el = cardNode(cardUrl(id, r === 'S'), r, cls);
-  if (foil) el.classList.add('foil');
-  return el;
-}
 
 function zoom(id, r, foil) {
   const z = $('album-zoom');
@@ -35,21 +29,29 @@ function place(key, sfx) {
 // ---------- Sammelalbum ----------
 const ALBUM_TABS = [
   { id: 'alle', name: 'Alle', f: () => true },
-  { id: 'glut', name: 'Glut', f: (c) => c.cols.length === 1 && c.cols[0] === 'glut' },
-  { id: 'flut', name: 'Flut', f: (c) => c.cols.length === 1 && c.cols[0] === 'flut' },
-  { id: 'hain', name: 'Hain', f: (c) => c.cols.length === 1 && c.cols[0] === 'hain' },
-  { id: 'licht', name: 'Licht', f: (c) => c.cols.length === 1 && c.cols[0] === 'licht' },
-  { id: 'schatten', name: 'Schatten', f: (c) => c.cols.length === 1 && c.cols[0] === 'schatten' },
+  { id: 'licht', name: COL_NAMES.licht, f: (c) => c.cols.length === 1 && c.cols[0] === 'licht' },
+  { id: 'flut', name: COL_NAMES.flut, f: (c) => c.cols.length === 1 && c.cols[0] === 'flut' },
+  { id: 'schatten', name: COL_NAMES.schatten, f: (c) => c.cols.length === 1 && c.cols[0] === 'schatten' },
+  { id: 'glut', name: COL_NAMES.glut, f: (c) => c.cols.length === 1 && c.cols[0] === 'glut' },
+  { id: 'hain', name: COL_NAMES.hain, f: (c) => c.cols.length === 1 && c.cols[0] === 'hain' },
   { id: 'multi', name: 'Mehrfarbig & Farblos', f: (c) => c.cols.length !== 1 },
+  ...(OWN ? [] : [{ id: 'cmdr', name: 'Commander', f: (c) => c.cmdr }]),
   { id: 'special', name: 'Special Art', special: true, f: (c) => c.r === 'R' || c.r === 'M' },
 ];
 let albumTab = 'alle';
 let sfxRef = null;
 
 /** ctx: () => { st, S }, placed: nach dem Einlegen (Bonus neu rechnen, speichern), switchTo: 'album' | 'inv' */
-export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sfx }) {
+export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sfx, restart }) {
   getCtx = ctx; onPlaced = placed; onSwitch = switchTo; sfxRef = sfx;
   $('album-close').onclick = closeAlbum;
+  $('album-title').textContent = `Sammelalbum – ${SET.name}`;
+  const sw = $('album-set');
+  sw.textContent = OWN ? 'Motive: eigene · zu Deckbibliothek wechseln' : 'Motive: Deckbibliothek · zu eigenen wechseln';
+  sw.onclick = () => { // Set wechseln: Spiel mit gleichem Spielstand neu starten
+    try { localStorage.setItem(CARDSET_KEY, OWN ? 'decks' : 'eigene'); } catch (e) { /* egal */ }
+    restart();
+  };
   $('album-to-inv').onclick = () => onSwitch('inv');
   $('album-zoom').onclick = () => $('album-zoom').classList.remove('show');
   const tabs = $('album-tabs');

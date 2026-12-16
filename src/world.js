@@ -1,4 +1,4 @@
-// Der Laden: Halle, Regalreihen voller Packs, Schacht in der Wand, Tür zum 1. Stock
+// Der Laden: Halle, Regalreihen voller Packs, großes Fallrohr als Schacht, Tür zum 1. Stock
 // und die Modelle der platzierbaren Stationen. Wo etwas steht, regelt layout.js.
 // Look: stilisiert-realistisch (PBR-Materialien, prozedurale Texturen, Schatten).
 import * as THREE from 'three';
@@ -6,7 +6,7 @@ import { toon, part, outline, Label, metal, plastic, roundBox } from './toon.js'
 import { SETS, VARIANTS, makePackGeometry, packMaterials as makePackMaterials } from './packs.js';
 import { canvasTex, rng, wood, floorTiles, paint, ceilingTiles, pegboard, priceStrip, cardboard, cuttingMat, hazard, streetView } from './textures.js';
 import { PACKS_PER_SHELF } from './state.js';
-import { ROOM, SHELF_PLACES, SHELF_ROWS, BLOCK_X, DOOR, CHUTE, TERMINAL, DECOR } from './layout.js';
+import { ROOM, SHELF_PLACES, SHELF_ROWS, BLOCK_X, DOOR, CHUTE, TERMINAL, DECOR, ENTRANCE, decorBoxId } from './layout.js';
 import { bakeStatic } from './bake.js';
 
 export { ROOM };
@@ -296,6 +296,7 @@ export function buildWorld(scene) {
   const posters = [
     ['ERWACHEN', 'Jetzt neu!', 20, [ROOM.minX + 0.03, 2.6, 8], Math.PI / 2],
     ['SCHATTEN-', 'REICH bald!', 260, [ROOM.maxX - 0.03, 2.6, 8], -Math.PI / 2],
+    ['GOD PACK', '1 zu 1.000', 40, [ROOM.maxX - 0.03, 2.6, 22], -Math.PI / 2],
     ['FOILS!', '1 zu 6', 180, [-8, 2.5, ROOM.maxZ - 0.03], Math.PI],
     ['MYTHIC', 'Jagd!', 320, [8, 2.5, ROOM.maxZ - 0.03], Math.PI],
   ];
@@ -307,7 +308,7 @@ export function buildWorld(scene) {
   }
   // Fenster zur Straße (Vorderwand) und Eingangstür
   const street = new THREE.MeshBasicMaterial({ map: streetView() });
-  for (const x of [-16, -4.2, 4.2, 16]) {
+  for (const x of [-20, -6.5, 6.5, 20]) {
     const g = new THREE.Group(); g.position.set(x, 2.05, ROOM.maxZ - 0.02); g.rotation.y = Math.PI; scene.add(g);
     const view = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.7), street); view.position.z = -0.01; g.add(view);
     part(new THREE.BoxGeometry(3.4, 0.12, 0.14), M.darkSteel, [0, 0.9, 0.05], 0.01, g);
@@ -316,7 +317,7 @@ export function buildWorld(scene) {
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.7), M.glass); pane.position.z = 0.03; g.add(pane);
   }
   {
-    const g = new THREE.Group(); g.position.set(0, 0, ROOM.maxZ - 0.02); g.rotation.y = Math.PI; scene.add(g);
+    const g = new THREE.Group(); g.position.set(ENTRANCE.x, 0, ENTRANCE.z); g.rotation.y = Math.PI; scene.add(g);
     const view = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.6), street); view.position.set(0, 1.3, -0.01); g.add(view);
     for (const fx of [-1.05, 0, 1.05]) part(new THREE.BoxGeometry(0.1, 2.7, 0.14), M.darkSteel, [fx, 1.35, 0.05], 0.01, g);
     part(new THREE.BoxGeometry(2.2, 0.12, 0.14), M.darkSteel, [0, 2.66, 0.05], 0.01, g);
@@ -352,38 +353,78 @@ export function buildWorld(scene) {
     }
   }
 
-  // ---------- Schacht in der rechten Wand ----------
+  // ---------- Großer Fallrohr-Schacht an der Vorderwand ----------
+  // Ein riesiges Stahlrohr vom Boden bis durch die Decke, vorne eine breite Einwurföffnung.
+  // Lokal: +z zeigt in den Raum.
   const chute = new THREE.Group();
   chute.position.set(CHUTE.x, 0, CHUTE.z); chute.rotation.y = CHUTE.ry; scene.add(chute);
-  // Stahlkasten in der Wand mit Einwurf-Öffnung (lokal: +z zeigt in den Raum)
-  part(new THREE.BoxGeometry(2.4, 2.6, 0.35), metal(0x7d8796, 0.4), [0, 1.3, 0.05], 0.025, chute);
-  for (let i = 0; i < 10; i++) // Nieten
-    for (const y of [0.1, 2.5]) part(new THREE.SphereGeometry(0.022, 6, 4), M.chrome, [-1.08 + i * 0.24, y, 0.23], 0, chute);
-  part(roundBox(2.0, 0.1, 0.5, 0.02), M.darkSteel, [0, 0.82, 0.2], 0.02, chute); // Ablagekante
-  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.75), new THREE.MeshBasicMaterial({ color: 0x0d0a14 }));
-  mouth.position.set(0, 1.3, 0.231); chute.add(mouth);
-  const hz = toon(0xffffff, { map: hazard(), roughness: 0.5 });
-  part(new THREE.BoxGeometry(1.8, 0.1, 0.12), hz, [0, 1.72, 0.24], 0.015, chute);
-  part(new THREE.BoxGeometry(1.8, 0.1, 0.12), hz, [0, 0.88, 0.24], 0.015, chute);
-  part(new THREE.BoxGeometry(0.1, 0.9, 0.12), hz, [-0.85, 1.3, 0.24], 0.015, chute);
-  part(new THREE.BoxGeometry(0.1, 0.9, 0.12), hz, [0.85, 1.3, 0.24], 0.015, chute);
-  // Glühender Geldschlitz unter der Klappe
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 0.02), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x7dffb0, emissiveIntensity: 2 }));
-  glow.position.set(0, 0.95, 0.25); chute.add(glow);
-  // Klappe, die beim Einwerfen aufschwingt
-  const flapPivot = new THREE.Group(); flapPivot.position.set(0, 1.67, 0.25); chute.add(flapPivot);
-  part(new THREE.BoxGeometry(1.58, 0.72, 0.04), M.steel, [0, -0.36, 0], 0.012, flapPivot);
-  // Warnstreifen am Boden
-  const floorHz = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.2), toon(0xffffff, { map: hazard(), roughness: 0.6 }));
-  floorHz.rotation.x = -Math.PI / 2; floorHz.position.set(0, 0.006, 1.0); floorHz.receiveShadow = true; chute.add(floorHz);
-  const chuteLabel = new Label(1.8, 0.55, { bg: '#fff0b3' }); chuteLabel.sprite.position.set(0, 3.05, 0.4); chute.add(chuteLabel.sprite);
+  const CR = CHUTE.r, MY0 = 0.9, MY1 = 3.0, GAP = 0.95; // Öffnung: Höhe 0,9–3,0 m, ±54° breit
+  const pipeMat = metal(0x8a94a3, 0.42);
+  pipeMat.side = THREE.DoubleSide;
+  const innerMat = new THREE.MeshStandardMaterial({ color: 0x2c3340, roughness: 0.7, metalness: 0.4, emissive: 0x10261c, emissiveIntensity: 1, side: THREE.BackSide });
+  const ring = (y0, y1, start = 0, len = Math.PI * 2, mat = pipeMat, r = CR) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 64, 1, true, start, len), mat);
+    m.position.y = (y0 + y1) / 2; chute.add(m); return m;
+  };
+  ring(0, MY0); ring(MY1, ROOM.h + 0.2);
+  ring(MY0, MY1, GAP, Math.PI * 2 - 2 * GAP);
+  ring(0, ROOM.h + 0.2, 0, Math.PI * 2, innerMat, CR - 0.06);
+  // Flansche mit Nieten
+  for (const y of [0.08, MY0 - 0.04, MY1 + 0.04, 4.2, ROOM.h - 0.1]) {
+    const f = part(new THREE.TorusGeometry(CR + 0.02, 0.05, 8, 64), M.darkSteel, [0, y, 0], 0, chute); f.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 24; i++) {
+      const an = (i / 24) * Math.PI * 2;
+      if (y > MY0 - 0.1 && y < MY1 + 0.1 && Math.abs(Math.atan2(Math.sin(an), Math.cos(an))) < GAP) continue;
+      part(new THREE.SphereGeometry(0.03, 6, 4), M.chrome, [Math.sin(an) * (CR + 0.06), y, Math.cos(an) * (CR + 0.06)], 0, chute);
+    }
+  }
+  // Einwurf-Lippe mit Warnstreifen
+  const hz = toon(0xffffff, { map: hazard(), roughness: 0.5, side: THREE.DoubleSide });
+  const lip = new THREE.Mesh(new THREE.CylinderGeometry(CR + 0.25, CR + 0.02, 0.14, 48, 1, false, -GAP, 2 * GAP), hz);
+  lip.position.y = MY0 - 0.02; chute.add(lip);
+  const lipTop = new THREE.Mesh(new THREE.CylinderGeometry(CR + 0.05, CR + 0.05, 0.1, 48, 1, true, -GAP, 2 * GAP), hz);
+  lipTop.position.y = MY1 + 0.05; chute.add(lipTop);
+  // Glühender Boden tief im Rohr: hier verschwinden die Karten
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x7dffb0, emissiveIntensity: 1.2 });
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(CR - 0.1, 48), glowMat);
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.15; chute.add(glow);
+  // Rutsche im Rohr: von der Einwurfkante schräg nach hinten unten in den leuchtenden Abgrund
+  const slideLen = Math.hypot(CR * 1.5, MY0 - 0.2);
+  const { tex: slideTex } = canvasTex(64, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#0d1f17'; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 32) { ctx.fillStyle = 'rgba(125,255,176,.55)'; ctx.fillRect(0, y, w, 6); }
+  });
+  slideTex.wrapT = THREE.RepeatWrapping; slideTex.repeat.set(1, 3);
+  const slideMat = new THREE.MeshStandardMaterial({ color: 0x223028, map: slideTex, emissive: 0xffffff, emissiveMap: slideTex, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.5 });
+  const slide = new THREE.Mesh(new THREE.PlaneGeometry(2 * CR * Math.sin(GAP) + 0.2, slideLen), slideMat);
+  slide.position.set(0, (MY0 + 0.2) / 2, CR * 0.1);
+  slide.rotation.x = -Math.PI / 2 - Math.atan2(MY0 - 0.2, CR * 1.5);
+  chute.add(slide);
+  const glowLight = new THREE.PointLight(0x7dffb0, 6, 7, 1.5); glowLight.position.set(0, 1.4, 0.4); chute.add(glowLight);
+  // Deckendurchführung: das Rohr geht sichtbar weiter nach oben
+  const collar = part(new THREE.CylinderGeometry(CR + 0.3, CR + 0.3, 0.12, 64), M.darkSteel, [0, ROOM.h - 0.06, 0], 0, chute);
+  collar.userData.noAO = true;
+  // Warnstreifen am Boden vor der Öffnung
+  const floorHz = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.8), toon(0xffffff, { map: hazard(), roughness: 0.6 }));
+  floorHz.rotation.x = -Math.PI / 2; floorHz.position.set(0, 0.006, CR + 1.1); floorHz.receiveShadow = true; chute.add(floorHz);
+  const chuteLabel = new Label(3.0, 0.9, { bg: '#fff0b3' }); chuteLabel.sprite.position.set(0, 3.65, CR + 0.4); chute.add(chuteLabel.sprite);
   chuteLabel.set('SCHACHT  $');
-  const chuteHit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 1.2), new THREE.MeshBasicMaterial());
-  chuteHit.visible = false; chuteHit.position.set(0, 1.1, 0.5); chuteHit.userData = { kind: 'chute' }; chute.add(chuteHit);
+  const chuteHit = new THREE.Mesh(new THREE.BoxGeometry(2 * CR, MY1 - 0.2, 1.4), new THREE.MeshBasicMaterial());
+  chuteHit.visible = false; chuteHit.position.set(0, (MY1 + 0.2) / 2, CR + 0.2); chuteHit.userData = { kind: 'chute' }; chute.add(chuteHit);
   hits.push(chuteHit);
-  colliders.push(boxCollider(CHUTE.x, CHUTE.z, 0.35, 1.25));
+  colliders.push(boxCollider(CHUTE.x, CHUTE.z, CR + 0.1, CR + 0.1));
+  chute.updateMatrixWorld(true);
+  const chuteMouth = new THREE.Vector3(0, 1.6, CR * 0.35).applyMatrix4(chute.matrixWorld);
 
   // ---------- Upgrade-Terminal ----------
+  const decor = {}; // id -> { objs, hit, collider } (im Bau-Modus entfernbar)
+  const addDecor = (id, obj, collider, hw = 0.8, hh = 1.2, hd = 0.8) => {
+    const d = decor[id] || (decor[id] = { id, objs: [], hits: [], colliders: [] });
+    d.objs.push(obj);
+    if (collider) { collider.decor = id; colliders.push(collider); d.colliders.push(collider); }
+    const h = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, hh * 2, hd * 2), new THREE.MeshBasicMaterial());
+    h.visible = false; h.position.y = hh; h.userData = { kind: 'decor', id }; obj.add(h); d.hits.push(h);
+  };
   const term = new THREE.Group(); term.position.set(TERMINAL.x, 0, TERMINAL.z); term.rotation.y = TERMINAL.ry; scene.add(term);
   part(roundBox(0.62, 1.0, 0.45, 0.05), plastic(0x2f6fb0, 0.35), [0, 0.52, 0], 0.02, term);
   part(new THREE.BoxGeometry(0.66, 0.05, 0.5), M.darkSteel, [0, 0.025, 0], 0, term);
@@ -404,7 +445,8 @@ export function buildWorld(scene) {
   const termHit = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.8), new THREE.MeshBasicMaterial());
   termHit.visible = false; termHit.position.y = 1; termHit.userData = { kind: 'terminal' }; term.add(termHit);
   hits.push(termHit);
-  colliders.push(boxCollider(TERMINAL.x, TERMINAL.z, 0.5, 0.5));
+  addDecor('terminal', term, boxCollider(TERMINAL.x, TERMINAL.z, 0.5, 0.5), 0.5, 1, 0.45);
+  decor.terminal.useHit = termHit;
 
   // ---------- Kasse, Vitrine, Kartons, Pflanzen (vorne beim Eingang) ----------
   {
@@ -422,7 +464,7 @@ export function buildWorld(scene) {
       const p = new THREE.Mesh(packGeo, packMaterial(i * 3));
       p.position.set(0.4 + i * 0.13, 1.08, -0.15); p.rotation.set(0.15, Math.PI, 0); k.add(p);
     }
-    colliders.push(boxCollider(x, z, 1.6, 0.5));
+    addDecor('counter', k, boxCollider(x, z, 1.6, 0.5), 1.55, 0.6, 0.45);
   }
   {
     // Glas-Vitrine mit besonderen Karten
@@ -441,20 +483,23 @@ export function buildWorld(scene) {
     for (const [gx, gz] of [[-1.1, -0.35], [1.1, -0.35], [-1.1, 0.35], [1.1, 0.35]])
       part(new THREE.BoxGeometry(0.03, 0.45, 0.03), M.chrome, [gx, 0.98, gz], 0, v);
     part(new THREE.BoxGeometry(2.23, 0.025, 0.73), M.chrome, [0, 1.21, 0], 0, v);
-    colliders.push(boxCollider(x, z, 1.2, 0.45));
+    addDecor('showcase', v, boxCollider(x, z, 1.2, 0.45), 1.15, 0.65, 0.4);
   }
   DECOR.boxes.forEach(([x, z, y, w, h, d, label], i) => {
     const b = cardboardBox(w, h, d, i * 3 + 1, label);
     b.position.set(x, y + h / 2, z); b.rotation.y = (i % 3 - 1) * 0.15; scene.add(b);
-    if (!y) colliders.push(boxCollider(x, z, w / 2 + 0.1, d / 2 + 0.1));
+    const id = decorBoxId(x);
+    if (y) { decor[id].objs.push(b); return; } // obenauf gestapelter Karton gehört zum Stapel
+    const grp = new THREE.Group(); grp.position.set(x, 0, z); scene.add(grp); grp.add(b); b.position.set(0, h / 2, 0);
+    addDecor(id, grp, boxCollider(x, z, w / 2 + 0.1, d / 2 + 0.1), w / 2 + 0.05, (h + 0.45) / 2, d / 2 + 0.05);
   });
-  for (const [x, z, sc] of DECOR.plants) {
+  DECOR.plants.forEach(([x, z, sc], i) => {
     const pl = plant(sc); pl.position.set(x, 0, z); scene.add(pl);
-    colliders.push(boxCollider(x, z, 0.3, 0.3));
-  }
+    addDecor(`plant${i}`, pl, boxCollider(x, z, 0.3, 0.3), 0.35 / sc, 0.6 / sc, 0.35 / sc);
+  });
   // Wanduhr über dem Schacht
   {
-    const clock = new THREE.Group(); clock.position.set(ROOM.maxX - 0.04, 4.25, CHUTE.z); clock.rotation.y = -Math.PI / 2; scene.add(clock);
+    const clock = new THREE.Group(); clock.position.set(ROOM.maxX - 0.04, 3.4, 22); clock.rotation.y = -Math.PI / 2; scene.add(clock);
     part(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 32), toon(0x2d2a2e, { roughness: 0.3 }), [0, 0, 0.02], 0, clock).rotation.x = Math.PI / 2;
     part(new THREE.CylinderGeometry(0.25, 0.25, 0.01, 32), toon(0xfaf6ee, { roughness: 0.5 }), [0, 0, 0.05], 0, clock).rotation.x = Math.PI / 2;
     for (let i = 0; i < 12; i++) {
@@ -523,7 +568,8 @@ export function buildWorld(scene) {
 
   return {
     hits, colliders, shelves,
-    chute: { group: chute, label: chuteLabel, flap: flapPivot, open: 0 },
+    chute: { group: chute, label: chuteLabel, glow: glowMat, light: glowLight, mouth: chuteMouth, open: 0 },
+    decor,
     door: { group: door, gate, label: doorLabel },
     counterSign,
   };

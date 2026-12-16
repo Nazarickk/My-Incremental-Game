@@ -166,6 +166,7 @@ export function newState() {
     unlocked: false,
     seenIntro: false,
     album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen
+    removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
   };
 }
 
@@ -182,8 +183,8 @@ const toPile = (x) => (Array.isArray(x) ? (() => { const p = pile(); addCards(p,
 /** Alte Speicherstände anpassen: v1 (10 Regale), v2/v3 (große Halle, Karten als Listen), v4 (Kartenstapel). */
 function migrate(data) {
   let st;
-  if (data.v === 4) return Object.assign(newState(), data);
-  if (data.v === 3 || data.v === 2) {
+  if (data.v === 4) st = Object.assign(newState(), data);
+  else if (data.v === 3 || data.v === 2) {
     st = Object.assign(newState(), data, { v: 4 });
     if (data.v === 2) {
       // Halle mit 70 Regalen: Freifläche lag 10 m weiter hinten, Regale neu befüllen
@@ -201,8 +202,11 @@ function migrate(data) {
     st.hands = data.hands || st.hands;
     const oldShelves = Array.isArray(data.shelves) ? data.shelves : [];
     takeFromShelves(st, Math.max(0, 10000 - oldShelves.reduce((a, b) => a + b, 0)));
-    const table = st.stations.find((s) => s.type === 'table');
-    const grading = st.stations.find((s) => s.type === 'grading');
+    // Die erste Demo hatte feste Stationen: an den alten Plätzen aufstellen (leere fallen unten wieder weg)
+    const table = newStation(1, 'table', -12, 10, 0);
+    const grading = newStation(2, 'grading', 6, 16, 0);
+    st.stations = [table, grading];
+    st.nextId = 3;
     table.queue = data.tableQueue || 0;
     table.tray = data.tray || [];
     grading.queue = data.gradeQueue || [];
@@ -225,6 +229,11 @@ function migrate(data) {
   // Wer schon gegradet hat, behält den Grading-Tisch
   const L = st.levels;
   if (!L.gradingtisch && (L.lupe || L.lichtbox || L.grader || st.stations.some((s) => s.type === 'grading' && (s.queue.n || s.graded.n)))) L.gradingtisch = 1;
+  // Stationen gibt es nicht mehr von Anfang an: leere Start-Stationen ohne Helfer/Upgrade wieder weg
+  st.stations = st.stations.filter((s) => (s.type === 'table'
+    ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
+    : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
+  st.removed = st.removed || [];
   return st;
 }
 

@@ -35,13 +35,17 @@ export const BLOCK_X = 16.375; // Mitte eines Regalblocks (für Reihenschilder)
 export const SHELF_ZONE_FRONT = FIRST_DOUBLE + 11 * ROW_PITCH + 1.9;
 
 export const DOOR = { x: 0, z: ROOM.minZ + 0.05, w: 2.75 };
-export const CHUTE = { x: ROOM.maxX - 0.1, z: 22, ry: -Math.PI / 2 }; // in der rechten Wand
-export const CHUTE_DROP = { x: ROOM.maxX - 1.3, z: 22 };
-export const TERMINAL = { x: -3.5, z: 27.8, ry: 0.5 };
-export const PLAYER_START = { x: 0, z: 25 };
-export const BREAK_AREA = { x: -7, z: 27.5 }; // hier warten Helfer ohne Platz
+// Großer Fallrohr-Schacht an der Vorderwand, am Ende des Hauptgangs zwischen den Regalblöcken
+export const CHUTE = { x: 0, z: ROOM.maxZ - 2.75, ry: Math.PI, r: 2.6 };
+export const CHUTE_DROP = { x: 0, z: ROOM.maxZ - 6.4 }; // hier stehen Spieler und Helfer beim Einwerfen
+export const ENTRANCE = { x: -11, z: ROOM.maxZ - 0.02 }; // Eingangstür zur Straße
+export const TERMINAL = { x: -5.6, z: 26.2, ry: 0.5 };
+export const PLAYER_START = { x: 0, z: 18 };
+export const BREAK_AREA = { x: -22, z: 27.3 }; // hier warten Helfer ohne Platz
 
-// Deko beim Eingang: Kasse, Vitrine, Kartons [x, z, y, w, h, d, Aufdruck], Pflanzen [x, z, Größe]
+// Deko beim Eingang: Kasse, Vitrine, Kartons [x, z, y, w, h, d, Aufdruck], Pflanzen [x, z, Größe].
+// Alles davon (und das Terminal) kann man im Bau-Modus entfernen.
+export const decorBoxId = (x) => (x < 0 ? 'boxesL' : 'boxesR');
 export const DECOR = {
   counter: { x: 11, z: 28.6 },
   showcase: { x: -14, z: 29.2 },
@@ -70,10 +74,13 @@ export const STATION_TYPES = {
   },
 };
 
-export const DEFAULT_STATIONS = [
-  { type: 'table', x: -12, z: 10, rot: 0 },
-  { type: 'grading', x: 6, z: 16, rot: 0 },
-];
+// Am Anfang gibt es keine Stationen: der erste Öffnungstisch kommt mit dem ersten NPC-Öffner,
+// die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Hier werden sie dann aufgestellt.
+export const DEFAULT_STATIONS = [];
+export const AUTO_SPOTS = {
+  table: [{ x: -12, z: 10, rot: 0 }, { x: -12, z: 15, rot: 0 }, { x: -6, z: 10, rot: 0 }],
+  grading: [{ x: 6, z: 16, rot: 0 }, { x: 10, z: 12, rot: 0 }, { x: 6, z: 10, rot: 0 }],
+};
 
 /** Lokaler Punkt einer Station -> Weltkoordinaten (Drehung in 90°-Schritten). */
 export function toWorld(st, lx, lz) {
@@ -99,24 +106,27 @@ export function boxRect(x, z, hw, hd) {
 }
 
 /** Bereiche, die fest belegt sind (Tür, Schacht, Terminal, Eingangsbereich). */
+// Feste Flächen. Mit id: Deko, die man im Bau-Modus entfernen kann (dann wird die Fläche frei).
 export const RESERVED = [
   boxRect(DOOR.x, DOOR.z + 1.5, 2.2, 1.6),
-  boxRect(CHUTE_DROP.x, CHUTE.z, 2.0, 2.0),
-  boxRect(TERMINAL.x, TERMINAL.z, 1.3, 1.3),
-  boxRect(PLAYER_START.x, PLAYER_START.z + 2, 1.5, 3),
+  boxRect(CHUTE.x, (CHUTE.z + CHUTE_DROP.z) / 2, CHUTE.r + 1.2, (CHUTE_DROP.z - CHUTE.z) / -2 + CHUTE.r + 0.5),
+  boxRect(ENTRANCE.x, ENTRANCE.z - 1.5, 1.6, 1.6),
+  boxRect(PLAYER_START.x, PLAYER_START.z, 1.2, 1.2),
   boxRect(BREAK_AREA.x, BREAK_AREA.z - 0.8, 2.2, 1.8),
-  boxRect(DECOR.counter.x, DECOR.counter.z, 1.7, 0.6),
-  boxRect(DECOR.showcase.x, DECOR.showcase.z, 1.3, 0.5),
-  boxRect(-28.6, 29, 1, 1), boxRect(28.6, 29, 1, 1),
-  ...DECOR.plants.map(([x, z]) => boxRect(x, z, 0.4, 0.4)),
+  { ...boxRect(TERMINAL.x, TERMINAL.z, 1.3, 1.3), id: 'terminal' },
+  { ...boxRect(DECOR.counter.x, DECOR.counter.z, 1.7, 0.6), id: 'counter' },
+  { ...boxRect(DECOR.showcase.x, DECOR.showcase.z, 1.3, 0.5), id: 'showcase' },
+  { ...boxRect(-28.6, 29, 1, 1), id: 'boxesL' },
+  { ...boxRect(28.6, 29, 1, 1), id: 'boxesR' },
+  ...DECOR.plants.map(([x, z], i) => ({ ...boxRect(x, z, 0.4, 0.4), id: `plant${i}` })),
 ];
 
 /** Grund, warum eine Station hier nicht stehen darf, oder null. */
-export function placementProblem(cand, stations, ignoreId) {
+export function placementProblem(cand, stations, ignoreId, removed = []) {
   const ring = stationRect(cand, 1.0); // Platz für Helfer rundherum
   if (ring.minX < ROOM.minX || ring.maxX > ROOM.maxX || ring.minZ < ROOM.minZ || ring.maxZ > ROOM.maxZ) return 'zu nah an der Wand';
   if (ring.minZ < SHELF_ZONE_FRONT) return 'Regalgänge müssen frei bleiben';
-  for (const z of RESERVED) if (rectsOverlap(ring, z)) return 'Platz ist reserviert';
+  for (const z of RESERVED) if ((!z.id || !removed.includes(z.id)) && rectsOverlap(ring, z)) return 'Platz ist reserviert';
   for (const o of stations) {
     if (o.id === ignoreId) continue;
     if (rectsOverlap(ring, stationRect(o, 0.6))) return 'zu nah an einer anderen Station';

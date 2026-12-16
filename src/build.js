@@ -26,6 +26,7 @@ export function createBuildMode(o) {
     cand: null,
     problem: null,
     lookSid: null,
+    lookDecor: null,
   };
 
   function hideGhosts() { for (const g of Object.values(ghosts)) g.visible = false; }
@@ -68,14 +69,16 @@ export function createBuildMode(o) {
     return { x: Math.round(p.x / SNAP) * SNAP, z: Math.round(p.z / SNAP) * SNAP };
   }
 
-  /** Station, auf die man schaut (über die Hitboxen der Modelle). */
-  function lookStation() {
+  /** Station oder Deko, auf die man schaut (über die Hitboxen der Modelle). */
+  function lookTarget() {
     ray.setFromCamera(center, camera);
     ray.far = 8;
-    const hits = [];
+    const hits = [...o.decorHits()];
     for (const v of o.views.values()) hits.push(...v.hits);
     const h = ray.intersectObjects(hits, false)[0];
-    return h ? h.object.userData.sid : null;
+    if (!h) return { sid: null, decor: null };
+    const d = h.object.userData;
+    return d.kind === 'decor' ? { sid: null, decor: d.id } : { sid: d.sid, decor: null };
   }
 
   /** Jede Frame: Vorschau bewegen, Text für die Bildschirmmitte zurückgeben. */
@@ -83,13 +86,16 @@ export function createBuildMode(o) {
     const st = o.getState();
     hideGhosts();
     if (!m.held) {
-      m.lookSid = lookStation();
+      const t = lookTarget();
+      m.lookSid = t.sid; m.lookDecor = t.decor;
       const s = m.lookSid != null ? o.stationById(m.lookSid) : null;
-      return s ? `Klick: ${STATION_TYPES[s.type].name} aufnehmen und versetzen` : 'Schau auf eine Station, um sie zu versetzen';
+      if (s) return `Klick: ${STATION_TYPES[s.type].name} versetzen · Entf / X: abbauen (ins Lager)`;
+      if (m.lookDecor) return `Entf / X: ${o.decorName(m.lookDecor)} entfernen`;
+      return 'Schau auf eine Station zum Versetzen oder auf Deko zum Entfernen';
     }
     const { x, z } = floorTarget();
     const cand = { type: m.held.type, x, z, rot: m.held.rot };
-    let problem = placementProblem(cand, st.stations, m.held.sid);
+    let problem = placementProblem(cand, st.stations, m.held.sid, st.removed || []);
     const p = o.getPlayer();
     const r = stationRect(cand, 0.35);
     if (!problem && p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ) problem = 'du stehst im Weg';
@@ -103,7 +109,14 @@ export function createBuildMode(o) {
     return problem ? `Hier nicht: ${problem}` : 'Klick: hier abstellen · R drehen · Q abbrechen';
   };
 
-  m.hasTarget = () => !!m.held || m.lookSid != null;
+  m.hasTarget = () => !!m.held || m.lookSid != null || !!m.lookDecor;
+
+  /** Entf / X: Station abbauen oder Deko entfernen. */
+  m.remove = () => {
+    if (m.held) return;
+    if (m.lookSid != null) { o.removeStation(m.lookSid); m.lookSid = null; }
+    else if (m.lookDecor) { o.removeDecor(m.lookDecor); m.lookDecor = null; }
+  };
 
   m.click = () => {
     const st = o.getState();
@@ -134,7 +147,7 @@ export function createBuildMode(o) {
   /** Hinweis-Text für die HUD-Leiste. */
   m.hud = () => {
     const st = o.getState();
-    const parts = ['BAU-MODUS', 'Klick: aufnehmen / abstellen', 'R drehen', 'Q / Rechtsklick abbrechen'];
+    const parts = ['BAU-MODUS', 'Klick: aufnehmen / abstellen', 'R drehen', 'Entf / X abbauen', 'Q / Rechtsklick abbrechen'];
     if (st.storage.table) parts.push(`1: Tisch aus dem Lager (${st.storage.table})`);
     if (st.storage.grading) parts.push(`2: Grading aus dem Lager (${st.storage.grading})`);
     parts.push('B beenden');

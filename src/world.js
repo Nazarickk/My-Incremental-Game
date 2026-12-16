@@ -1,11 +1,11 @@
-// Der Laden: Halle, Regalreihen voller Packs, großes Fallrohr als Schacht, Tür zum 1. Stock
+// Der Laden: Halle, Regalreihen voller Packs, großes Fallrohr als Schacht, Treppenhaus zur nächsten Etage
 // und die Modelle der platzierbaren Stationen. Wo etwas steht, regelt layout.js.
 // Look: stilisiert-realistisch (PBR-Materialien, prozedurale Texturen, Schatten).
 import * as THREE from 'three';
 import { toon, part, outline, Label, metal, plastic, roundBox } from './toon.js';
 import { SETS, VARIANTS, makePackGeometry, packMaterials as makePackMaterials } from './packs.js';
 import { canvasTex, rng, wood, floorTiles, paint, ceilingTiles, pegboard, priceStrip, cardboard, cuttingMat, hazard, streetView } from './textures.js';
-import { PACKS_PER_SHELF } from './state.js';
+import { FLOOR, CUR, shelfCap } from './floors.js';
 import { ROOM, SHELF_PLACES, SHELF_ROWS, BLOCK_X, DOOR, CHUTE, TERMINAL, DECOR, ENTRANCE, decorBoxId } from './layout.js';
 import { bakeStatic } from './bake.js';
 
@@ -17,7 +17,7 @@ const RW = ROOM.maxX - ROOM.minX, RD = ROOM.maxZ - ROOM.minZ;
 let M = null;
 function materials() {
   const tile = floorTiles([RW / 2.4, RD / 2.4]);
-  const wallBack = paint('#9cc7d9', 5, [RW / 4, 1]);
+  const wallBack = paint(CUR.wall, 5, [RW / 4, 1]); // jede Etage hat ihre eigene Wandfarbe
   const wallSide = paint('#f2dcc2', 6, [RD / 4, 1]);
   const ceil = ceilingTiles([RW / 0.6, RD / 0.6]);
   const oak = wood('#b9824f', 3, [1, 1]);
@@ -176,7 +176,7 @@ function buildStacks(scene, shelves) {
     scene.add(im);
     return im;
   });
-  for (const sh of shelves) { sh.shown = -1; setShelfCount(sh, PACKS_PER_SHELF); }
+  for (const sh of shelves) { sh.cap = shelfCap(FLOOR, sh.idx); sh.shown = -1; setShelfCount(sh, sh.cap); }
   for (const im of STACK_MESHES) im.computeBoundingSphere();
 }
 
@@ -185,7 +185,8 @@ const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quatern
 export function setShelfCount(shelf, remaining) {
   if (shelf.shown === remaining) return;
   shelf.shown = remaining;
-  const taken = PACKS_PER_SHELF - remaining;
+  // Ein Regal zeigt 1.000 Pack-Plätze; auf höheren Etagen steht jeder Platz für viele Packs
+  const taken = remaining <= 0 ? 1000 : Math.min(999, Math.floor((1 - remaining / shelf.cap) * 1000)); // nicht leer = mind. 1 Pack sichtbar
   shelf.stacks.forEach((st, k) => {
     const n = ROWS - Math.max(0, Math.min(ROWS, taken - k * ROWS));
     if (n === st.n) return;
@@ -570,7 +571,7 @@ export function buildWorld(scene) {
     part(new THREE.BoxGeometry(0.012, 0.19, 0.005), toon(0xc0392b), [-0.05, -0.07, 0.065], 0, clock).rotation.z = 2.5;
   }
 
-  // ---------- Tür zum 1. Stock + LED-Zähler ----------
+  // ---------- Treppenhaus-Tür + LED-Zähler ----------
   const door = new THREE.Group(); door.position.set(DOOR.x, 0, DOOR.z); scene.add(door);
   part(new THREE.BoxGeometry(0.25, 2.9, 0.3), M.oak, [-1.25, 1.45, 0], 0.015, door);
   part(new THREE.BoxGeometry(0.25, 2.9, 0.3), M.oak, [1.25, 1.45, 0], 0.015, door);

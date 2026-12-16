@@ -5,7 +5,12 @@
 //   • Stufen-Upgrades: viele Stufen, Kosten steigen je Stufe um `factor`.
 //     Mit `every` verdoppelt sich die Wirkung an jedem Meilenstein (z. B. Stufe 10, 20, 30 …).
 //   • Gamechanger (`key: true`): eine Stufe, teuer, ändern den Spielablauf (Staubsauger, Öffner-Arm …).
-//   • Freischaltung über `req`: erst sichtbar kaufbar, wenn genug Packs geöffnet oder andere Upgrades gekauft sind.
+//   • Freischaltung über `req`: erst sichtbar kaufbar, wenn genug Packs geöffnet, andere Upgrades gekauft
+//     oder eine Etage erreicht ist (`floor`: 1 = 1. Stock … 4 = Dachboden).
+//
+// Etagen-Fortschritt: Im Erdgeschoss gibt es nur händische Methoden (Hände, Staubsauger, mechanische Hand).
+// Helfer und Roboter kommen erst ab dem 1. Stock, jede weitere Etage schaltet stärkere Stufen frei.
+// Gekaufte Upgrades bleiben beim Etagenwechsel erhalten.
 
 export const CATEGORIES = [
   { id: 'regal', name: 'Einsammeln', icon: '📦' },
@@ -34,8 +39,16 @@ export const UPGRADES = [
     desc: (s) => `${n0(s.vacuumRate)} Packs pro Sekunde`, next: (s, n) => `→ ${n0(n.vacuumRate)}` },
   { id: 'saugbeutel', cat: 'regal', name: 'XXL-Saugbeutel', base: 15000, factor: 3.2, max: 10, req: { up: ['sauger', 1] },
     desc: (s) => `Tragen ${x(s.bagMult, 0)}`, next: (s, n) => `→ ${x(n.bagMult, 0)}` },
-  { id: 'reihenduese', cat: 'regal', key: true, name: 'Reihen-Düse', base: 20000000, req: { up: ['saugkraft', 20] },
+  { id: 'saugrohr', cat: 'regal', name: 'Verlängertes Saugrohr', base: 6000, factor: 1.9, max: 8, req: { up: ['sauger', 1] },
+    desc: (s) => `Saugt aus ${s.reach.toFixed(1).replace('.', ',')} m Entfernung`, next: (s, n) => `→ ${n.reach.toFixed(1).replace('.', ',')} m` },
+  { id: 'industriesauger', cat: 'regal', name: 'Industriesauger', base: 400000, factor: 2.6, max: 10, req: { up: ['sauger', 1], floor: 1 },
+    desc: (s) => `Saugkraft ×${n0(s.vacuumBoost)} (Etage 1. Stock)`, next: (s, n) => `→ ×${n0(n.vacuumBoost)}` },
+  { id: 'reihenduese', cat: 'regal', key: true, name: 'Reihen-Düse', base: 20000000, req: { up: ['saugkraft', 20], floor: 2 },
     desc: () => 'Der Sauger zieht ganze Booster-Reihen auf einmal: Saugkraft und Griff ×5.', next: () => '' },
+  { id: 'turbine', cat: 'regal', name: 'Turbinen-Sauger', base: 5e9, factor: 3, max: 10, req: { up: ['sauger', 1], floor: 3 },
+    desc: (s) => `Saugkraft ×${n0(s.turbine)}, Tragen ×${n0(s.turbine)}`, next: (s, n) => `→ ×${n0(n.turbine)}` },
+  { id: 'schwarzesloch', cat: 'regal', name: 'Schwarzes-Loch-Sauger', base: 2e12, factor: 3.5, max: 10, req: { up: ['turbine', 5], floor: 4 },
+    desc: (s) => `Saugkraft ×${n0(s.blackHole)}, Tragen ×${n0(s.blackHole)}`, next: (s, n) => `→ ×${n0(n.blackHole)}` },
 
   // ---------- Hände ----------
   { id: 'beidhaendig', cat: 'haende', key: true, name: 'Beidhändig', base: 150, req: { opened: 100 },
@@ -45,7 +58,7 @@ export const UPGRADES = [
     desc: (s) => `${s.hands} Hände (alles in der Hand ${x(s.hands, 0)})`, next: (s, n) => `→ ${n.hands}` },
   { id: 'ausdauer', cat: 'haende', name: 'Klick-Ausdauer', base: 20, factor: 1.55, max: 20,
     desc: (s) => `Gedrückt halten wiederholt alle ${s.holdInterval.toFixed(3)} s`, next: (s, n) => `→ ${n.holdInterval.toFixed(3)} s` },
-  { id: 'handschuh', cat: 'haende', key: true, name: 'Autoklick-Handschuh', base: 40000, req: { up: ['ausdauer', 5] },
+  { id: 'handschuh', cat: 'haende', key: true, name: 'Autoklick-Handschuh', base: 40000, req: { up: ['ausdauer', 5], floor: 1 },
     desc: () => 'Du musst nicht mehr klicken: Wo du hinschaust, wird automatisch gegriffen, geöffnet und gegradet.',
     next: () => '' },
 
@@ -54,12 +67,22 @@ export const UPGRADES = [
     desc: (s) => `Aufreißen dauert ${s.openTime.toFixed(2)} s`, next: (s, n) => `→ ${n.openTime.toFixed(2)} s` },
   { id: 'messer', cat: 'oeffnen', name: 'Teppichmesser', base: 80, factor: 1.95, max: 10,
     desc: (s) => `${n0(s.parallel)} Pack(s) gleichzeitig in der Hand`, next: (s, n) => `→ ${n0(n.parallel)}` },
-  { id: 'arm', cat: 'oeffnen', key: true, name: 'Mechanischer Öffner-Arm', base: 25000, req: { opened: 12000 },
-    desc: () => 'Ein Greifarm an deiner Schulter reißt die Packs in deiner Hand von selbst auf. Du sammelst nur noch ein.',
+  // Mechanische Hand: reißt mit einem Druck auf R / Rechtsklick ALLE Packs in der Hand auf einmal auf
+  { id: 'arm', cat: 'oeffnen', key: true, name: 'Mechanische Hand', base: 8000, req: { opened: 4000 },
+    desc: () => 'Eine mechanische Hand über deiner Hand: R oder Rechtsklick reißt alle Packs auf einmal auf, die du gerade hältst.',
     next: () => '' },
-  { id: 'greifarme', cat: 'oeffnen', name: 'Weitere Greifarme', base: 150000, factor: 3, max: 8, req: { up: ['arm', 1] },
-    desc: (s) => `+${s.extraArms * 2} Packs gleichzeitig`, next: (s, n) => `→ +${n.extraArms * 2}` },
-  { id: 'stapel', cat: 'oeffnen', name: 'Stapelriss', base: 80000, factor: 2.8, max: 10, req: { up: ['messer', 4] },
+  { id: 'greifarme', cat: 'oeffnen', name: 'Greifkraft', base: 15000, factor: 2.2, max: 15, req: { up: ['arm', 1] },
+    desc: (s) => `Mechanische Hand fasst ${n0(s.mechCap)} Packs pro Zug`, next: (s, n) => `→ ${n0(n.mechCap)}` },
+  { id: 'hydraulik', cat: 'oeffnen', name: 'Hydraulik', base: 12000, factor: 1.8, max: 20, every: 10, req: { up: ['arm', 1] },
+    desc: (s) => `Ein Zug dauert ${s.mechTime.toFixed(2).replace('.', ',')} s`, next: (s, n) => `→ ${n.mechTime.toFixed(2).replace('.', ',')} s` },
+  { id: 'automatik', cat: 'oeffnen', key: true, name: 'Automatik-Hand', base: 1500000, req: { up: ['arm', 1], floor: 1 },
+    desc: () => 'Die mechanische Hand arbeitet von selbst: Sobald du Packs hältst, reißt sie sie auf. Du sammelst nur noch ein.',
+    next: () => '' },
+  { id: 'presse', cat: 'oeffnen', name: 'Hydraulikpresse', base: 2e8, factor: 3, max: 10, req: { up: ['arm', 1], floor: 2 },
+    desc: (s) => `Mechanische Hand fasst ×${n0(s.press)}`, next: (s, n) => `→ ×${n0(n.press)}` },
+  { id: 'titanhand', cat: 'oeffnen', name: 'Titan-Hand', base: 1e10, factor: 3.2, max: 10, req: { up: ['presse', 3], floor: 3 },
+    desc: (s) => `Mechanische Hand fasst ×${n0(s.titan)} und ist doppelt so schnell je Stufe ab 5`, next: (s, n) => `→ ×${n0(n.titan)}` },
+  { id: 'stapel', cat: 'oeffnen', name: 'Stapelriss', base: 80000, factor: 2.8, max: 10, req: { up: ['messer', 4], floor: 1 },
     desc: (s) => `${s.packsPerRip} Packs pro Riss`, next: (s, n) => `→ ${n.packsPerRip}` },
   { id: 'doppelboden', cat: 'oeffnen', name: 'Doppelboden', base: 20000, factor: 2.1, max: 10, req: { opened: 8000 },
     desc: (s) => `${pct(s.bonusPack, 0)} Chance auf ein Bonus-Pack im Pack`, next: (s, n) => `→ ${pct(n.bonusPack, 0)}` },
@@ -78,7 +101,7 @@ export const UPGRADES = [
     desc: (s) => `Note 10 ${x(s.tenMult, 2)}`, next: (s, n) => `→ ${x(n.tenMult, 2)}` },
   { id: 'notenskala', cat: 'graden', name: 'Strenge Skala', base: 20000, factor: 2.2, max: 10, req: { up: ['gradingtisch', 1], opened: 10000 },
     desc: (s) => `Jede Note über 5 zählt +${pct(s.gradeStep, 0)}`, next: (s, n) => `→ +${pct(n.gradeStep, 0)}` },
-  { id: 'rohrpost', cat: 'graden', key: true, name: 'Rohrpost', base: 3000000, req: { up: ['gradingtisch', 1], opened: 60000 },
+  { id: 'rohrpost', cat: 'graden', key: true, name: 'Rohrpost', base: 3000000, req: { up: ['gradingtisch', 1], floor: 1 },
     desc: () => 'Gegradete Karten schießen per Rohr direkt in den Schacht. Kein Laufen mehr zum Schacht.', next: () => '' },
 
   // ---------- Schacht ----------
@@ -89,8 +112,15 @@ export const UPGRADES = [
     next: (s, n) => `→ +${pct(n.bulk * Math.log2(1 + 1000 / 15), 0)}` },
   { id: 'sammler', cat: 'schacht', name: 'Sammlerbörse', base: 5000, factor: 1.95, max: 15, req: { opened: 3000 },
     desc: (s) => `Rares, Mythics und Special Arts ${x(s.rareMult)}`, next: (s, n) => `→ ${x(n.rareMult)}` },
-  { id: 'auktion', cat: 'schacht', key: true, name: 'Auktionshaus', base: 2000000, req: { up: ['sammler', 8] },
+  { id: 'auktion', cat: 'schacht', key: true, name: 'Auktionshaus', base: 2000000, req: { up: ['sammler', 8], floor: 1 },
     desc: () => 'Mythics und Special Arts werden versteigert statt verramscht: Wert ×2.', next: () => '' },
+  { id: 'saugroboter', cat: 'schacht', key: true, name: 'Saugroboter', base: 5000000, req: { floor: 1 },
+    desc: () => 'Ein Saugroboter räumt die Reste der unteren Etagen leer, während du oben weitermachst. Ihre Karten gehen direkt in den Schacht.',
+    next: () => '' },
+  { id: 'saugflotte', cat: 'schacht', name: 'Saugroboter-Flotte', base: 2e7, factor: 2.4, max: 30, every: 10, req: { up: ['saugroboter', 1] },
+    desc: (s) => `${n0(s.cleanRate)} Packs/s auf unteren Etagen`, next: (s, n) => `→ ${n0(n.cleanRate)}/s` },
+  { id: 'boerse', cat: 'schacht', name: 'Online-Börse', base: 5e8, factor: 2.5, max: 20, req: { floor: 2 },
+    desc: (s) => `Alle Karten ${x(s.exchange)}`, next: (s, n) => `→ ${x(n.exchange)}` },
 
   // ---------- Glück ----------
   { id: 'socken', cat: 'glueck', name: 'Glückssocken', base: 60, factor: 1.45, max: 25,
@@ -99,27 +129,33 @@ export const UPGRADES = [
     desc: (s) => `Special Art 1 zu ${n0(1 / s.special)}`, next: (s, n) => `→ 1 zu ${n0(1 / n.special)}` },
   { id: 'kleeblatt', cat: 'glueck', name: 'Vierblättriges Kleeblatt', base: 8000, factor: 2, max: 10, req: { opened: 2000 },
     desc: (s) => `${pct(s.extraRare, 0)} Chance auf eine zweite Rare`, next: (s, n) => `→ ${pct(n.extraRare, 0)}` },
-  { id: 'goetterpack', cat: 'glueck', name: 'Götterpack', base: 300000, factor: 3, max: 5, req: { opened: 30000 },
+  { id: 'goetterpack', cat: 'glueck', name: 'Götterpack', base: 300000, factor: 3, max: 5, req: { opened: 30000, floor: 1 },
     desc: (s) => `${pct(s.godPack, 2)} Chance: alle Karten Rare oder besser`, next: (s, n) => `→ ${pct(n.godPack, 2)}` },
-  { id: 'straehne', cat: 'glueck', key: true, name: 'Glückssträhne', base: 800000, req: { up: ['socken', 15] },
+  { id: 'straehne', cat: 'glueck', key: true, name: 'Glückssträhne', base: 800000, req: { up: ['socken', 15], floor: 1 },
     desc: () => 'Nach jedem Mythic oder Special Art haben die nächsten 10 Packs doppeltes Glück.', next: () => '' },
 
   // ---------- Helfer ----------
-  { id: 'roboter', cat: 'auto', name: 'Regal-Roboter', base: 100, factor: 2.4, max: 10,
+  { id: 'roboter', cat: 'auto', name: 'Regal-Roboter', base: 150000, factor: 2.4, max: 10, req: { floor: 1 },
     desc: (s) => `${s.robots} Roboter bringen Packs zum Öffnungstisch`, next: (s, n) => `→ ${n.robots}` },
-  { id: 'oeffner', cat: 'auto', name: 'NPC-Öffner', base: 150, factor: 2.4, max: 10,
+  { id: 'oeffner', cat: 'auto', name: 'NPC-Öffner', base: 200000, factor: 2.4, max: 10, req: { floor: 1 },
     desc: (s) => `${s.openers} Helfer öffnen am Tisch`, next: (s, n) => `→ ${n.openers}` },
-  { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 250, factor: 2.4, max: 8, req: { up: ['gradingtisch', 1] },
+  { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 300000, factor: 2.4, max: 8, req: { up: ['gradingtisch', 1], floor: 1 },
     desc: (s) => `${s.graders} Grader holen und bewerten Karten`, next: (s, n) => `→ ${n.graders}` },
-  { id: 'werfer', cat: 'auto', name: 'Schacht-Helfer', base: 400, factor: 2.5, max: 5,
+  { id: 'werfer', cat: 'auto', name: 'Schacht-Helfer', base: 400000, factor: 2.5, max: 5, req: { floor: 1 },
     desc: (s) => `${s.runners} Helfer werfen Karten ein`, next: (s, n) => `→ ${n.runners}` },
-  { id: 'kaffee', cat: 'auto', name: 'Kaffeemaschine', base: 1500, factor: 1.6, max: 30, every: 15,
+  { id: 'kaffee', cat: 'auto', name: 'Kaffeemaschine', base: 500000, factor: 1.6, max: 30, every: 15, req: { floor: 1 },
     desc: (s) => `Helfer-Tempo ${x(s.npcSpeed)}`, next: (s, n) => `→ ${x(n.npcSpeed)}` },
-  { id: 'schulung', cat: 'auto', name: 'Schulung', base: 15000, factor: 2.2, max: 12, req: { opened: 5000 },
+  { id: 'schulung', cat: 'auto', name: 'Schulung', base: 5e7, factor: 2.2, max: 12, req: { floor: 2 },
     desc: (s) => `Helfer schaffen ${x(s.npcCap, 1)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.npcCap, 1)}` },
-  { id: 'nachtschicht', cat: 'auto', key: true, name: 'Nachtschicht', base: 150000, req: { up: ['roboter', 4] },
+  { id: 'nachtschicht', cat: 'auto', key: true, name: 'Nachtschicht', base: 1e8, req: { up: ['roboter', 4], floor: 2 },
     desc: () => 'Helfer arbeiten weiter, während du weg bist: bis 12 statt 2 Stunden.', next: () => '' },
+  { id: 'roboflotte', cat: 'auto', name: 'Roboter Mk II', base: 2e10, factor: 3, max: 10, req: { up: ['roboter', 1], floor: 3 },
+    desc: (s) => `Helfer schaffen ${x(s.fleet, 0)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.fleet, 0)}` },
+  { id: 'helferki', cat: 'auto', name: 'Helfer-KI', base: 5e12, factor: 3.5, max: 10, req: { up: ['roboflotte', 3], floor: 4 },
+    desc: (s) => `Helfer-Tempo und Menge ${x(s.ai, 0)}`, next: (s, n) => `→ ${x(n.ai, 0)}` },
 ];
+
+const FLOOR_NAMES = ['Erdgeschoss', '1. Stock', '2. Stock', '3. Stock', 'Dachboden'];
 
 export const byId = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 export const maxOf = (u) => (u.key ? 1 : u.max);
@@ -140,10 +176,11 @@ export function bulkCost(u, lvl, money, want) {
   return { n, cost };
 }
 
-/** Freigeschaltet? `ctx` = { opened, levels } */
+/** Freigeschaltet? `ctx` = { opened, levels, reached } */
 export function isUnlocked(u, ctx) {
   const r = u.req;
   if (!r) return true;
+  if (r.floor && (ctx.reached || 0) < r.floor) return false;
   if (r.opened && ctx.opened < r.opened) return false;
   if (r.up && (ctx.levels[r.up[0]] || 0) < r.up[1]) return false;
   return true;
@@ -154,6 +191,7 @@ export function reqText(u) {
   const parts = [];
   if (r.up) parts.push(`${byId[r.up[0]].name}${maxOf(byId[r.up[0]]) > 1 ? ` Stufe ${r.up[1]}` : ''}`);
   if (r.opened) parts.push(`${n0(r.opened)} Packs geöffnet`);
+  if (r.floor) parts.push(`${FLOOR_NAMES[r.floor]} erreicht`);
   return parts.join(' + ');
 }
 
@@ -173,26 +211,35 @@ export function derive(levels) {
   const row = L('reihenduese') ? 5 : 1;
   const grab = (1 + L('arme')) * ms(L('arme'), 25) * hands * row;
   const vacuum = !!L('sauger');
-  const bagMult = 2 ** L('saugbeutel');
-  const extraArms = L('greifarme');
-  const npcCap = 1 + 0.5 * L('schulung');
+  const turbine = 3 ** L('turbine'), blackHole = 4 ** L('schwarzesloch');
+  const bagMult = 2 ** L('saugbeutel') * turbine * blackHole;
+  const vacuumBoost = 2 ** L('industriesauger');
+  const fleet = 2 ** L('roboflotte'), ai = 3 ** L('helferki');
+  const npcCap = (1 + 0.5 * L('schulung')) * fleet * ai;
+  const mech = !!L('arm');
+  const press = 3 ** L('presse'), titan = 4 ** L('titanhand');
   return {
     // Einsammeln
     grab,
-    carry: Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * bagMult * hands),
+    carry: Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * bagMult * hands * (vacuum ? vacuumBoost : 1)),
     bagMult,
     vacuum,
-    vacuumRate: vacuum ? 5 * (1 + 0.25 * L('saugkraft')) * ms(L('saugkraft'), 20) * hands * row : 0,
-    reach: vacuum ? 6 : 3.4,
+    vacuumRate: vacuum ? 5 * (1 + 0.25 * L('saugkraft')) * ms(L('saugkraft'), 20) * hands * row * vacuumBoost * turbine * blackHole : 0,
+    vacuumBoost, turbine, blackHole,
+    reach: vacuum ? 6 + 1.25 * L('saugrohr') : 3.4,
     // Hände
     hands,
     holdInterval: Math.max(0.02, 0.16 * Math.pow(0.86, L('ausdauer'))),
     autoHold: !!L('handschuh'),
     // Öffnen
     openTime: Math.max(0.05, 1.2 * Math.pow(0.95, L('finger')) / ms(L('finger'), 20)),
-    parallel: (1 + L('messer')) * hands + 2 * extraArms,
-    extraArms,
-    autoOpen: !!L('arm'),
+    parallel: (1 + L('messer')) * hands,
+    // Mechanische Hand: ein Zug reißt bis zu mechCap Packs auf einmal auf
+    mech,
+    mechCap: mech ? Math.round(25 * 1.6 ** L('greifarme')) * hands * press * titan : 0,
+    mechTime: Math.max(0.15, 1.5 * Math.pow(0.9, L('hydraulik')) / ms(L('hydraulik'), 10) / (L('titanhand') >= 5 ? 2 ** (L('titanhand') - 4) : 1)),
+    press, titan,
+    autoOpen: mech && !!L('automatik'),
     packsPerRip: 1 + L('stapel'),
     bonusPack: 0.03 * L('doppelboden'),
     // Graden
@@ -204,7 +251,8 @@ export function derive(levels) {
     gradeStep: 0.05 + 0.03 * L('notenskala'),
     directToChute: !!L('rohrpost'),
     // Schacht
-    valueMult: 1 + 0.1 * L('schacht'),
+    valueMult: (1 + 0.1 * L('schacht')) * (1 + 0.5 * L('boerse')),
+    exchange: 1 + 0.5 * L('boerse'),
     bulk: 0.015 * L('grosseinwurf'),
     rareMult: 1 + 0.1 * L('sammler'),
     chaseMult: L('auktion') ? 2 : 1,
@@ -220,8 +268,11 @@ export function derive(levels) {
     openers: L('oeffner'),
     graders: L('gradingtisch') ? L('grader') : 0,
     runners: L('werfer'),
-    npcSpeed: (1 + 0.15 * L('kaffee')) * ms(L('kaffee'), 15),
-    npcCap,
+    npcSpeed: (1 + 0.15 * L('kaffee')) * ms(L('kaffee'), 15) * ai,
+    npcCap, fleet, ai,
+    // Saugroboter für die unteren Etagen
+    cleaner: !!L('saugroboter'),
+    cleanRate: L('saugroboter') ? 200 * (1 + 0.6 * L('saugflotte')) * ms(L('saugflotte'), 10) * 5 ** Math.max(0, L('saugflotte') - 20) : 0,
     offlineHours: L('nachtschicht') ? 12 : 2,
   };
 }

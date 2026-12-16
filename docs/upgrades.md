@@ -20,9 +20,9 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 
 | Kategorie | Stufen-Upgrades | Gamechanger |
 |---|---|---|
-| Einsammeln | Lange Arme, Einkaufskorb, Saugkraft, XXL-Saugbeutel, Verlängertes Saugrohr; ab 1. Stock Industriesauger, ab 3. Stock Turbinen-Sauger, Dachboden Schwarzes-Loch-Sauger | Booster-Staubsauger (gedrückt halten saugt Packs ein, 6 m Reichweite), Reihen-Düse (ab 2. Stock) |
+| Einsammeln | Lange Arme, Saugkraft, XXL-Saugbeutel, Verlängertes Saugrohr; ab 1. Stock Industriesauger, ab 3. Stock Turbinen-Sauger, Dachboden Schwarzes-Loch-Sauger | Booster-Staubsauger (Werkzeug, Mausrad/2: gedrückt halten saugt Packs ein, 6 m Reichweite, eigener Beutel), Reihen-Düse (ab 2. Stock) |
 | Hände | Noch eine Hand (bis 8 Hände, alles in der Hand ×Hände), Klick-Ausdauer | Beidhändig, Autoklick-Handschuh (kein Klicken mehr nötig) |
-| Öffnen | Flinke Finger, Teppichmesser, Greifkraft und Hydraulik (mechanische Hand), Doppelboden; ab 1. Stock Stapelriss, ab 2. Stock Hydraulikpresse, ab 3. Stock Titan-Hand | Mechanische Hand (R reißt alle Packs in der Hand auf einmal auf), Automatik-Hand (ab 1. Stock, reißt von selbst auf) |
+| Öffnen | Flinke Finger, Teppichmesser, Greifkraft und Hydraulik (mechanische Hand), Doppelboden; ab 1. Stock Stapelriss, ab 2. Stock Hydraulikpresse, ab 3. Stock Titan-Hand | Mechanische Hand (Werkzeug, Mausrad/3: R reißt alle Packs in der Hand auf einmal auf), Automatik-Hand (ab 1. Stock, reißt von selbst auf, solange die mechanische Hand gewählt ist) |
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch |
 | Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4) |
 | Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
@@ -74,3 +74,11 @@ Helfer, ihre Tempo-Upgrades und weitere Stationen gibt es schon im Erdgeschoss, 
 Helfer erscheinen ab 2.000 geöffneten Packs (Kaffeemaschine ab 5.000), damit der Anfang Handarbeit bleibt. Alle Grenzen einer Etage auszureizen kostet grob 2 % (EG), 4 % (1. Stock), 10 % (2. Stock), 37 % (3. Stock) und 210 % (Dachboden) des Grund-Erlöses der Etage ohne Wert-Upgrades; mit Schacht-, Börsen- und Album-Bonus liegt der echte Erlös ein Vielfaches darüber.
 
 Neue Handarbeit je Etage: 1. Stock Laufschuhe (Lauftempo bis ×2) und Kartenfächer (Graden pro Klick bis ×11), 2. Stock Schnellgriff (Greifen/Tragen bis ×11) und Fingerspitzengefühl (Packs gleichzeitig bis ×11, mechanische Hand bis ×6), 3. Stock Meisterhände (alles von Hand bis ×357), Dachboden Götterhände (alles von Hand bis ×1.024).
+
+## Werkzeuge (Hotbar)
+
+Staubsauger und mechanische Hand sind Werkzeuge, keine Dauer-Effekte. Unten in der Mitte sitzt eine Leiste mit drei Plätzen: 1 Hand, 2 Staubsauger, 3 mechanische Hand. Mausrad oder Tasten 1 bis 3 wechseln. Nur das gewählte Werkzeug wirkt:
+
+- **Hand:** Klick am Regal greift Packs, Rechtsklick/R reißt so viele auf, wie Hände und Teppichmesser schaffen. Wie viele Packs in die Hand passen, bestimmt das Upgrade **Handgröße** (Kategorie Hände, 30 Stufen, ×2 alle 10 Stufen; früher „Einkaufskorb“, alte Stufen bleiben erhalten).
+- **Staubsauger:** Gedrückt halten am Regal saugt ein, Reichweite über Saugrohr. Der Sauger hat einen eigenen Beutel: Handgröße × XXL-Saugbeutel × Industriesauger (× Turbine, Schwarzes Loch).
+- **Mechanische Hand:** R/Rechtsklick reißt bis zu Greifkraft-Packs auf einmal auf; mit Automatik-Hand passiert das von selbst, aber nur, solange sie gewählt ist.

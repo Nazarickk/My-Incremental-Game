@@ -1,0 +1,17 @@
+{
+  "name": "pack-rush",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pack Rush – Incremental-Game-Demo in First-Person: einen TCG-Laden voller Booster-Packs leer öffnen.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

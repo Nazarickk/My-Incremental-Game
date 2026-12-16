@@ -1,7 +1,7 @@
 // TCG Madness – First-Person-Demo (Erdgeschoss)
 import * as THREE from 'three';
 import {
-  FLOOR_PACKS, UNLOCK_SHARE, COLORS, derive, openPack, gradeCard, newState, load, save, wipe,
+  FLOOR_PACKS, UNLOCK_SHARE, COLORS, cardName, derive, openPack, gradeCard, newState, load, save, wipe,
   upgradeCost, fmtMoney, fmtInt,
 } from './state.js';
 import { buildWorld, setShelfCount, setTablePile, setCardPile, SPOTS, ROOM, packGeo, packMaterial } from './world.js';
@@ -147,6 +147,13 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyK' || (e.code === 'Escape' && albumOpen)) {
+    if (!started || (menuOpen && !albumOpen)) return;
+    e.preventDefault();
+    toggleAlbum();
+    return;
+  }
+  if (albumOpen) return;
   if (e.code === 'Tab' || e.code === 'KeyU' || (e.code === 'Escape' && menuOpen)) {
     e.preventDefault();
     if (!started) return;
@@ -160,7 +167,16 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
+let albumOpen = false;
+function toggleAlbum(force) {
+  albumOpen = force ?? !albumOpen;
+  menuOpen = albumOpen; // Steuerung pausiert wie im Upgrade-Menü
+  if (albumOpen) { ui.openAlbum(st); if (locked) document.exitPointerLock(); } else { ui.closeAlbum(); if (started) requestLock(); }
+}
+ui.initAlbum(() => toggleAlbum(false));
+
 function toggleMenu(force) {
+  if (albumOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -392,10 +408,18 @@ function finishOpen(byPlayer) {
   const cards = openPack(S);
   st.tray.push(...cards);
   st.stats.opened++;
+  if (!st.album) st.album = {};
+  const fresh = new Set();
+  for (const c of cards) {
+    const key = c.r === 'S' ? `s${c.id}` : String(c.id);
+    if (!st.album[key]) fresh.add(c);
+    st.album[key] = (st.album[key] || 0) + 1;
+  }
   if (quiet) return;
   const tp = SPOTS.table;
   for (const c of cards.slice(0, 8)) burstCard(new THREE.Vector3(tp.x + 0.2, 1.3, tp.z + 0.2), COLORS[c.c].hex);
-  if (byPlayer) ui.revealPack(cards);
+  if (byPlayer) ui.revealPack(cards, fresh);
+  else if (fresh.size) ui.toast(`Neu im Album: ${cardName([...fresh].sort((a, b) => b.v - a.v)[0])}`);
   else {
     const best = cards.reduce((a, b) => (b.v > a.v ? b : a));
     if (best.r === 'M' || best.r === 'S') {

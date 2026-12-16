@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCG Madness – Kartengalerie</title>
+<meta name="claude:search" content="Galerie aller Sammelkarten des Sets Erwachen aus dem Incremental Game TCG Madness: Kreaturen, Artefakte, Sofortzauber, Hexereien und Länder in fünf Farben, Seltenheiten Common bis Mythic und Special Art, eigene Cartoon-Illustrationen.">
+<style>
+  :root { --ink: #2b2140; --pop: #ffe066; --mint: #7ed6c0; }
+  body { margin: 0; background: #2b2140; color: #fff7e6; font-family: "Trebuchet MS", system-ui, sans-serif; }
+  header { padding: 18px 22px 6px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  header img { width: 54px; border-radius: 6px; }
+  h1 { margin: 0; font-size: 34px; color: var(--pop); }
+  #title { font-weight: 700; opacity: .85; }
+  #filters { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 22px; position: sticky; top: 0; background: #2b2140; z-index: 2; }
+  #filters button { font: inherit; font-weight: 800; padding: 5px 11px; border: 3px solid #fff7e6; border-radius: 12px; background: transparent; color: #fff7e6; cursor: pointer; }
+  #filters button.on { background: var(--mint); color: var(--ink); border-color: var(--mint); }
+  #count { padding: 0 22px; font-weight: 700; opacity: .7; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; padding: 14px 22px 40px; }
+  #grid img { width: 100%; aspect-ratio: 5 / 7; cursor: zoom-in; transition: transform .12s; }
+  #grid img:hover { transform: scale(1.04) rotate(-1deg); }
+  #zoom { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(20,14,34,.8); cursor: zoom-out; z-index: 5; }
+  #zoom.show { display: flex; }
+  #zoom img { height: min(90vh, 760px); max-width: 94vw; }
+</style>
+</head>
+<body>
+<header><img id="back" alt=""><div><h1>TCG Madness – Kartengalerie</h1><div id="title"></div></div></header>
+<div id="filters"></div>
+<div id="count"></div>
+<div id="grid"></div>
+<div id="zoom"></div>
+<script>/*__GAME__*/</script>
+</body>
+</html>

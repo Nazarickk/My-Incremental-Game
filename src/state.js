@@ -1,4 +1,5 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
+import { CARDS, POOL, colorIndex } from './cards.js';
 // Zahlen folgen docs/design.md (Erdgeschoss, Draft-Booster „Erwachen“).
 
 export const SHELF_COUNT = 10;
@@ -26,14 +27,9 @@ export const RARITY = {
   S: { name: 'Special Art', base: 250 },
 };
 
-const ADJ = ['Glimmender', 'Uralter', 'Wilder', 'Flüsternder', 'Gläserner', 'Rostiger', 'Tanzender', 'Verlorener',
-  'Donnernder', 'Schläfriger', 'Funkelnder', 'Kichernder', 'Moosiger', 'Eiserner', 'Nebliger', 'Brüllender'];
-const NOUN = ['Moosgolem', 'Funkenwichtel', 'Sturmdrache', 'Kristallhirsch', 'Pilzkönig', 'Wellenreiter', 'Aschephönix',
-  'Laternengeist', 'Kartenmagier', 'Sumpfkröte', 'Himmelswal', 'Schattenfuchs', 'Glutkobold', 'Sternenwanderer',
-  'Rankenritter', 'Nebelotter'];
-
-export function cardName() {
-  return `${ADJ[(Math.random() * ADJ.length) | 0]} ${NOUN[(Math.random() * NOUN.length) | 0]}`;
+/** Name einer gezogenen Karte (auch für alte Speicherstände ohne Karten-ID). */
+export function cardName(card) {
+  return card && card.id != null && CARDS[card.id] ? CARDS[card.id].name : card && card.name;
 }
 
 // ---------- Upgrades ----------
@@ -108,10 +104,24 @@ export function derive(levels) {
 // ---------- Booster öffnen / Graden ----------
 const rnd = (a, b) => a + Math.random() * (b - a);
 
+// Wertfaktor einzelner Karten (z. B. begehrte Mythics) so normiert, dass der Schnitt je Seltenheit gleich bleibt
+const VM_NORM = {};
+for (const r of Object.keys(POOL)) VM_NORM[r] = POOL[r].reduce((a, id) => a + CARDS[id].vm, 0) / POOL[r].length;
+
+// Zieht eine konkrete Karte aus dem Set „Erwachen“. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
 function makeCard(r, s, foil = false) {
-  const card = { r, c: (Math.random() * COLORS.length) | 0, foil, v: RARITY[r].base * rnd(0.8, 1.5) };
+  let id;
+  if (r === 'S') {
+    const pool = Math.random() < 0.3 ? POOL.M : POOL.R;
+    id = pool[(Math.random() * pool.length) | 0];
+  } else {
+    id = POOL[r][(Math.random() * POOL[r].length) | 0];
+  }
+  const def = CARDS[id];
+  const ci = colorIndex(def);
+  const vm = r === 'S' ? 1 : def.vm / VM_NORM[r];
+  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: RARITY[r].base * vm * rnd(0.8, 1.5) };
   if (foil) card.v *= 3;
-  if (r === 'R' || r === 'M' || r === 'S') card.name = cardName();
   return card;
 }
 
@@ -153,6 +163,7 @@ export function newState() {
     stats: { opened: 0, earned: 0, best: null },
     unlocked: false,
     seenIntro: false,
+    album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen
   };
 }
 

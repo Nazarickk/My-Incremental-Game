@@ -1,5 +1,6 @@
-// HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
-import { UPGRADES, CATEGORIES, upgradeCost, derive, fmtMoney, fmtInt, COLORS, RARITY } from './state.js';
+// HUD, Upgrade-Menü, Karten-Enthüllung, Sammelalbum, schwebende Zahlen und Töne.
+import { UPGRADES, CATEGORIES, upgradeCost, derive, fmtMoney, fmtInt, cardName } from './state.js';
+import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -94,34 +95,112 @@ export function floatText(text, x, y, cls = '') {
 }
 
 // ---------- Karten-Enthüllung beim Öffnen ----------
+// Die Karten fächern sich unten auf; der beste Treffer erscheint groß in der Mitte.
 let revealTimer = null;
-export function revealPack(cards) {
+const HIT_TAG = { S: 'SPECIAL ART!', M: 'MYTHIC!', R: 'RARE!' };
+function cardEl(c, cls = '') {
+  const el = document.createElement('div');
+  el.className = `tcg r-${c.r}${c.foil ? ' foil' : ''} ${cls}`;
+  const img = document.createElement('img');
+  img.src = cardUrl(c.id, c.r === 'S');
+  img.alt = cardName(c);
+  img.draggable = false;
+  el.appendChild(img);
+  return el;
+}
+export function revealPack(cards, fresh = new Set()) {
   const box = $('reveal');
   box.innerHTML = '';
   const sorted = cards.slice().sort((a, b) => a.v - b.v);
+  const fan = document.createElement('div');
+  fan.className = 'fan';
+  const n = sorted.length;
   sorted.forEach((c, i) => {
-    const el = document.createElement('div');
-    el.className = `card r-${c.r}${c.foil ? ' foil' : ''}`;
-    el.style.setProperty('--c', COLORS[c.c].hex);
+    const el = cardEl(c, fresh.has(c) ? 'new' : '');
     el.style.setProperty('--i', i);
-    el.style.setProperty('--rot', `${(i - (sorted.length - 1) / 2) * 4}deg`);
-    el.innerHTML = `<i></i><em>${c.r === 'S' ? '★' : c.r}</em>`;
-    box.appendChild(el);
+    el.style.setProperty('--rot', `${(i - (n - 1) / 2) * 3.2}deg`);
+    el.style.setProperty('--x', `${(i - (n - 1) / 2) * 38}px`);
+    if (fresh.has(c)) el.insertAdjacentHTML('beforeend', '<b class="badge">NEU</b>');
+    fan.appendChild(el);
   });
-  box.className = 'show';
-  const best = sorted[sorted.length - 1];
-  if (best.r === 'M' || best.r === 'S' || best.v >= 5) {
-    const tag = best.r === 'S' ? 'SPECIAL ART!' : best.r === 'M' ? 'MYTHIC!' : best.foil ? 'FOIL!' : 'Treffer!';
-    const el = document.createElement('div');
-    el.className = `hit r-${best.r}`;
-    el.innerHTML = `<b>${tag}</b><span>${best.name || RARITY[best.r].name}${best.foil ? ' (Foil)' : ''}</span><strong>${fmtMoney(best.v)}</strong>`;
-    box.appendChild(el);
-    best.r === 'R' ? sfx.rare() : sfx.mythic();
-  } else if (best.r === 'R' && best.v > 2.6) {
-    sfx.rare();
+  box.appendChild(fan);
+  const best = sorted[n - 1];
+  const big = best.r === 'M' || best.r === 'S' || best.r === 'R' || best.foil;
+  if (big) {
+    const wrap = document.createElement('div');
+    wrap.className = `hit r-${best.r}`;
+    const tag = HIT_TAG[best.r] || 'FOIL!';
+    wrap.innerHTML = `<b>${best.foil && best.r !== 'S' ? `${tag.replace('!', '')} FOIL!` : tag}</b>`;
+    wrap.appendChild(cardEl(best, 'big'));
+    wrap.insertAdjacentHTML('beforeend', `<strong>${fmtMoney(best.v)}</strong>`);
+    box.appendChild(wrap);
+    if (best.r === 'M' || best.r === 'S') sfx.mythic(); else sfx.rare();
   }
+  box.className = 'show';
   clearTimeout(revealTimer);
-  revealTimer = setTimeout(() => { box.className = ''; }, best.r === 'M' || best.r === 'S' ? 2200 : 1300);
+  const t = best.r === 'M' || best.r === 'S' ? 3200 : big ? 2400 : 1600;
+  revealTimer = setTimeout(() => { box.className = ''; }, t);
+}
+
+// ---------- Sammelalbum ----------
+const ALBUM_TABS = [
+  { id: 'alle', name: 'Alle', f: () => true },
+  { id: 'glut', name: 'Glut', f: (c) => c.cols.length === 1 && c.cols[0] === 'glut' },
+  { id: 'flut', name: 'Flut', f: (c) => c.cols.length === 1 && c.cols[0] === 'flut' },
+  { id: 'hain', name: 'Hain', f: (c) => c.cols.length === 1 && c.cols[0] === 'hain' },
+  { id: 'licht', name: 'Licht', f: (c) => c.cols.length === 1 && c.cols[0] === 'licht' },
+  { id: 'schatten', name: 'Schatten', f: (c) => c.cols.length === 1 && c.cols[0] === 'schatten' },
+  { id: 'multi', name: 'Mehrfarbig & Farblos', f: (c) => c.cols.length !== 1 },
+  { id: 'special', name: 'Special Art', special: true, f: (c) => c.r === 'R' || c.r === 'M' },
+];
+let albumTab = 'alle';
+let albumState = null;
+export function initAlbum(onClose) {
+  $('album-close').onclick = onClose;
+  $('album-zoom').onclick = () => $('album-zoom').classList.remove('show');
+  const tabs = $('album-tabs');
+  for (const t of ALBUM_TABS) {
+    const b = document.createElement('button');
+    b.textContent = t.name; b.dataset.tab = t.id;
+    b.onclick = () => { albumTab = t.id; renderAlbum(); };
+    tabs.appendChild(b);
+  }
+}
+export function openAlbum(st) {
+  albumState = st;
+  $('album').classList.add('show');
+  renderAlbum();
+}
+export function closeAlbum() {
+  $('album').classList.remove('show');
+  $('album-zoom').classList.remove('show');
+}
+function renderAlbum() {
+  const album = albumState.album || {};
+  const tab = ALBUM_TABS.find((t) => t.id === albumTab);
+  for (const b of $('album-tabs').children) b.classList.toggle('on', b.dataset.tab === albumTab);
+  const found = CARDS.filter((c) => album[c.id]).length;
+  const specials = CARDS.filter((c) => album[`s${c.id}`]).length;
+  const specialTotal = CARDS.filter((c) => c.r === 'R' || c.r === 'M').length;
+  $('album-count').textContent = `${found} / ${CARDS.length} Karten · ${specials} / ${specialTotal} Special Arts`;
+  const grid = $('album-grid');
+  grid.innerHTML = '';
+  for (const c of CARDS.filter(tab.f)) {
+    const key = tab.special ? `s${c.id}` : String(c.id);
+    const n = album[key] || 0;
+    const el = document.createElement('div');
+    el.className = `slot r-${tab.special ? 'S' : c.r}${n ? '' : ' empty'}`;
+    if (n) {
+      el.innerHTML = `<img src="${cardUrl(c.id, tab.special)}" alt="" draggable="false"><span>×${fmtInt(n)}</span>`;
+      el.onclick = () => {
+        $('album-zoom').innerHTML = `<img src="${cardUrl(c.id, tab.special)}" alt="">`;
+        $('album-zoom').classList.add('show');
+      };
+    } else {
+      el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${RARITY_NAMES[c.r][0]}</span>`;
+    }
+    grid.appendChild(el);
+  }
 }
 
 // ---------- Upgrade-Menü ----------

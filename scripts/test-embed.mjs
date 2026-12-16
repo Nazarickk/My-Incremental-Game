@@ -1,0 +1,70 @@
+// Prüft die eingebettete Fassung im echten Playtester, mit dessen Sicherheits-Headern (CSP usw.).
+// Aufruf: node scripts/test-embed.mjs <Pfad zur Playtester-HTML, z. B. ../mtg-playtester/docs/index.html>
+// Braucht Playwright (require('playwright')) und vorher `npm run build`.
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const page0 = process.argv[2];
+if (!page0) { console.error('Pfad zur Playtester-HTML fehlt'); process.exit(2); }
+const CSP = [
+  "default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com", "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://api.scryfall.com https://mi3kk1.github.io https://raw.githubusercontent.com",
+  "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join('; ');
+const embed = readFileSync('dist/tcg-madness-embed.js', 'utf8');
+const html = readFileSync(page0, 'utf8').replace('</body>', () => `<script>${embed}</script></body>`);
+const srv = createServer((q, s) => {
+  s.writeHead(q.url === '/' ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin' });
+  s.end(q.url === '/' ? html : '');
+}).listen(0);
+const url = `http://127.0.0.1:${srv.address().port}/`;
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const problems = [];
+page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|Failed to load resource/.test(m.text())) problems.push(m.text()); });
+page.on('pageerror', (e) => problems.push(String(e)));
+page.on('securitypolicyviolation', () => {});
+await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error('CSP: ' + e.violatedDirective + ' ' + e.blockedURI)));
+let fail = 0;
+const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) fail++; };
+
+await page.goto(url);
+await page.waitForTimeout(800);
+check(await page.evaluate(() => typeof TCGMadness === 'object' && !TCGMadness.isOpen), 'Lader da, Spiel zu');
+await page.keyboard.press('F12');
+await page.waitForTimeout(2500);
+check(await page.evaluate(() => TCGMadness.isOpen && !!document.getElementById('tcg-madness')?.shadowRoot.getElementById('game')), 'F12 öffnet das Spiel im Shadow DOM');
+check(await page.evaluate(() => !document.getElementById('hud') && !document.getElementById('game')), 'keine Spiel-IDs in der Seite');
+await page.screenshot({ path: process.env.SHOT || '/tmp/test-embed-offen.png' });
+// Taste "?" öffnet sonst die Tastenhilfe des Playtesters: darf bei offenem Spiel nicht ankommen
+const before = await page.evaluate(() => document.body.innerText.length);
+await page.keyboard.press('Shift+Slash');
+await page.keyboard.press('KeyM');
+await page.waitForTimeout(300);
+check(await page.evaluate((b) => document.body.innerText.length === b, before), 'Tasten gehen nicht an den Playtester');
+const g = () => page.evaluate(() => { const t = TCGMadness._game; return t && { floor: t.st.floor, money: t.st.money }; });
+check(!!(await g()), 'Spielzustand erreichbar');
+// Etagenwechsel ohne Neuladen der Seite
+await page.evaluate(() => { window.__marker = 1; const t = TCGMadness._game; t.st.reached = Math.max(t.st.reached, 1); t.travel(1); });
+await page.waitForTimeout(3000);
+check(await page.evaluate(() => window.__marker === 1 && TCGMadness.isOpen), 'Etagenwechsel lädt die Seite nicht neu');
+check((await g())?.floor === 1, 'Spiel steht danach im 1. Stock');
+await page.evaluate(() => { TCGMadness._game.st.money = 12345; });
+await page.keyboard.press('F12');
+await page.waitForTimeout(300);
+check(await page.evaluate(() => !TCGMadness.isOpen && !document.getElementById('tcg-madness')), 'F12 schließt und räumt auf');
+const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('pack') || k.includes('tcg')));
+check(keys.length > 0 && keys.every((k) => k.startsWith('ctt.tcgm.')), 'Spielstand nur unter ctt.tcgm.* (' + keys.join(', ') + ')');
+await page.keyboard.press('F12');
+await page.waitForTimeout(2500);
+const s = await g();
+check(s && s.floor === 1 && s.money >= 12345, 'Wieder öffnen lädt den Spielstand');
+check(await page.evaluate(() => JSON.stringify(TCGMadness.exportSave()).includes('packrush')), 'exportSave liefert den Spielstand');
+check(problems.length === 0, 'keine Fehler/CSP-Verstöße' + (problems.length ? ': ' + problems.slice(0, 5).join(' | ') : ''));
+await browser.close();
+srv.close();
+process.exit(fail ? 1 : 0);

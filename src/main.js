@@ -430,6 +430,7 @@ window.addEventListener('keydown', (e) => {
       } else build.startBelt();
     }
     if (e.code === 'KeyR' && !build.active) ripInHand();
+    if (e.code === 'Delete' && !build.active) askReset();
     if (build.active) {
       if (e.code === 'KeyR') build.rotate();
       if (e.code === 'KeyQ') build.cancel();
@@ -598,13 +599,24 @@ function toggleMenu(force) {
     requestLock();
   }
 }
-ui.initMenu(buy, () => toggleMenu(false), () => {
+/** Spielstand komplett zurücksetzen (Menü-Knopf oder vorübergehend Entf außerhalb des Bau-Modus). */
+function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
   st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
   ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
-}, () => st, {
+}
+// Entf (außerhalb des Bau-Modus): Sicherheitsabfrage, ein zweites Entf innerhalb von 4 s setzt zurück
+let resetArmedUntil = 0;
+function askReset() {
+  const now = performance.now();
+  if (now < resetArmedUntil) { resetArmedUntil = 0; resetGame(); return; }
+  resetArmedUntil = now + 4000;
+  ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
+  ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
+}
+ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   travel: (f) => travel(f),
   touchGrass: () => touchGrass(),
   floorInfo: () => floorInfo(),

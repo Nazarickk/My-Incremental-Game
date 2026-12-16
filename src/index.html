@@ -88,6 +88,19 @@
   .up-desc span { color: #2f9e7a; }
   .up button { font: inherit; font-weight: 900; font-size: 16px; padding: 6px; border: 3px solid var(--ink); border-radius: 10px; background: var(--pop); cursor: pointer; }
   .up button:disabled { background: #ddd; cursor: default; }
+  #tabs button { position: relative; }
+  #tabs button.dot i { position: absolute; top: -6px; right: -6px; width: 12px; height: 12px; border-radius: 50%; background: #ff4f7b; border: 2px solid var(--ink); }
+  #buy-amount { display: flex; gap: 4px; }
+  #buy-amount button { font: inherit; font-weight: 800; padding: 3px 9px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; cursor: pointer; }
+  #buy-amount button.on { background: var(--mint); }
+  .up { position: relative; }
+  .up.key { background: linear-gradient(135deg, #fff6d6, #ffe0f5); border-width: 4px; }
+  .up.key.can { background: linear-gradient(135deg, #fff2a8, #ffc8ec); box-shadow: 0 0 0 3px #ffd84a; }
+  .up .badge { position: absolute; top: -11px; left: 10px; font-size: 11px; font-weight: 900; letter-spacing: .06em; background: #ff4f7b; color: #fff; border: 2px solid var(--ink); border-radius: 8px; padding: 1px 6px; }
+  .up.locked { background: #eee; border-style: dashed; opacity: .75; }
+  .up.locked .up-desc { font-weight: 700; opacity: .8; }
+  .up-mile { position: relative; font-size: 12px; font-weight: 800; color: #7a4fd0; background: #efe6ff; border-radius: 6px; padding: 2px 6px; overflow: hidden; }
+  .up-mile i { position: absolute; left: 0; bottom: 0; height: 3px; background: #7a4fd0; }
   #menu footer { display: flex; justify-content: space-between; margin-top: 12px; }
   #menu footer button { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; }
   #menu-close { background: var(--pop) !important; }
@@ -109,7 +122,7 @@
   <div id="crosshair"></div>
   <div id="prompt"></div>
   <div id="hands" class="panel">Hände frei</div>
-  <div id="help" class="panel">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>U oder Tab: Upgrades</div>
+  <div id="help" class="panel">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>Rechtsklick / R: Packs in der Hand aufreißen<br>U oder Tab: Upgrades</div>
   <div id="reveal"></div>
 </div>
 
@@ -118,14 +131,14 @@
     <h1>TCG Madness</h1>
     <p>Dein erster Tag im Kartenladen. Das Erdgeschoss ist voll mit <b>10.000 Booster-Packs</b>. Deine Aufgabe: alles aufmachen.</p>
     <div class="steps"><div>1 · Regal</div><div>2 · Öffnungstisch</div><div>3 · Grading</div><div>4 · Schacht = Geld</div></div>
-    <p>Hol Packs aus dem Regal, reiß sie am Tisch auf, nimm die Karten aus der Ablage, grade sie und wirf sie in den Schacht. Mit dem Geld kaufst du Upgrades und später Helfer. Bei 98 % geht die Tür zum 1. Stock auf.</p>
+    <p>Hol Packs aus dem Regal, reiß sie mit Rechtsklick in der Hand auf und wirf die Karten in den Schacht. Mit dem Geld kaufst du Upgrades: Staubsauger, Öffner-Arm, Grading-Tisch, Helfer und vieles mehr. Bei 98 % geht die Tür zum 1. Stock auf.</p>
     <button id="start-btn" class="btn">Schicht beginnen</button>
   </div>
 </div>
 <div id="pause" class="overlay"><div class="panel">Pause – klicken zum Weiterspielen</div></div>
 <div id="menu" class="overlay">
   <div class="panel">
-    <header><h2>Upgrades</h2><div id="menu-money"></div></header>
+    <header><h2>Upgrades</h2><div id="buy-amount"></div><div id="menu-money"></div></header>
     <div id="tabs"></div>
     <div id="upgrades"></div>
     <footer><button id="menu-reset">Spielstand zurücksetzen</button><button id="menu-close">Weiter (U)</button></footer>

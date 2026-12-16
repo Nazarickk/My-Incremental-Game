@@ -13,6 +13,12 @@ const pick = (a) => a[(Math.random() * a.length) | 0];
 const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false });
 const shadowGeo = new THREE.CircleGeometry(0.34, 24);
 
+// Figuren werfen echte Schatten (Grafik „Hoch“ und „Schnell“), der weiche Fleck darunter bleibt als Kontaktschatten
+function castShadows(g) {
+  g.traverse((o) => { if (o.isMesh && o.material !== shadowMat && !o.material.transparent) o.castShadow = true; });
+  return g;
+}
+
 function blobShadow(parent) {
   const s = new THREE.Mesh(shadowGeo, shadowMat);
   s.rotation.x = -Math.PI / 2;
@@ -177,7 +183,7 @@ export function makePerson(opts = {}) {
 
   g.userData.rig = { legL, legR, armL, armR, head, body, carry, bodyY: 0.92, headY: 1.71 };
   g.userData.t = Math.random() * 10;
-  return g;
+  return castShadows(g);
 }
 
 /** Regal-Roboter: Lager-Roboter mit Rädern, Greifarmen und Display-Gesicht. */
@@ -225,7 +231,7 @@ export function makeRobot() {
   const carry = new THREE.Group(); carry.position.set(0, 0.82, 0.05); g.add(carry);
   g.userData.rig = { body, bulb, armL, armR, carry, robot: true };
   g.userData.t = Math.random() * 10;
-  return g;
+  return castShadows(g);
 }
 
 /** Animation: Laufen (moving) oder Arbeiten (working). */

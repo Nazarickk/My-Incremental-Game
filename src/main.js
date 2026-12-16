@@ -26,7 +26,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Filmischer Look: weiche Schatten, Tone-Mapping, Spiegelungen über eine Raum-Umgebung
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -34,39 +34,62 @@ renderer.shadowMap.needsUpdate = true;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdfe9f0);
 // leichter Dunst, damit die 80 m lange Halle Tiefe bekommt
-scene.fog = new THREE.Fog(0xd9dfe3, 30, 85);
+scene.fog = new THREE.Fog(0xd9dfe3, 32, 88);
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = 0.2;
   pmrem.dispose();
 }
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 95);
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xfff8ee, 0x8a7560, 0.75));
-// „Deckenlicht“: weiche Hauptlichtquelle von schräg oben. Der Schattenbereich (28 × 24 m) wandert mit dem Spieler mit.
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
-const SUN_OFFSET = new THREE.Vector3(3, 12, 4);
+// Grundhelligkeit bewusst niedriger als früher: sonst überstrahlt sie alle Schatten
+const hemi = new THREE.HemisphereLight(0xfff6e8, 0x6e5a48, 0.24);
+scene.add(hemi);
+// „Deckenlicht“: kräftige Hauptlichtquelle schräg von vorne oben. Die Neigung ist so gewählt, dass
+// Regale, Tische, Helfer und Packs deutlich sichtbare Schatten in die Gänge werfen.
+// Der Schattenbereich wandert mit dem Spieler mit.
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.0);
+const SUN_OFFSET = new THREE.Vector3(5, 12, 10);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
-sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
-sun.shadow.camera.near = 2; sun.shadow.camera.far = 30;
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.02;
-sun.shadow.radius = 4;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.03;
 scene.add(sun);
 scene.add(sun.target);
-// zwei schwache Fülllichter, die mit dem Spieler mitgehen, damit Gesichter und Regale nicht zu dunkel werden
-const fillA = new THREE.PointLight(0xffe6c4, 12, 16, 1.6); scene.add(fillA);
-const fillB = new THREE.PointLight(0xdbeaff, 12, 16, 1.6); scene.add(fillB);
+// zwei schwache Fülllichter, die mit dem Spieler mitgehen, damit Gesichter und Regale nicht absaufen
+const fillA = new THREE.PointLight(0xffe6c4, 3, 12, 1.6); scene.add(fillA);
+const fillB = new THREE.PointLight(0xdbeaff, 2.5, 12, 1.6); scene.add(fillB);
+// Grafikstufen: „Hoch“ = scharfe, weite Echtzeitschatten + Umgebungsverdeckung, „Schnell“ =
+// keine Echtzeitschatten, kein AO, einfache Pixeldichte. Das gebackene Bodenlicht (Lichtkegel, Kontaktschatten) gibt es immer.
+const GFX = {
+  high: { map: 4096, half: 22, snap: 2, radius: 3, pixel: 2, ao: true },
+  low: { map: 0, half: 13, snap: 3, radius: 1, pixel: 1, ao: false },
+};
+let gfx = GFX.high;
+let lastSnap = '';
 function followLights(p) {
-  // in 2-m-Schritten nachziehen, damit die Schatten nicht flimmern
-  const sx = Math.round(p.x / 2) * 2, sz = Math.round(p.z / 2) * 2;
+  // in festen Schritten nachziehen, damit die Schatten nicht flimmern
+  const sx = Math.round(p.x / gfx.snap) * gfx.snap, sz = Math.round(p.z / gfx.snap) * gfx.snap;
   sun.position.set(sx + SUN_OFFSET.x, SUN_OFFSET.y, sz + SUN_OFFSET.z);
   sun.target.position.set(sx, 0, sz);
   fillA.position.set(p.x - 6, 3.6, p.z + 2);
   fillB.position.set(p.x + 6, 3.6, p.z - 2);
+  const key = sx + ',' + sz;
+  if (key !== lastSnap) { lastSnap = key; renderer.shadowMap.needsUpdate = true; }
+}
+function applyGfx() {
+  gfx = hiQuality ? GFX.high : GFX.low;
+  const sc = sun.shadow;
+  sun.castShadow = gfx.map > 0; // „Schnell“: keine Echtzeitschatten (nur gebackene Boden- und Figurenschatten)
+  if (gfx.map && sc.mapSize.x !== gfx.map) { sc.mapSize.set(gfx.map, gfx.map); sc.map?.dispose(); sc.map = null; }
+  sc.camera.left = -gfx.half; sc.camera.right = gfx.half;
+  sc.camera.top = gfx.half; sc.camera.bottom = -gfx.half;
+  sc.camera.near = 2; sc.camera.far = 40;
+  sc.camera.updateProjectionMatrix();
+  sc.radius = gfx.radius;
+  lastSnap = '';
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, gfx.pixel));
+  renderer.shadowMap.needsUpdate = true;
 }
 
 // Nachbearbeitung: Umgebungsverdeckung (dunkle Ecken, Kontaktschatten) für einen realistischeren Look.
@@ -90,6 +113,7 @@ composer.addPass(gtao);
 composer.addPass(new OutputPass());
 let hiQuality = true;
 try { hiQuality = localStorage.getItem('tcg-gfx') !== 'low'; } catch (e) { /* egal */ }
+applyGfx();
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -332,7 +356,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') {
     hiQuality = !hiQuality;
     try { localStorage.setItem('tcg-gfx', hiQuality ? 'high' : 'low'); } catch (err) { /* egal */ }
-    ui.toast(hiQuality ? 'Grafik: Hoch (mit Umgebungsverdeckung)' : 'Grafik: Schnell');
+    applyGfx(); resize();
+    ui.toast(hiQuality ? 'Grafik: Hoch (scharfe Schatten, Umgebungsverdeckung)' : 'Grafik: Schnell (ohne Echtzeitschatten und AO)');
   }
   if (e.code === 'KeyE' && started && !menuOpen) use();
   if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
@@ -1541,7 +1566,8 @@ function frame(now) {
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
 
   followLights(player.pos);
-  shadowTick = (shadowTick + 1) % 2;
+  // Schatten neu zeichnen: sofort wenn der Bereich mitwandert, sonst alle 4 Bilder (Helfer, Packs, Stationen)
+  shadowTick = (shadowTick + 1) % 4;
   if (shadowTick === 0) renderer.shadowMap.needsUpdate = true;
   if (hiQuality) composer.render(); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -1549,4 +1575,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };
+window.__tcg = { get st() { return st; }, get hiQuality() { return hiQuality; }, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };

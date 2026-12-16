@@ -42,11 +42,11 @@ import { gradeMult } from './upgrades.js';
 // ---------- Einrichtung (frei platzierbar) ----------
 // Gekaufte Stationen landen im Lager und werden im Bau-Modus [B] aufgestellt.
 export const FURNITURE = [
-  { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 2.4, max: 5,
+  { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 2.4, max: 5, caps: [1, 2, 3, 4, 5],
     desc: 'Platz für 5 Öffner, eigener Packstapel und eigene Ablage' },
-  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.6, max: 3,
+  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.6, max: 3, caps: [0, 1, 2, 3, 3],
     desc: 'Weiterer Abladeplatz für Regal-Roboter, bis zu 3 Förderbänder zu den Tischen' },
-  { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 2.4, max: 4,
+  { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 2.4, max: 4, caps: [1, 2, 3, 4, 4],
     desc: 'Platz für 4 Graderinnen, eigener Stapel fertiger Karten' },
 ];
 

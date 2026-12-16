@@ -5,7 +5,7 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES } from './upgrades.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf } from './upgrades.js';
 import { buildWorld, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem } from './layout.js';
 import { NavGrid } from './nav.js';
@@ -140,6 +140,7 @@ let S;
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
 const recompute = () => {
+  setReached(st.reached);
   S = derive(st.levels);
   S.floorValue = FLOORS[FLOOR].value;
   S.valueMult *= albumMult(st); // Album-Bonus wirkt auf den Schacht-Erlös
@@ -655,7 +656,8 @@ function buyFurniture(f) {
   }
   const lvl = st.levels[f.id] || 0;
   const cost = upgradeCost(f, lvl);
-  if (lvl >= f.max || st.money < cost) { ui.sfx.nope(); return; }
+  if (lvl >= maxOf(f)) { ui.toast(`${f.name}: mehr gibt es erst auf der nächsten Etage`); ui.sfx.nope(); return; }
+  if (st.money < cost) { ui.sfx.nope(); return; }
   st.money -= cost;
   st.levels[f.id] = lvl + 1;
   st.storage[f.type] = (st.storage[f.type] || 0) + 1;
@@ -720,7 +722,7 @@ function movePlayer(dt) {
   // Beschleunigen und Abbremsen statt sofortiger Geschwindigkeit: wirkt wie ein Körper mit Gewicht
   let wx = 0, wz = 0;
   if (wants) {
-    const speed = running ? 7 : 4.5;
+    const speed = (running ? 7 : 4.5) * (S.walkMult || 1);
     const len = Math.hypot(f, s);
     const ys = Math.sin(player.yaw), yc = Math.cos(player.yaw);
     wx = ((-ys * f + yc * s) / len) * speed;
@@ -1660,6 +1662,7 @@ function cleanLowerFloors(dt) {
 
 function unlockFloor(f) {
   st.reached = f;
+  setReached(f);
   if (!st.floorShelves[f]) st.floorShelves[f] = fullShelvesOf(f);
   ui.refreshMenu();
   if (quiet) return;

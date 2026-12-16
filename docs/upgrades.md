@@ -26,7 +26,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch |
 | Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4) |
 | Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
-| Helfer (erst ab 1. Stock) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 2. Stock Schulung, ab 3. Stock Roboter Mk II, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
+| Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 2. Stock Schulung, ab 3. Stock Roboter Mk II, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
 
 Kartenstapel (Tasche, Ablage, Grading) speichern nur Anzahl und Gesamtwert, damit auch sehr große Etagen mit Millionen Karten flüssig laufen.
 
@@ -46,10 +46,31 @@ Abgestimmt auf ein Erdgeschoss mit etwa 500.000 Packs. Eine Simulation (kauft im
 
 | Etage | Packs | Regale | Kartenwert | Neu freigeschaltet |
 | --- | --- | --- | --- | --- |
-| Erdgeschoss | 500.000 | 500 | ×1 | nur Handarbeit: Hände, Staubsauger, mechanische Hand, Grading, Schacht, Glück |
-| 1. Stock | 5 Mio. | 744 | ×4 | Helfer und Roboter, Automatik-Hand, Industriesauger, Saugroboter (leert untere Etagen), Förderbänder und Sammelstation, Stapelriss, Auktionshaus, Götterpack, Glückssträhne, Autoklick-Handschuh |
-| 2. Stock | 50 Mio. | 962 | ×15 | Reihen-Düse, Hydraulikpresse, Online-Börse, Schulung, Nachtschicht |
-| 3. Stock | 500 Mio. | 1.204 | ×60 | Turbinen-Sauger, Titan-Hand, Roboter Mk II |
-| Dachboden | 5 Mrd. | 1.470 | ×250 | Schwarzes-Loch-Sauger, Helfer-KI |
+| Erdgeschoss | 500.000 | 500 | ×1 | Fokus Handarbeit: Hände, Staubsauger, mechanische Hand, Grading, Schacht, Glück; dazu wenige Helfer (Obergrenzen) |
+| 1. Stock | 5 Mio. | 744 | ×4 | höhere Helfer-Grenzen, Laufschuhe, Kartenfächer, Automatik-Hand, Industriesauger, Saugroboter (leert untere Etagen), Förderbänder und Sammelstation, Stapelriss, Auktionshaus, Götterpack, Glückssträhne, Autoklick-Handschuh |
+| 2. Stock | 50 Mio. | 962 | ×15 | Schnellgriff, Fingerspitzengefühl, Reihen-Düse, Hydraulikpresse, Online-Börse, Schulung, Nachtschicht |
+| 3. Stock | 500 Mio. | 1.204 | ×60 | Meisterhände, Turbinen-Sauger, Titan-Hand, Roboter Mk II |
+| Dachboden | 5 Mrd. | 1.470 | ×250 | Götterhände, Schwarzes-Loch-Sauger, Helfer-KI |
 
 Jede Etage ist eine größere Halle (mehr Regalspalten nach außen, mehr Reihen nach hinten); der vordere Bereich mit Schacht und Stationen ist überall gleich, deshalb nimmt man Stationen und Helfer mit. Die nächste Etage öffnet bei 98 % der höchsten. Gewechselt wird über die Treppe hinten im Laden oder im Upgrade-Menü, Reiter „Etagen“ (das Spiel lädt dabei die neue Halle). Sind alle fünf Etagen leer, erscheint dort das kostenlose letzte Upgrade „Gras anfassen“: Abschluss-Achievement, Spiel gewonnen. Die Balance der oberen Etagen ist eine erste Schätzung.
+
+## Obergrenzen je Etage (Helfer und Einrichtung)
+
+Helfer, ihre Tempo-Upgrades und weitere Stationen gibt es schon im Erdgeschoss, aber nur wenige. Die Grenze hängt von der höchsten erreichten Etage ab (`caps` in `src/upgrades.js` und `src/state.js`). Stufen über der Erdgeschoss-Grenze kosten je Etage ×8 (`FLOOR_PRICE`).
+
+| Upgrade | EG | 1. Stock | 2. Stock | 3. Stock | Dachboden |
+| --- | --- | --- | --- | --- | --- |
+| Regal-Roboter | 2 | 4 | 6 | 8 | 10 |
+| NPC-Öffner | 2 | 4 | 6 | 8 | 10 |
+| NPC-Graderin | 1 | 3 | 5 | 6 | 8 |
+| Förderband-Motor | 3 | 6 | 9 | 12 | 15 |
+| Förderband-Ausbau | – | 1 | 2 | 3 | 4 |
+| Roboter-Turbo, Öffner-Training, Grading-Routine | 5 | 10 | 15 | 20 | 25 |
+| Kaffeemaschine | 5 | 10 | 15 | 22 | 30 |
+| Weitere Öffnungstische | 1 | 2 | 3 | 4 | 5 |
+| Weitere Sammelstationen | – | 1 | 2 | 3 | 3 |
+| Weitere Grading-Stationen | 1 | 2 | 3 | 4 | 4 |
+
+Helfer erscheinen ab 2.000 geöffneten Packs (Kaffeemaschine ab 5.000), damit der Anfang Handarbeit bleibt. Alle Grenzen einer Etage auszureizen kostet grob 2 % (EG), 4 % (1. Stock), 10 % (2. Stock), 37 % (3. Stock) und 210 % (Dachboden) des Grund-Erlöses der Etage ohne Wert-Upgrades; mit Schacht-, Börsen- und Album-Bonus liegt der echte Erlös ein Vielfaches darüber.
+
+Neue Handarbeit je Etage: 1. Stock Laufschuhe (Lauftempo bis ×2) und Kartenfächer (Graden pro Klick bis ×11), 2. Stock Schnellgriff (Greifen/Tragen bis ×11) und Fingerspitzengefühl (Packs gleichzeitig bis ×11, mechanische Hand bis ×6), 3. Stock Meisterhände (alles von Hand bis ×357), Dachboden Götterhände (alles von Hand bis ×1.024).

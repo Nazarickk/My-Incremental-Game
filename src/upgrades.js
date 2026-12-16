@@ -152,7 +152,7 @@ export const UPGRADES = [
   { id: 'sinn', cat: 'glueck', name: 'Sechster Sinn', base: 1500, factor: 1.75, max: 15,
     desc: (s) => `Special Art 1 zu ${n0(1 / s.special)}`, next: (s, n) => `→ 1 zu ${n0(1 / n.special)}` },
   { id: 'kleeblatt', cat: 'glueck', name: 'Vierblättriges Kleeblatt', base: 8000, factor: 2, max: 10, req: { opened: 2000 },
-    desc: (s) => `${pct(s.extraRare, 0)} Chance auf eine zweite Rare`, next: (s, n) => `→ ${pct(n.extraRare, 0)}` },
+    desc: (s) => `${pct(s.extraRare, 0)} Chance auf eine zweite Rare, Bonus-Treffer ${pct(s.bonusHit, 1)} je Uncommon`, next: (s, n) => `→ ${pct(n.extraRare, 0)}, ${pct(n.bonusHit, 1)}` },
   { id: 'goetterpack', cat: 'glueck', name: 'Götterpack', base: 300000, factor: 3, max: 5, req: { opened: 30000, floor: 1 },
     desc: (s) => `${pct(s.godPack, 2)} Chance: alle Karten Rare oder besser`, next: (s, n) => `→ ${pct(n.godPack, 2)}` },
   { id: 'straehne', cat: 'glueck', key: true, name: 'Glückssträhne', base: 800000, req: { up: ['socken', 15], floor: 1 },
@@ -330,10 +330,11 @@ export function derive(levels) {
     rareMult: 1 + 0.1 * L('sammler'),
     chaseMult: L('auktion') ? 2 : 1,
     // Glück
-    mythic: Math.min(0.4, 0.125 * (1 + 0.06 * L('socken'))),
-    foil: Math.min(0.5, (1 / 6) * (1 + 0.06 * L('socken'))),
-    special: (1 / 500) * (1 + 0.2 * L('sinn')),
-    extraRare: Math.min(1, 0.05 * L('kleeblatt')),
+    mythic: Math.min(0.25, 0.125 * (1 + 0.03 * L('socken'))),
+    foil: Math.min(0.3, (1 / 6) * (1 + 0.03 * L('socken'))),
+    special: (1 / 500) * (1 + 0.1 * L('sinn')),
+    extraRare: Math.min(1, 0.03 * L('kleeblatt')),
+    bonusHit: 0.02 * (1 + 0.1 * L('kleeblatt')),
     godPack: 0.001 * L('goetterpack'),
     streak: L('straehne') ? 10 : 0,
     // Helfer
@@ -359,10 +360,11 @@ export function derive(levels) {
 export function luckyStats(s) {
   return {
     ...s,
-    mythic: Math.min(0.9, s.mythic * 2),
-    foil: Math.min(0.95, s.foil * 2),
+    mythic: Math.min(0.5, s.mythic * 2),
+    foil: Math.min(0.6, s.foil * 2),
     special: s.special * 2,
     extraRare: Math.min(1, s.extraRare * 2),
+    bonusHit: s.bonusHit * 2,
     godPack: s.godPack * 2,
   };
 }

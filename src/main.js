@@ -513,6 +513,7 @@ window.addEventListener('keydown', (e) => {
       } else build.startBelt();
     }
     if (e.code === 'KeyR' && !build.active) ripInHand();
+    if (e.code === 'Delete' && !build.active) askReset();
     if (!build.active && /^Digit[1-3]$/.test(e.code)) selectTool(TOOLS[+e.code.slice(5) - 1].id);
     if (build.active) {
       if (e.code === 'KeyR') build.rotate();
@@ -611,7 +612,11 @@ const CHEATS = [
   ['Highlights testen (öffnet ein Pack mit dieser Stufe)', [1, 2, 3, 4, 5].map((t) => [hype.TIERS[t].name.replace('!', ''), () => {
     toggleCheat(false);
     setTimeout(() => { forceTier = t; finishOpen(null, 1); forceTier = null; }, 350);
-  }])],
+  }]).concat([
+    ['Ohne Highlight', () => { toggleCheat(false); setTimeout(() => { forceTier = 0; finishOpen(null, 1); forceTier = null; }, 350); }],
+    ['Doppeltreffer', () => { toggleCheat(false); setTimeout(() => { forceTier = 'multi'; finishOpen(null, 1); forceTier = null; }, 350); }],
+    ['25 Packs auf einmal', () => { toggleCheat(false); setTimeout(() => finishOpen(null, 25), 350); }],
+  ])],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {
       for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
@@ -692,13 +697,24 @@ function toggleMenu(force) {
     requestLock();
   }
 }
-ui.initMenu(buy, () => toggleMenu(false), () => {
+/** Spielstand komplett zurücksetzen (Menü-Knopf oder vorübergehend Entf außerhalb des Bau-Modus). */
+function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
   st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
   ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
-}, () => st, {
+}
+// Entf (außerhalb des Bau-Modus): Sicherheitsabfrage, ein zweites Entf innerhalb von 4 s setzt zurück
+let resetArmedUntil = 0;
+function askReset() {
+  const now = performance.now();
+  if (now < resetArmedUntil) { resetArmedUntil = 0; resetGame(); return; }
+  resetArmedUntil = now + 4000;
+  ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
+  ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
+}
+ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   travel: (f) => travel(f),
   touchGrass: () => touchGrass(),
   floorInfo: () => floorInfo(),
@@ -1175,6 +1191,7 @@ function finishOpen(table, n = 1) {
   const SAMPLE = 120;
   const scale = packs > SAMPLE ? packs / SAMPLE : 1;
   let pityHit = false;
+  const opened = [];
   for (let i = 0; i < Math.min(packs, SAMPLE); i++) {
     const lucky = st.streak > 0;
     if (lucky) st.streak--;
@@ -1182,8 +1199,11 @@ function finishOpen(table, n = 1) {
     const forced = byPlayer && (st.dry || 0) >= PITY;
     const base = lucky ? luckyStats(S) : S;
     let cards = openPack(forced ? { ...base, mythic: 1 } : base);
-    if (forceTier != null && i === 0) {
-      const boost = [{}, { foil: 0.5, extraRare: 0.5 }, { mythic: 1 }, { mythic: 1, foil: 0.9 }, { special: 1 }, { godPack: 1, special: 0.2 }][forceTier];
+    if (forceTier === 'multi' && i === 0) {
+      const hits = (c) => c.filter((x) => x.r === 'R' || x.r === 'M' || x.r === 'S').length;
+      for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack({ ...S, bonusHit: 0.3 });
+    } else if (forceTier != null && i === 0) {
+      const boost = [{ foil: 0, special: 0, mythic: 0, extraRare: 0, bonusHit: 0, godPack: 0 }, { foil: 0.5, extraRare: 0.5 }, { mythic: 1 }, { mythic: 1, foil: 0.9 }, { special: 1 }, { godPack: 1, special: 0.2 }][forceTier];
       for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack({ ...S, ...boost });
     }
     if (byPlayer) {
@@ -1192,7 +1212,21 @@ function finishOpen(table, n = 1) {
     if (S.streak && cards.some((c) => c.r === 'M' || c.r === 'S')) st.streak = S.streak;
     if (cards.god) god = true;
     all.push(...cards);
-    if (!shown || cards.god || Math.max(...cards.map((c) => c.v)) > Math.max(...shown.map((c) => c.v))) shown = cards;
+    if (byPlayer) opened.push(cards);
+  }
+  // Gezeigt wird ein echtes Pack (das zuletzt geöffnete), nicht das beste von vielen: sonst wäre beim
+  // Massen-Öffnen jedes Mal ein Highlight zu sehen. Nur Legendär/Jackpot drängt sich immer nach vorn.
+  // Treffer der übrigen Packs fasst eine kurze Meldung zusammen.
+  let extraHits = null;
+  if (byPlayer) {
+    const tiers = opened.map((c) => hype.tierOf(c, S));
+    let pick = opened.length - 1;
+    tiers.forEach((t, i) => { if (t >= 4 && t > tiers[pick]) pick = i; });
+    shown = opened[pick];
+    if (opened.length > 1) {
+      extraHits = [0, 0, 0, 0, 0, 0];
+      tiers.forEach((t, i) => { if (i !== pick) extraHits[t]++; });
+    }
   }
   // Spieler-Karten ins Inventar; aus NPC-Packs legen die Helfer fürs Album fehlende Karten beiseite
   if (byPlayer) addToInventory(st, all);
@@ -1225,14 +1259,21 @@ function finishOpen(table, n = 1) {
     const record = st.stats.opened > 20 && top.v > (st.stats.bestPull || 0) && (top.r === 'M' || top.r === 'S');
     if (top.v > (st.stats.bestPull || 0)) st.stats.bestPull = top.v;
     const fast = S.openTime < 0.35 || n > 1 || comboN >= 15;
-    if (pityHit) ui.toast('Glücksdruck entladen: Mythic garantiert!', 'good');
     hype.reveal(shown, {
       fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
       onBig: (tier) => bigMoment(tier),
     });
     hype.pity(st.dry || 0, PITY, st.stats.opened > 3);
+    const msgs = pityHit ? ['Glücksdruck entladen: Mythic garantiert!'] : [];
+    let good = pityHit;
+    if (extraHits) {
+      const parts = [5, 4, 3, 2].filter((t) => extraHits[t]).map((t) => `${extraHits[t]}× ${hype.TIERS[t].name.replace('!', '')}`);
+      good = parts.length > 0;
+      msgs.push(`Andere ${opened.length - 1} Packs${scale > 1 ? ' (Stichprobe)' : ''}: ${good ? parts.join(', ') : 'nichts Besonderes'}`);
+    }
     const other = [...fresh].filter((c) => !shown.includes(c));
-    if (other.length) ui.toast(`Neue Karte: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''} · ins Album über Inventar [I]`);
+    if (other.length) msgs.push(`Neue Karte: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''} · ins Album über Inventar [I]`);
+    if (msgs.length) ui.toast(msgs.join(' · '), good ? 'good' : '');
   } else if (fresh.size) ui.toast(`Helfer legen neue Karte beiseite: ${cardName([...fresh].sort((a, b) => b.v - a.v)[0])} · Inventar [I]`);
   else {
     const p = stationPoint(table, [0.2, 0.2], 1.3);

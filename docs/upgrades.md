@@ -25,10 +25,25 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Öffnen | Flinke Finger, Teppichmesser, Greifkraft und Hydraulik (mechanische Hand), Doppelboden; ab 1. Stock Stapelriss, ab 2. Stock Hydraulikpresse, ab 3. Stock Titan-Hand | Mechanische Hand (Werkzeug, Mausrad/3: R reißt alle Packs in der Hand auf einmal auf), Automatik-Hand (ab 1. Stock, reißt von selbst auf, solange die mechanische Hand gewählt ist) |
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch |
 | Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4) |
-| Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
+| Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare, mehr Bonus-Treffer), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
 | Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 2. Stock Schulung, ab 3. Stock Roboter Mk II, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
 
 Kartenstapel (Tasche, Ablage, Grading) speichern nur Anzahl und Gesamtwert, damit auch sehr große Etagen mit Millionen Karten flüssig laufen.
+
+## Seltenheiten und Highlights
+
+Gemessen mit 200.000 simulierten Packs (Stufen wie in `src/hype.js`):
+
+| | Kein Highlight | Guter Zug | Mythic | Episch | Legendär | Jackpot |
+|---|---|---|---|---|---|---|
+| Ohne Glücks-Upgrades | 81 % | 5 % | 10 % | 3,6 % | 0,15 % | 0,06 % |
+| Glück voll ausgebaut | 47 % | 23 % | 20 % | 9 % | 0,35 % | 0,65 % |
+
+- Jedes Pack hat eine Rare. Ist sie gewöhnlich, gibt es **kein Highlight** (schnelles Aufdecken ohne Aufladen).
+- **Bonus-Treffer:** Jeder der 3 Uncommon-Plätze wird mit 2 % zur Rare oder Mythic (Kleeblatt +10 % je Stufe). So hat etwa jedes 16. Pack zwei Treffer (**DOPPELTREFFER**), ganz selten drei.
+- Glückssocken: Mythic 12,5 % bis höchstens 25 %, Foil 16,7 % bis höchstens 30 % (+3 % je Stufe). Sechster Sinn: Special Art 1 zu 500 bis 1 zu 200. Kleeblatt: zweite Rare 3 % je Stufe. Glückssträhne verdoppelt (Mythic höchstens 50 %).
+- Beim Öffnen vieler Packs auf einmal (mechanische Hand, Teppichmesser) wird ein echtes Pack gezeigt, nicht das beste. Nur Legendär und Jackpot drängen sich nach vorn. Treffer der übrigen Packs stehen in einer kurzen Meldung.
+- „Guter Zug“ bei einer Rare heißt jetzt: obere ~10 % der Rare-Preise auf der jeweiligen Etage (vorher war ab dem 1. Stock wegen des Etagen-Wertfaktors jede Rare ein guter Zug).
 
 ## Kartenpreise, Inventar und Album
 

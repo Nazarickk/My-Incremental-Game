@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TCG Madness – Demo</title>
-<meta name="claude:search" content="Spielbare 3D-Demo eines Incremental Games in First-Person-Perspektive. Man läuft durch eine riesige, stilisiert-realistische Kartenladen-Halle mit 500.000 Booster-Packs, reißt Packs in der Hand auf, sammelt 110 Karten im Album, gradet und wirft Karten in einen Schacht für Geld, kauft Upgrades und Helfer und stellt Stationen im Bau-Modus auf. Idle-Game, Clicker, Sammelkarten.">
+<meta name="claude:search" content="Spielbare 3D-Demo eines Incremental Games in First-Person-Perspektive. Man läuft durch eine riesige, stilisiert-realistische Kartenladen-Halle mit 500.000 Booster-Packs, reißt Packs in der Hand auf, sammelt über 1.200 Karten aus der Deckbibliothek des Commander Playtesters im Album, gradet und wirft Karten in einen Schacht für Geld, kauft Upgrades und Helfer und stellt Stationen im Bau-Modus auf. Idle-Game, Clicker, Sammelkarten.">
 <style>
   :root { --ink: #2b2140; --pop: #ffe066; --pink: #ff5d8f; --mint: #7ed6c0; }
   * { box-sizing: border-box; }
@@ -63,7 +63,6 @@
   #reveal.show { opacity: 1; }
   .tcg { position: relative; border-radius: 9px; }
   .tcg img { display: block; width: 100%; height: 100%; border-radius: inherit; }
-  .tcg.foil::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; mix-blend-mode: screen; background: linear-gradient(115deg, transparent 25%, rgba(255,120,220,.45) 38%, rgba(255,255,160,.55) 46%, rgba(120,230,255,.45) 54%, transparent 68%); background-size: 260% 100%; animation: shine 1.6s linear infinite; }
   #reveal .fan { position: absolute; left: 50%; bottom: 140px; width: 0; height: 0; }
   #reveal .fan .tcg { position: absolute; left: -42px; bottom: 0; width: 84px; height: 118px; transform-origin: 50% 260%; transform: translateX(var(--x)) rotate(var(--rot)); box-shadow: 0 4px 0 rgba(43,33,64,.5); animation: deal .4s calc(var(--i) * 35ms) both cubic-bezier(.2,1.4,.5,1); }
   #reveal .fan .tcg.r-R { box-shadow: 0 0 0 3px #ffcf40, 0 0 14px 3px #ffcf40; }
@@ -86,6 +85,7 @@
   #album header, #inventory header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   #album h2, #inventory h2 { margin: 0; font-size: 30px; }
   .hgroup { display: flex; gap: 8px; flex-wrap: wrap; }
+  #album-set { font: inherit; font-weight: 900; cursor: pointer; background: #fff7e6; }
   .pill { font-weight: 900; background: var(--pop); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 12px; }
   .pill.mint { background: var(--mint); }
   #album .hint, #inventory .hint { margin: 8px 0 0; font-weight: 700; font-size: 14px; }
@@ -253,7 +253,7 @@
 </div>
 <div id="album" class="overlay">
   <div class="panel">
-    <header><h2>Sammelalbum – Erwachen</h2><div class="hgroup"><div id="album-bonus" class="pill mint"></div><div id="album-count" class="pill"></div></div></header>
+    <header><h2 id="album-title">Sammelalbum</h2><div class="hgroup"><button id="album-set" class="pill" title="Kartenmotive wechseln: Deckbibliothek (Bilder brauchen Internet) oder eigene Motive (offline). Jedes Set hat sein eigenes Album."></button><div id="album-bonus" class="pill mint"></div><div id="album-count" class="pill"></div></div></header>
     <p class="hint">Karten kommen nicht von selbst ins Album: Leg sie einzeln aus deinem Inventar ein. Jede eingelegte Karte erhöht dauerhaft den Erlös am Schacht, wird dafür aber nicht verkauft.</p>
     <div id="album-tabs"></div>
     <div id="album-grid"></div>

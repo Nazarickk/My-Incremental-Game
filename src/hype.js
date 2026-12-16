@@ -7,7 +7,7 @@
 // 2 MYTHIC · 3 EPISCH (Foil-Mythic, begehrte Mythic, zwei Mythics) · 4 LEGENDÄR (Special Art)
 // 5 JACKPOT (Götterpack, zwei Special Arts, Special Art einer Mythic)
 import { cardName, fmtMoney, RARITY } from './state.js';
-import { CARDS, cardUrl, cardBackUrl } from './cards.js';
+import { CARDS, cardEl, cardBackUrl } from './cards.js';
 import { addFx, raysNode } from './cardfx.js';
 import { tone, noise } from './ui.js';
 
@@ -136,12 +136,9 @@ function init() {
 }
 
 function cardFace(c, cls = '') {
-  const e = document.createElement('div');
-  e.className = `tcg r-${c.r}${c.foil ? ' foil' : ''} ${cls}`.trim();
-  const img = document.createElement('img');
-  img.src = cardUrl(c.id, c.r === 'S'); img.alt = cardName(c); img.draggable = false;
-  e.appendChild(img);
-  return addFx(e);
+  const e = cardEl(c.id, c.r, c.foil, cls);
+  e.querySelector('img').loading = 'eager'; // Enthüllung: sofort laden
+  return e;
 }
 
 function doFlash(color, dur = 0.6) {

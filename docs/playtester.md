@@ -22,8 +22,8 @@ Die Einbindung hält die Sicherheitsarchitektur des Playtesters unverändert ein
 | Regel des Playtesters | Wie TCG Madness sie einhält |
 |---|---|
 | CSP `script-src 'self' 'unsafe-inline'`, kein `unsafe-eval` | Spiel startet als inline `<script>`; kein `eval`, kein `new Function`, keine Worker |
-| `connect-src` nur eigene Seite, Scryfall, GitHub | Das Spiel macht keine Netzwerkzugriffe |
-| `img-src 'self' data: blob: https:` | Alle Grafiken entstehen im Browser (Canvas, data:) |
+| `connect-src` nur eigene Seite, Scryfall, GitHub | Das Spiel macht keine `fetch`/WebSocket-Zugriffe; Bilder laden nur als `<img>` |
+| `img-src 'self' data: blob: https:` | Grafiken entstehen im Browser (Canvas, data:). Kartenbilder sind `<img>`-Links auf `cards.scryfall.io`, genau wie im Playtester selbst |
 | `frame-ancestors 'none'`, `X-Frame-Options: DENY` | Kein iframe, das Spiel läuft im Shadow DOM derselben Seite |
 | Server: nur GET/HEAD, feste Dateiliste, keine Schreibzugriffe | Keine neue Route, kein Upload, keine Server-Speicherung |
 | Ein Script-Scope für engine.js und ui.js | Spielcode in eigener IIFE, nur `TCGMadness` ist global |

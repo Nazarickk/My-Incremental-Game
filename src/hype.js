@@ -30,7 +30,8 @@ export function tierOf(cards, s = {}) {
   if (S.length) return 4;
   if (M.length >= 2 || M.some((c) => c.foil || CARDS[c.id].vm >= 2.5)) return 3;
   if (M.length) return 2;
-  const rareTop = RARITY.R.base * (s.rareMult || 1) * 1.38; // obere ~25 % der Rare-Preisspanne
+  // obere ~10 % der Rare-Preisspanne; Etagen-Wertfaktor mitrechnen, sonst wäre ab dem 1. Stock jede Rare „gut“
+  const rareTop = RARITY.R.base * (s.rareMult || 1) * (s.floorValue || 1) * 1.29;
   if (R.length >= 2 || R.some((c) => c.foil || c.v >= rareTop)) return 1;
   return 0;
 }
@@ -86,6 +87,7 @@ const CSS = `
 #hype .hit .title { display: inline-block; padding: 4px 18px; font-size: 30px; font-weight: 900; color: #fff; background: var(--tc); border: 4px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); -webkit-text-stroke: 1px var(--ink); letter-spacing: 1px; }
 #hype .hit .name { display: block; margin-top: 2px; font-size: 15px; font-weight: 900; color: #fff; text-shadow: 0 2px 0 var(--ink), 0 0 6px var(--ink); }
 #hype .hit .val { display: inline-block; margin-top: 4px; padding: 3px 14px; font-size: 24px; font-weight: 900; color: var(--ink); background: var(--pop); border: 4px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); font-variant-numeric: tabular-nums; }
+#hype .hit .multi { display: block; margin: 4px auto 0; width: max-content; padding: 1px 10px; font-size: 15px; font-weight: 900; color: var(--ink); background: #7ed6c0; border: 3px solid var(--ink); border-radius: 10px; }
 #hype .hit .rec { display: block; margin: 6px auto 0; width: max-content; padding: 2px 10px; font-size: 14px; font-weight: 900; color: #fff; background: var(--pink); border: 3px solid var(--ink); border-radius: 10px; animation: hyBlink .5s steps(2) infinite; }
 #hype .hit.t1 .tcg.big { box-shadow: 0 0 0 4px #ffcf40, 0 0 40px 10px rgba(255,207,64,.8); }
 #hype .hit.t2 .tcg.big { box-shadow: 0 0 0 4px #ff7a1a, 0 0 50px 16px rgba(255,122,26,.85); }
@@ -239,6 +241,8 @@ export function reveal(cards, { fresh = new Set(), s = {}, fast = false, record 
     const tt = el('div', 'title', hit);
     if (tier === 5) title.split('').forEach((ch, j) => { const sp = el('span', '', tt); sp.textContent = ch; sp.style.setProperty('--j', j); });
     else tt.textContent = title;
+    const hits = cards.filter((c) => c.r === 'R' || c.r === 'M' || c.r === 'S').length;
+    if (hits >= 2) el('span', 'multi', hit).textContent = hits === 2 ? 'DOPPELTREFFER!' : `${hits}-FACH-TREFFER!`;
     if (tier >= 2) hit.appendChild(raysNode(best.r === 'S' ? 'S' : best.r === 'M' ? 'M' : 'R'));
     hit.appendChild(cardFace(best, 'big sway'));
     const nm = el('span', 'name', hit); nm.textContent = cardName(best);

@@ -87,10 +87,14 @@ function makeCard(r, s, foil = false) {
   return card;
 }
 
+/** Grundchance je Uncommon-Platz auf einen zusätzlichen Treffer (Rare oder Mythic). */
+export const BONUS_HIT = 0.02;
+
 const rareOrMythic = (s) => (Math.random() < s.mythic ? 'M' : 'R');
 
 /**
  * Ein Draft-Booster „Erwachen“: 10 C, 3 U, 1 R/M, ggf. Foil-Bonus und Special Art.
+ * Meist ist die Rare der einzige Treffer (kein Highlight). Selten werden Uncommons zu Bonus-Treffern.
  * Upgrades: zweite Rare (Kleeblatt), Götterpack (alles Rare+). Rückgabe: Karten-Array, `.god` = Götterpack.
  */
 export function openPack(s) {
@@ -111,6 +115,8 @@ export function openPack(s) {
     cards.push(makeCard('C', s));
   }
   if (s.extraRare && Math.random() < s.extraRare) cards[9] = makeCard(rareOrMythic(s), s);
+  // Bonus-Treffer: jeder Uncommon-Platz kann selten zur Rare/Mythic werden, so gibt es auch mal Packs mit mehreren Treffern
+  for (let i = 10; i < 13; i++) if (Math.random() < (s.bonusHit ?? BONUS_HIT)) cards[i] = makeCard(rareOrMythic(s), s);
   if (Math.random() < s.special) cards[(Math.random() * 9) | 0] = makeCard('S', s);
   return cards;
 }

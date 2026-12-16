@@ -687,7 +687,7 @@ export function setTablePile(table, n) {
   table.shown = shown;
   const counts = table.pileMeshes.map(() => 0);
   for (let k = 0; k < shown; k++) counts[table.pileSlots[k][0]]++;
-  table.pileMeshes.forEach((im, i) => { im.count = counts[i]; });
+  table.pileMeshes.forEach((im, i) => { im.count = counts[i]; im.visible = counts[i] > 0; });
 }
 
 export function setCardPile(mesh, n) {

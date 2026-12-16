@@ -30,6 +30,14 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 
 Kartenstapel (Tasche, Ablage, Grading) speichern nur Anzahl und Gesamtwert, damit auch sehr große Etagen mit Millionen Karten flüssig laufen.
 
+## Kartenpreise, Inventar und Album
+
+- Jede Karte hat einen festen Listenpreis je Seltenheit: Common um 0,10 $, Uncommon um 0,50 $, Rare um 5 $, Mythic 15 bis 30 $ (je nach Begehrtheit), Special Art 40 bis 135 $. Foil ×3, Sammlerbörse und Auktionshaus obendrauf.
+- Ein Pack bringt so im Schnitt ~10,40 $ statt früher ~6,30 $. Alle Upgrade- und Einrichtungskosten sind deshalb ×1,6 (`COST_SCALE` in `src/upgrades.js`), das Tempo bleibt gleich.
+- Selbst geöffnete Karten landen im **Inventar** [I], nach Preis sortiert. Ins **Album** [K] kommen sie nur, wenn du sie einzeln einlegst.
+- Jede eingelegte Karte gibt dauerhaft Bonus auf den Schacht-Erlös: Common +0,2 %, Uncommon +0,5 %, Rare +1 %, Mythic +3 %, Special Art +2 %, Foil doppelt. Komplettes Album ≈ +135 %.
+- Schacht und Grading-Tisch halten auf Wunsch je eine Kopie jeder Karte zurück, die im Album noch fehlt. NPC-Öffner legen dir fehlende Karten ebenfalls beiseite.
+
 ## Balance
 
 Abgestimmt auf ein Erdgeschoss mit etwa 500.000 Packs. Eine Simulation (kauft immer das billigste Upgrade, idealisiertes Laufen) braucht rund 45 Minuten bis 98 %, im echten Spiel dürfte es eher 1 bis 1,5 Stunden dauern. Grobe Stationen: Beidhändig und Grading-Tisch nach wenigen Minuten, Staubsauger nach etwa 8, Öffner-Arm nach etwa 20, Auktionshaus nach etwa 40 Minuten. Alles auf Maximum kostet rund 8,7 Mrd. $, das reicht bis in die oberen Etagen. Simulation: Stufen, Kosten und Formeln stehen alle in `src/upgrades.js`.

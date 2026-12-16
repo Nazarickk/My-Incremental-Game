@@ -177,8 +177,12 @@ const FLOOR_NAMES = ['Erdgeschoss', '1. Stock', '2. Stock', '3. Stock', 'Dachbod
 export const byId = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 export const maxOf = (u) => (u.key ? 1 : u.max);
 
+// Kartenpreise (state.js RARITY) bringen im Schnitt ~10,40 $ pro Pack statt früher ~6,30 $.
+// Damit das Tempo gleich bleibt, sind alle Kosten (Upgrades und Einrichtung) um diesen Faktor teurer.
+export const COST_SCALE = 1.6;
+
 export function upgradeCost(u, lvl) {
-  return Math.ceil(u.base * Math.pow(u.factor || 1, lvl));
+  return Math.ceil(u.base * COST_SCALE * Math.pow(u.factor || 1, lvl));
 }
 
 /** Kosten und Anzahl für bis zu `want` Stufen (Infinity = so viele wie bezahlbar). */

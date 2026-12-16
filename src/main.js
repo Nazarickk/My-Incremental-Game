@@ -22,6 +22,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
 import * as hype from './hype.js';
+import * as coll from './collection.js';
+import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
@@ -133,13 +135,14 @@ resize();
 const world = buildWorld(scene);
 
 // ---------- Spielzustand ----------
-let st = load() || freshState();
+let st = ensureCollection(load() || freshState());
 let S;
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
 const recompute = () => {
   S = derive(st.levels);
   S.floorValue = FLOORS[FLOOR].value;
+  S.valueMult *= albumMult(st); // Album-Bonus wirkt auf den Schacht-Erlös
   let v = 0;
   for (let i = 0; i < 200; i++) for (const c of openPack(S)) v += c.v;
   packValue = v / 200;
@@ -387,10 +390,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (cheatOpen) return;
-  if (e.code === 'KeyK' || (e.code === 'Escape' && albumOpen)) {
+  if (e.code === 'KeyK' || e.code === 'KeyI' || (e.code === 'Escape' && albumOpen)) {
     if (!started || (menuOpen && !albumOpen)) return;
     e.preventDefault();
-    toggleAlbum();
+    const want = e.code === 'KeyI' ? 'inv' : e.code === 'KeyK' ? 'album' : null;
+    toggleAlbum(want && albumOpen !== want ? want : false);
     return;
   }
   if (albumOpen) return;
@@ -557,13 +561,25 @@ function use() {
 }
 window.addEventListener('blur', () => keys.clear());
 
+// Sammelalbum [K] und Inventar [I]: albumOpen = 'album' | 'inv' | false
 let albumOpen = false;
-function toggleAlbum(force) {
-  albumOpen = force ?? !albumOpen;
-  menuOpen = albumOpen; // Steuerung pausiert wie im Upgrade-Menü
-  if (albumOpen) { ui.openAlbum(st); if (locked) document.exitPointerLock(); } else { ui.closeAlbum(); if (started) requestLock(); }
+function toggleAlbum(which = false) {
+  coll.closeAlbum(); coll.closeInv();
+  albumOpen = which;
+  menuOpen = !!albumOpen; // Steuerung pausiert wie im Upgrade-Menü
+  if (albumOpen) {
+    if (albumOpen === 'inv') coll.openInv(); else coll.openAlbum();
+    if (locked) document.exitPointerLock();
+  } else if (started) requestLock();
 }
-ui.initAlbum(() => toggleAlbum(false));
+coll.initCollection({
+  ctx: () => ({ st, S }),
+  placed: () => { recompute(); ui.sfx.drop(); doSave(); },
+  switchTo: (w) => toggleAlbum(w),
+  closeAlbum: () => toggleAlbum(false),
+  closeInv: () => toggleAlbum(false),
+  sfx: ui.sfx,
+});
 
 function toggleMenu(force) {
   if (albumOpen || cheatOpen) return;
@@ -811,7 +827,7 @@ function promptFor(t) {
     }
     case 'grading':
       if (!S.grading) return 'Grading-Tisch gesperrt – im Upgrade-Menü (Graden) freischalten';
-      if (st.pocket.n) return `Klick: ${fmtInt(st.pocket.n)} Karten aus der Tasche zum Graden ablegen`;
+      if (releasable(st).n) return `Klick: ${fmtInt(releasable(st).n)} Karten aus dem Inventar zum Graden ablegen`;
       if (s.queue.n) return `Klick: ${fmtInt(Math.min(S.gradePerClick, s.queue.n))} Karten graden (${fmtInt(s.queue.n)} warten)`;
       return `${stationName(st, s)} – bring Karten aus deiner Tasche`;
     case 'graded':
@@ -820,10 +836,12 @@ function promptFor(t) {
       return `Klick: ${fmtInt(s.graded.n)} fertige Karten nehmen → Schacht`;
     case 'chute': {
       const graded = h.kind === 'graded' ? h.value : 0;
-      const n = (h.kind === 'graded' ? h.n : 0) + st.pocket.n;
-      if (!n) return 'Fallrohr-Schacht – hier werden Karten zu Geld';
-      const v = (graded + st.pocket.v) * S.valueMult * bulkMult(n, S);
-      return `Klick: ${fmtInt(n)} Karten einwerfen für ${fmtMoney(v)}`;
+      const rel = releasable(st);
+      const n = (h.kind === 'graded' ? h.n : 0) + rel.n;
+      const keep = rel.held ? ` (${fmtInt(rel.held)} bleiben fürs Album)` : '';
+      if (!n) return rel.held ? `Fallrohr-Schacht · ${fmtInt(rel.held)} Karten hältst du fürs Album zurück [I]` : 'Fallrohr-Schacht – hier werden Karten zu Geld';
+      const v = (graded + rel.v) * S.valueMult * bulkMult(n, S);
+      return `Klick: ${fmtInt(n)} Karten einwerfen für ${fmtMoney(v)}${keep}`;
     }
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
@@ -915,8 +933,8 @@ function interact(fromHold = false) {
       return true;
     case 'grading':
       if (!S.grading) { if (!fromHold) { ui.sfx.nope(); ui.toast('Den Grading-Tisch schaltest du im Upgrade-Menü frei.'); } return false; }
-      if (st.pocket.n) {
-        mergePile(s.queue, st.pocket); ui.sfx.drop();
+      if (releasable(st).n) {
+        mergePile(s.queue, releasePocket(st)); ui.sfx.drop();
         return true;
       }
       if (s.queue.n) {
@@ -937,11 +955,12 @@ function interact(fromHold = false) {
       ui.sfx.grab();
       return true;
     case 'chute': {
-      const n = (h.kind === 'graded' ? h.n : 0) + st.pocket.n;
+      const rel = releasable(st);
+      const n = (h.kind === 'graded' ? h.n : 0) + rel.n;
       if (!n) return false;
-      const v = (h.kind === 'graded' ? h.value : 0) + st.pocket.v;
+      const out = releasePocket(st);
+      const v = (h.kind === 'graded' ? h.value : 0) + out.v;
       cashIn(n, v, true);
-      st.pocket = { n: 0, v: 0 };
       if (h.kind === 'graded') clearHands();
       return true;
     }
@@ -1074,15 +1093,20 @@ function finishOpen(table, n = 1) {
     all.push(...cards);
     if (!shown || cards.god || Math.max(...cards.map((c) => c.v)) > Math.max(...shown.map((c) => c.v))) shown = cards;
   }
-  const into = byPlayer ? st.pocket : table.tray;
-  addCards(into, all);
-  if (scale > 1) { into.n += Math.round(all.length * (scale - 1)); into.v += all.reduce((a, c) => a + c.v, 0) * (scale - 1); }
+  // Spieler-Karten ins Inventar; aus NPC-Packs legen die Helfer fürs Album fehlende Karten beiseite
+  if (byPlayer) addToInventory(st, all);
+  else addCards(table.tray, divertForAlbum(st, all));
+  // Sehr viele Packs: Rest hochgerechnet als Stapel ohne Einzelnachweis (Bulk)
+  if (scale > 1) {
+    const into = byPlayer ? st.pocket : table.tray;
+    into.n += Math.round(all.length * (scale - 1)); into.v += all.reduce((a, c) => a + c.v, 0) * (scale - 1);
+  }
   st.stats.opened += n;
-  // Sammelalbum: jede gezogene Karte zählen (hochgerechnet), neue merken
+  // Gesehen-Zähler (st.album): neue Karten merken. Ins Album legst du sie selbst über das Inventar.
   if (!st.album) st.album = {};
   const fresh = new Set();
   for (const c of all) {
-    const key = c.r === 'S' ? `s${c.id}` : String(c.id);
+    const key = albumKey(c);
     if (!st.album[key]) fresh.add(c);
     st.album[key] = (st.album[key] || 0) + (scale > 1 ? Math.max(1, Math.round(scale)) : 1);
   }
@@ -1107,8 +1131,8 @@ function finishOpen(table, n = 1) {
     });
     hype.pity(st.dry || 0, PITY, st.stats.opened > 3);
     const other = [...fresh].filter((c) => !shown.includes(c));
-    if (other.length) ui.toast(`Neu im Album: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''}`);
-  } else if (fresh.size) ui.toast(`Neu im Album: ${cardName([...fresh].sort((a, b) => b.v - a.v)[0])}`);
+    if (other.length) ui.toast(`Neue Karte: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''} · ins Album über Inventar [I]`);
+  } else if (fresh.size) ui.toast(`Helfer legen neue Karte beiseite: ${cardName([...fresh].sort((a, b) => b.v - a.v)[0])} · Inventar [I]`);
   else {
     const p = stationPoint(table, [0.2, 0.2], 1.3);
     for (const c of all.slice(0, 8)) burstCard(p, COLORS[c.c].hex);

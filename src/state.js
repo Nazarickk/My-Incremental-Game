@@ -1,6 +1,7 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
 import { CARDS, POOL, colorIndex } from './cards.js';
 // Zahlen folgen docs/design.md. Etagen, Packzahlen und Wert-Faktoren stehen in floors.js.
+import { ensureCollection } from './inventory.js';
 import { DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
 import { FLOOR, FLOORS, SAVE_KEY, UNLOCK_SHARE, fullShelves, shelfCount, takeHandoff } from './floors.js';
 
@@ -18,12 +19,14 @@ export const COLORS = [
   { id: 'schatten', name: 'Schatten', hex: '#9b6bff' },
 ];
 
+// Listenpreise je Seltenheit (Durchschnitt). Jede Karte hat einen festen Preis um diesen Wert,
+// Mythics je nach Begehrtheit (vm in cards.js). Foil ×3, Upgrades (Sammlerbörse, Auktionshaus) obendrauf.
 export const RARITY = {
-  C: { name: 'Common', base: 0.05 },
-  U: { name: 'Uncommon', base: 0.2 },
-  R: { name: 'Rare', base: 2 },
-  M: { name: 'Mythic', base: 15 },
-  S: { name: 'Special Art', base: 250 },
+  C: { name: 'Common', base: 0.1 },
+  U: { name: 'Uncommon', base: 0.5 },
+  R: { name: 'Rare', base: 5 },
+  M: { name: 'Mythic', base: 20 },
+  S: { name: 'Special Art', base: 50 },
 };
 
 /** Name einer gezogenen Karte (auch für alte Speicherstände ohne Karten-ID). */
@@ -48,11 +51,22 @@ export const FURNITURE = [
 ];
 
 // ---------- Booster öffnen / Graden ----------
-const rnd = (a, b) => a + Math.random() * (b - a);
 
 // Wertfaktor einzelner Karten (z. B. begehrte Mythics) so normiert, dass der Schnitt je Seltenheit gleich bleibt
 const VM_NORM = {};
 for (const r of Object.keys(POOL)) VM_NORM[r] = POOL[r].reduce((a, id) => a + CARDS[id].vm, 0) / POOL[r].length;
+
+// Feste Streuung je Karte (0,75 bis 1,35), damit nicht jede Common gleich viel kostet
+const spread = (id) => 0.75 + ((id * 37 + 11) % 61) / 100;
+const cents = (v) => Math.max(0.01, Math.round(v * 100) / 100);
+
+/** Listenpreis einer Karte ohne Upgrades. Special Art einer Mythic-Karte kostet doppelt. */
+export function cardPrice(id, r) {
+  const def = CARDS[id];
+  if (r === 'S') return cents(RARITY.S.base * spread(id) * (def.r === 'M' ? 2 : 1));
+  if (r === 'M') return cents(RARITY.M.base * def.vm / VM_NORM.M);
+  return cents(RARITY[r].base * spread(id));
+}
 
 // Zieht eine konkrete Karte aus dem Set „Erwachen“. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
 function makeCard(r, s, foil = false) {
@@ -65,8 +79,7 @@ function makeCard(r, s, foil = false) {
   }
   const def = CARDS[id];
   const ci = colorIndex(def);
-  const vm = r === 'S' ? 1 : def.vm / VM_NORM[r];
-  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: RARITY[r].base * vm * rnd(0.8, 1.5) };
+  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
   if (foil) card.v *= 3;
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
@@ -172,7 +185,10 @@ export function newState() {
     stats: { opened: 0, earned: 0, best: null },
     unlocked: false,
     seenIntro: false,
-    album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen
+    album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen (gesehen)
+    inv: {}, // Inventar: Inventar-Schlüssel → { n, v }, siehe inventory.js
+    binder: {}, // Sammelalbum: Album-Platz → { foil, v } (selbst eingelegt)
+    keepNew: true, // fürs Album fehlende Karten beim Einwerfen zurückhalten
     removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
     belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)
     nextBelt: 0,
@@ -267,6 +283,7 @@ function migrate(data) {
     const arr = st.floorShelves[f];
     if (!Array.isArray(arr) || arr.length !== want) st.floorShelves[f] = fullShelves(f);
   }
+  ensureCollection(st);
   return st;
 }
 

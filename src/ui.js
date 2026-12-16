@@ -1,4 +1,4 @@
-// HUD, Upgrade-Menü, Karten-Enthüllung, Sammelalbum, schwebende Zahlen und Töne.
+// HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
 import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf } from './upgrades.js';
 import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
@@ -68,7 +68,7 @@ export function updateHud(st, s, info) {
   if (h.kind === 'packs') hand = `${fmtInt(h.n)} / ${fmtInt(s.carry)} Packs in der Hand`;
   if (h.kind === 'graded') hand = `${fmtInt(h.n)} gegradete Karten (${fmtMoney(h.value * s.valueMult)})`;
   if (st.inProgress.length) hand += ` · reiße ${fmtInt(st.inProgress.reduce((a, e) => a + e.n, 0))} auf`;
-  if (st.pocket.n) hand += ` · Tasche: ${fmtInt(st.pocket.n)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})`;
+  if (st.pocket.n) hand += ` · Inventar [I]: ${fmtInt(st.pocket.n)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})`;
   if (st.streak > 0) hand += ` · 🍀 Glückssträhne ${st.streak}`;
   $('hands').textContent = hand;
   const b = $('build');
@@ -108,70 +108,8 @@ export function floatText(text, x, y, cls = '') {
   setTimeout(() => el.remove(), 1300);
 }
 
-// ---------- Sammelalbum ----------
-const ALBUM_TABS = [
-  { id: 'alle', name: 'Alle', f: () => true },
-  { id: 'glut', name: 'Glut', f: (c) => c.cols.length === 1 && c.cols[0] === 'glut' },
-  { id: 'flut', name: 'Flut', f: (c) => c.cols.length === 1 && c.cols[0] === 'flut' },
-  { id: 'hain', name: 'Hain', f: (c) => c.cols.length === 1 && c.cols[0] === 'hain' },
-  { id: 'licht', name: 'Licht', f: (c) => c.cols.length === 1 && c.cols[0] === 'licht' },
-  { id: 'schatten', name: 'Schatten', f: (c) => c.cols.length === 1 && c.cols[0] === 'schatten' },
-  { id: 'multi', name: 'Mehrfarbig & Farblos', f: (c) => c.cols.length !== 1 },
-  { id: 'special', name: 'Special Art', special: true, f: (c) => c.r === 'R' || c.r === 'M' },
-];
-let albumTab = 'alle';
-let albumState = null;
-export function initAlbum(onClose) {
-  $('album-close').onclick = onClose;
-  $('album-zoom').onclick = () => $('album-zoom').classList.remove('show');
-  const tabs = $('album-tabs');
-  for (const t of ALBUM_TABS) {
-    const b = document.createElement('button');
-    b.textContent = t.name; b.dataset.tab = t.id;
-    b.onclick = () => { albumTab = t.id; renderAlbum(); };
-    tabs.appendChild(b);
-  }
-}
-export function openAlbum(st) {
-  albumState = st;
-  $('album').classList.add('show');
-  renderAlbum();
-}
-export function closeAlbum() {
-  $('album').classList.remove('show');
-  $('album-zoom').classList.remove('show');
-}
-function renderAlbum() {
-  const album = albumState.album || {};
-  const tab = ALBUM_TABS.find((t) => t.id === albumTab);
-  for (const b of $('album-tabs').children) b.classList.toggle('on', b.dataset.tab === albumTab);
-  const found = CARDS.filter((c) => album[c.id]).length;
-  const specials = CARDS.filter((c) => album[`s${c.id}`]).length;
-  const specialTotal = CARDS.filter((c) => c.r === 'R' || c.r === 'M').length;
-  $('album-count').textContent = `${found} / ${CARDS.length} Karten · ${specials} / ${specialTotal} Special Arts`;
-  const grid = $('album-grid');
-  grid.innerHTML = '';
-  for (const c of CARDS.filter(tab.f)) {
-    const key = tab.special ? `s${c.id}` : String(c.id);
-    const n = album[key] || 0;
-    const el = document.createElement('div');
-    el.className = `slot r-${tab.special ? 'S' : c.r}${n ? '' : ' empty'}`;
-    if (n) {
-      const r = tab.special ? 'S' : c.r;
-      el.appendChild(cardNode(cardUrl(c.id, tab.special), r));
-      el.insertAdjacentHTML('beforeend', `<span>×${fmtInt(n)}</span>`);
-      el.onclick = () => {
-        const z = $('album-zoom');
-        z.innerHTML = '';
-        z.appendChild(attachTilt(cardNode(cardUrl(c.id, tab.special), r, 'zoomcard')));
-        z.classList.add('show');
-      };
-    } else {
-      el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${RARITY_NAMES[c.r][0]}</span>`;
-    }
-    grid.appendChild(el);
-  }
-}
+// Karten-Enthüllung beim Öffnen: siehe hype.js
+// Sammelalbum und Inventar: siehe collection.js
 
 // ---------- Upgrade-Menü ----------
 const de = (t) => t.replace(/(\d)\.(\d)/g, '$1,$2');

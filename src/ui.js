@@ -1,6 +1,6 @@
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
-import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf } from './upgrades.js';
+import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText } from './upgrades.js';
 import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
 import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
 
@@ -172,11 +172,13 @@ function card(u, st, s) {
   const add = u.key ? 1 : Math.max(1, Math.min(max - lvl, amount === Infinity ? 1 : amount));
   const n = derive({ ...st.levels, [u.id]: Math.min(max, lvl + add) });
   const mile = nextMilestone(u, lvl);
+  const capNote = nextCapText(u);
   el.className = 'up' + (u.key ? ' key' : '');
   el.innerHTML = `
     ${u.key ? '<div class="badge">GAMECHANGER</div>' : ''}
-    <div class="up-head"><b>${u.name}</b><small>${u.key ? (maxed ? 'aktiv' : '') : `Stufe ${lvl} / ${max}`}</small></div>
+    <div class="up-head"><b>${u.name}</b><small>${u.key ? (maxed ? 'aktiv' : '') : `Stufe ${lvl} / ${max}${max < fullMax(u) ? ' 🔒' : ''}`}</small></div>
     <div class="up-desc">${de(u.desc(s))} ${maxed || u.key ? '' : `<span>${de(u.next(s, n))}</span>`}</div>
+    ${capNote ? `<div class="up-cap">Etagen-Grenze · ${capNote}</div>` : ''}
     ${mile ? `<div class="up-mile">Meilenstein Stufe ${mile}: Wirkung ×2<i style="width:${((lvl % u.every) / u.every) * 100}%"></i></div>` : ''}
     <button></button>`;
   el.querySelector('button').onclick = () => onBuy(u, u.key ? 1 : amount);
@@ -223,7 +225,8 @@ export function renderMenu(st) {
     el.classList.toggle('can', can);
     const btn = el.querySelector('button');
     btn.disabled = !can;
-    const label = maxed ? (u.key ? 'Gekauft' : 'Maximal') : `${n > 1 ? `+${n} · ` : ''}${fmtMoney(cost)}`;
+    const capped = maxed && !u.key && lvl < fullMax(u);
+    const label = maxed ? (u.key ? 'Gekauft' : capped ? 'Grenze dieser Etage' : 'Maximal') : `${n > 1 ? `+${n} · ` : ''}${fmtMoney(cost)}`;
     if (btn.textContent !== label) btn.textContent = label;
   }
 }
@@ -281,14 +284,14 @@ export function showWin(stats, onClose) {
 // ---------- Reiter „Einrichtung“ ----------
 function renderFurniture(st) {
   const list = $('upgrades');
-  const key = `einrichtung|${JSON.stringify(st.levels)}|${JSON.stringify(st.storage)}|${st.stations.length}`;
+  const key = `einrichtung|${JSON.stringify(st.levels)}|${JSON.stringify(st.storage)}|${st.stations.length}|${st.reached}`;
   if (key !== lastKey) {
     lastKey = key;
     for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
     list.innerHTML = '';
     const note = document.createElement('div');
     note.className = 'up note';
-    note.innerHTML = '<b>Laden einrichten</b><div class="up-desc">Der erste Öffnungstisch kommt automatisch mit dem ersten NPC-Öffner, die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Weitere stellst du selbst auf. Im Laden <b>B</b> drücken: Stationen anklicken zum Versetzen, <b>R</b> dreht, <b>Entf</b> baut Stationen ab und entfernt Deko. Helfer verteilst du im Reiter „Personal“ oder per Klick auf den Helfer.</div>';
+    note.innerHTML = '<b>Laden einrichten</b><div class="up-desc">Der erste Öffnungstisch kommt automatisch mit dem ersten NPC-Öffner, die erste Sammelstation mit dem ersten Regal-Roboter, die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Weitere stellst du selbst auf. Im Erdgeschoss ist nur wenig Platz für Helfer-Stationen, jede neue Etage erlaubt mehr. Im Laden <b>B</b> drücken: Stationen anklicken zum Versetzen, <b>R</b> dreht, <b>Entf</b> baut Stationen ab und entfernt Deko. Helfer verteilst du im Reiter „Personal“ oder per Klick auf den Helfer.</div>';
     list.appendChild(note);
     for (const f of FURNITURE) {
       const lvl = st.levels[f.id] || 0;
@@ -298,8 +301,9 @@ function renderFurniture(st) {
       el.className = 'up';
       el.dataset.fid = f.id;
       el.innerHTML = `
-        <div class="up-head"><b>${f.name}</b><small>${lvl} / ${f.max} gekauft</small></div>
+        <div class="up-head"><b>${f.name}</b><small>${lvl} / ${maxOf(f)} gekauft${maxOf(f) < fullMax(f) ? ' 🔒' : ''}</small></div>
         <div class="up-desc">${f.desc}<br><span>${placed} aufgestellt${stored ? ` · ${stored} im Lager` : ''}</span></div>
+        ${nextCapText(f) ? `<div class="up-cap">Etagen-Grenze · ${nextCapText(f)}</div>` : ''}
         <button class="buy"></button>${stored ? '<button class="place">Jetzt aufstellen</button>' : ''}`;
       el.querySelector('.buy').onclick = () => hooks.buyFurniture(f);
       const pl = el.querySelector('.place');
@@ -310,13 +314,13 @@ function renderFurniture(st) {
   for (const el of list.querySelectorAll('.up[data-fid]')) {
     const f = FURNITURE.find((x) => x.id === el.dataset.fid);
     const lvl = st.levels[f.id] || 0;
-    const maxed = lvl >= f.max;
+    const maxed = lvl >= maxOf(f);
     const cost = upgradeCost(f, lvl);
     const can = !maxed && st.money >= cost;
     el.className = 'up' + (maxed ? ' maxed' : can ? ' can' : '');
     const btn = el.querySelector('.buy');
     btn.disabled = !can;
-    const label = maxed ? 'Maximal' : fmtMoney(cost);
+    const label = maxed ? (lvl < fullMax(f) ? (maxOf(f) ? 'Grenze dieser Etage' : 'Ab 1. Stock') : 'Maximal') : fmtMoney(cost);
     if (btn.textContent !== label) btn.textContent = label;
   }
 }
@@ -333,7 +337,7 @@ function renderCrew(st) {
   if (!crew.length) {
     const el = document.createElement('div');
     el.className = 'up note';
-    el.innerHTML = '<b>Noch keine Helfer</b><div class="up-desc">Helfer gibt es im Reiter „Automatisierung“. Danach teilst du sie hier den Stationen zu.</div>';
+    el.innerHTML = '<b>Noch keine Helfer</b><div class="up-desc">Helfer gibt es im Reiter „Helfer“ (im Erdgeschoss nur wenige, jede Etage erlaubt mehr). Danach teilst du sie hier den Stationen zu.</div>';
     list.appendChild(el);
     return;
   }

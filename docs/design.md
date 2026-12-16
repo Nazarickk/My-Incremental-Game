@@ -51,7 +51,7 @@ Alle Werte sind Startwerte für das erste Set und wachsen mit jedem neuen Set (s
 
 ## Stockwerke und Booster-Sorten
 
-Die Stockwerke sind die große Fortschrittsachse: fünf Etagen, jede eine größere Halle mit zehnmal so vielen Packs wie die darunter und wertvolleren Booster-Sorten. Das nächste Stockwerk öffnet sich erst, wenn 98 % des aktuellen geöffnet sind. Die letzten 2 % räumt später der Saugroboter leer. Upgrades, Stationen und Helfer nimmt man mit; jede Etage schaltet neue Upgrades frei. Im Erdgeschoss gibt es nur Handarbeit (Staubsauger, mechanische Hand), Helfer und Roboter erst ab dem 1. Stock.
+Die Stockwerke sind die große Fortschrittsachse: fünf Etagen, jede eine größere Halle mit zehnmal so vielen Packs wie die darunter und wertvolleren Booster-Sorten. Das nächste Stockwerk öffnet sich erst, wenn 98 % des aktuellen geöffnet sind. Die letzten 2 % räumt später der Saugroboter leer. Upgrades, Stationen und Helfer nimmt man mit; jede Etage schaltet neue Upgrades frei. Im Erdgeschoss liegt der Fokus auf Handarbeit (Staubsauger, mechanische Hand); Helfer, Roboter und weitere Stationen gibt es dort nur in kleiner Zahl. Jede Etage hebt diese Obergrenzen an und bringt neue Handarbeit-Upgrades (Tabelle in docs/upgrades.md).
 
 | Stockwerk | Packs | Booster-Sorten (Platzhalter) | Kartenwert |
 | --- | --- | --- | --- |

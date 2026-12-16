@@ -11,6 +11,7 @@ import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AU
 import { NavGrid } from './nav.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
 import { makeHand } from './hand.js';
+import { makeVacuum, makeMechHand } from './tools.js';
 import { createBuildMode } from './build.js';
 import { createBelts } from './belts.js';
 import { makePerson, makeRobot, animate } from './characters.js';
@@ -143,11 +144,68 @@ const recompute = () => {
   setReached(st.reached);
   S = derive(st.levels);
   S.floorValue = FLOORS[FLOOR].value;
+  applyTool();
   S.valueMult *= albumMult(st); // Album-Bonus wirkt auf den Schacht-Erlös
   let v = 0;
   for (let i = 0; i < 200; i++) for (const c of openPack(S)) v += c.v;
   packValue = v / 200;
 };
+// ---------- Werkzeuge (Hotbar, Mausrad / 1-3) ----------
+// Staubsauger und mechanische Hand sind Werkzeuge: Sie wirken nur, solange sie ausgewählt sind.
+const TOOLS = [
+  { id: 'hand', name: 'Hand', icon: '✋', owned: () => true },
+  { id: 'sauger', name: 'Staubsauger', icon: '🌀', owned: (d) => d.ownVacuum },
+  { id: 'mech', name: 'Mech. Hand', icon: '🦾', owned: (d) => d.ownMech },
+];
+let knownTools = null; // welche Werkzeuge beim letzten Durchlauf schon da waren (für „Neues Werkzeug“-Hinweis)
+let toolSwap = 0; // Wechsel-Animation der Hand
+/** Werte aus derive() je nach ausgewähltem Werkzeug setzen. */
+function applyTool() {
+  if (S.ownVacuum == null) {
+    S.ownVacuum = S.vacuum; S.ownMech = S.mech; S.ownAuto = S.autoOpen;
+  }
+  if (!st.tool || !TOOLS.some((t) => t.id === st.tool && t.owned(S))) st.tool = 'hand';
+  S.tool = st.tool;
+  S.vacuum = st.tool === 'sauger';
+  S.mech = st.tool === 'mech';
+  S.autoOpen = S.mech && S.ownAuto;
+  S.carry = S.vacuum ? S.vacuumCap : S.handCap;
+  S.reach = S.vacuum ? S.vacuumReach : 3.4;
+  const owned = TOOLS.filter((t) => t.owned(S)).map((t) => t.id);
+  if (knownTools) {
+    for (const id of owned) if (!knownTools.includes(id)) {
+      const t = TOOLS.find((x) => x.id === id);
+      setTimeout(() => ui.toast(`Neues Werkzeug: ${t.icon} ${t.name} – mit dem Mausrad oder Taste ${TOOLS.indexOf(t) + 1} auswählen`, 'good'), 0);
+    }
+  }
+  knownTools = owned;
+  renderHotbar();
+}
+function renderHotbar() {
+  const el = document.getElementById('hotbar');
+  if (!el) return;
+  el.innerHTML = TOOLS.map((t, i) => {
+    const own = t.owned(S);
+    const cls = ['slot', own ? '' : 'locked', st.tool === t.id ? 'sel' : ''].join(' ');
+    return `<div class="${cls}"><b>${i + 1}</b><span class="ico">${own ? t.icon : '🔒'}</span><span class="nm">${own ? t.name : '???'}</span></div>`;
+  }).join('');
+}
+function selectTool(id) {
+  const t = TOOLS.find((x) => x.id === id);
+  if (!t || !t.owned(S) || st.tool === id) { if (t && !t.owned(S)) ui.sfx.nope(); return; }
+  st.tool = id;
+  toolSwap = 1;
+  vacuumAcc = 0;
+  applyTool();
+  ui.sfx.grab();
+}
+function cycleTool(dir) {
+  const owned = TOOLS.filter((t) => t.owned(S));
+  if (owned.length < 2) return;
+  const i = owned.findIndex((t) => t.id === st.tool);
+  selectTool(owned[(i + dir + owned.length) % owned.length].id);
+}
+
 recompute();
 // Fortschritt der aktuellen Etage (Packs übrig), nur bei Bedarf neu gezählt
 let leftHere = floorLeft(st, FLOOR);
@@ -246,6 +304,11 @@ for (let i = 0; i < 8; i++) {
 const heldCards = part(new THREE.BoxGeometry(0.08, 1, 0.11), toon(0xfbf7ee, { roughness: 0.6 }), [0, 0.04, -0.01], 0, view);
 heldCards.rotation.set(0.25, 0.25, 0.08);
 heldCards.visible = false;
+// Werkzeuge (per Mausrad gewählt): Staubsauger in der Hand, mechanische Hand darüber
+const vacuumModel = makeVacuum(); vacuumModel.scale.setScalar(0.5); vacuumModel.position.set(-0.02, -0.05, 0.02); vacuumModel.rotation.set(0.1, 0.12, 0.05); view.add(vacuumModel);
+const mechModel = makeMechHand(); mechModel.scale.setScalar(0.8); mechModel.position.set(-0.1, 0.0, -0.02); mechModel.rotation.set(0.35, 0.35, 0.1); view.add(mechModel);
+vacuumModel.visible = false; mechModel.visible = false;
+let sucking = 0; // > 0, solange der Sauger zieht
 view.traverse((o) => { o.renderOrder = 10; o.castShadow = false; o.userData.noAO = true; });
 // Lichtblitz aus dem Pack in der Hand (Farbe je Treffer-Stufe)
 const handLight = new THREE.PointLight(0xffffff, 0, 4, 1.5);
@@ -266,6 +329,26 @@ function updateViewmodel(dt, moving) {
   view.position.x = 0.26 + Math.sin(player.phase) * 0.012 * amt + Math.max(-0.04, Math.min(0.04, player.swayX));
   view.rotation.z = -Math.sin(player.phase) * 0.03 * amt + Math.max(-0.1, Math.min(0.1, player.swayX * 2));
   view.rotation.x = Math.max(-0.08, Math.min(0.08, player.swayY * 2));
+  // Werkzeugwechsel: Hand kurz nach unten aus dem Bild und mit dem neuen Werkzeug wieder hoch
+  toolSwap = Math.max(0, toolSwap - dt * 4);
+  view.position.y -= Math.sin(toolSwap * Math.PI) * 0.12;
+  vacuumModel.visible = S.vacuum;
+  mechModel.visible = S.mech;
+  sucking = Math.max(0, sucking - dt);
+  if (S.vacuum) {
+    const sv = sucking > 0 ? 1 : 0;
+    vacuumModel.position.x = -0.02 + (Math.random() - 0.5) * 0.004 * sv;
+    vacuumModel.position.y = -0.05 + (Math.random() - 0.5) * 0.004 * sv;
+    const vf = Math.min(1, st.hands.kind === 'packs' ? st.hands.n / Math.max(1, S.carry) : 0);
+    vacuumModel.userData.fill.scale.y = Math.max(0.02, vf);
+    vacuumModel.userData.fill.visible = vf > 0;
+  }
+  if (S.mech) {
+    const busy = st.inProgress.some((e) => e.mech);
+    const close = busy ? 0.6 + Math.sin(performance.now() / 40) * 0.15 : 0;
+    for (const c of mechModel.userData.claws) c.rotation.x += (close - c.rotation.x) * Math.min(1, dt * 14);
+    mechModel.userData.head.position.y = 0.12 - (busy ? 0.03 : 0);
+  }
   handLightE = Math.max(0, handLightE - dt * 2.2);
   handLight.intensity = handLightE * handLightE * 18;
   const h = st.hands;
@@ -431,6 +514,7 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.code === 'KeyR' && !build.active) ripInHand();
     if (e.code === 'Delete' && !build.active) askReset();
+    if (!build.active && /^Digit[1-3]$/.test(e.code)) selectTool(TOOLS[+e.code.slice(5) - 1].id);
     if (build.active) {
       if (e.code === 'KeyR') build.rotate();
       if (e.code === 'KeyQ') build.cancel();
@@ -504,6 +588,11 @@ const CHEATS = [
       st.stats.opened += n;
     }],
   ]],
+  ['Werkzeuge', [
+    ['Staubsauger + mech. Hand geben', () => { st.levels.sauger = 1; st.levels.arm = 1; recompute(); }],
+    ['Automatik-Hand geben', () => { st.levels.arm = 1; st.levels.automatik = 1; recompute(); }],
+    ['Handgröße +5 Stufen', () => { st.levels.korb = Math.min(30, (st.levels.korb || 0) + 5); recompute(); }],
+  ]],
   ['Etagen', [
     ['Nächste Etage freischalten', () => { if (st.reached < LAST_FLOOR) unlockFloor(st.reached + 1); }],
     ['Alle Etagen freischalten', () => { while (st.reached < LAST_FLOOR) unlockFloor(st.reached + 1); }],
@@ -559,6 +648,15 @@ function updateCheatInfo() {
 }
 document.getElementById('cheat-close').onclick = () => toggleCheat(false);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// Mausrad: Werkzeug wechseln (Hand, Staubsauger, mechanische Hand)
+let wheelAt = 0;
+window.addEventListener('wheel', (e) => {
+  if (!started || menuOpen || albumOpen || cheatOpen || build.active || !e.deltaY) return;
+  const now = performance.now();
+  if (now - wheelAt < 120) return; // Touchpads feuern viele kleine Ereignisse
+  wheelAt = now;
+  cycleTool(e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
 
 /** Klick / E: im Bau-Modus platzieren, sonst benutzen. */
 function use() {
@@ -810,7 +908,7 @@ function screenOf(obj, dy = 1.3) {
 
 const KIND_NAME = { robot: 'Regal-Roboter', opener: 'Öffner', grader: 'Graderin' };
 
-const ripHint = () => (S.autoOpen ? 'Automatik-Hand reißt auf' : S.mech ? 'R / Rechtsklick: mechanische Hand reißt alle auf' : 'Rechtsklick / R: aufreißen');
+const ripHint = () => (S.autoOpen ? 'Automatik-Hand reißt auf' : S.mech ? 'R / Rechtsklick: mechanische Hand reißt alle auf' : S.ownMech ? 'Rechtsklick / R: aufreißen (Mausrad: mech. Hand)' : 'Rechtsklick / R: aufreißen');
 
 function promptFor(t) {
   const h = st.hands;
@@ -824,9 +922,9 @@ function promptFor(t) {
       const n = st.shelves[t.idx];
       if (!n) return 'Regal leer';
       if (h.kind && h.kind !== 'packs') return 'Hände voll – erst Karten wegbringen';
-      if (h.n >= S.carry) return `Hände voll (${fmtInt(S.carry)}) · ${ripHint()}`;
+      if (h.n >= S.carry) return `${S.vacuum ? 'Sauger' : 'Hand'} voll (${fmtInt(S.carry)}) · ${!S.vacuum && S.ownVacuum && S.vacuumCap > h.n ? 'Mausrad: Staubsauger · ' : ''}${ripHint()}`;
       if (S.vacuum) return `Gedrückt halten: saugen (${fmtInt(S.vacuumRate)}/s) · ${fmtInt(n)} im Regal`;
-      return `Klick: ${fmtInt(Math.min(S.grab, n, S.carry - h.n))} Pack(s) nehmen · ${fmtInt(n)} im Regal`;
+      return `Klick: ${fmtInt(Math.min(S.grab, n, S.carry - h.n))} Pack(s) nehmen · ${fmtInt(n)} im Regal${S.ownVacuum ? ' · Mausrad: Staubsauger' : ''}`;
     }
     case 'table':
       if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs für die NPC-Öffner auf ${stationName(st, s)} legen`;
@@ -1001,6 +1099,7 @@ let vacuumAcc = 0;
 let vacuumFloat = 0;
 function vacuumTick(dt, t) {
   if (!S.vacuum || !t || t.kind !== 'shelf') { vacuumAcc = 0; return; }
+  sucking = 0.15;
   vacuumAcc += S.vacuumRate * dt;
   if (vacuumAcc < 1) return;
   const take = takeFromShelf(t.idx, vacuumAcc);

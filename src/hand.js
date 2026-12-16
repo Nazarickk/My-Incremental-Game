@@ -1,4 +1,5 @@
 // Rechte Hand für die Ich-Perspektive: Handfläche nach oben, Finger locker gekrümmt.
+// Leer dreht sie sich um (Handrücken nach oben), siehe hand.userData.setBack.
 // Aufgebaut wie eine echte Hand: Mittelhand mit Daumen- und Kleinfingerballen, Fingerknöchel,
 // sich verjüngende Fingerglieder mit Gelenken, ein dreigliedriger Daumen, Handgelenk und Ärmel.
 // Lokale Achsen: Finger zeigen nach -z, Handfläche nach +y, Daumen liegt rechts (+x).
@@ -71,20 +72,24 @@ function tip(parent, r) {
 
 export function makeHand() {
   const hand = new THREE.Group();
+  // Die eigentliche Hand (ohne Unterarm) hängt in einer eigenen Gruppe, damit sie sich um die
+  // Unterarmachse drehen kann: Handfläche nach oben (Packs halten) oder Handrücken nach oben (leer).
+  const top = new THREE.Group();
+  hand.add(top);
 
   // Mittelhand: Superellipsoid (eckiger als eine Kugel, aber weich), zum Handgelenk hin schmaler
   const palm = new THREE.Mesh(palmGeometry(0.045, 0.0165, 0.052), skin);
   palm.position.set(0, 0, 0.003);
-  hand.add(palm);
-  blob(palmSkin, 0.039, 0.0075, 0.044, [0, 0.0095, 0.0], [0, 0, 0], hand); // Handinnenfläche, leicht gewölbt
+  top.add(palm);
+  blob(palmSkin, 0.039, 0.0075, 0.044, [0, 0.0095, 0.0], [0, 0, 0], top); // Handinnenfläche, leicht gewölbt
   // Daumenballen und Kleinfingerballen, flach eingebettet
-  blob(palmSkin, 0.022, 0.011, 0.034, [0.024, 0.0075, 0.021], [0, -0.45, 0], hand);
-  blob(palmSkin, 0.015, 0.009, 0.034, [-0.028, 0.0065, 0.012], [0, 0.12, 0], hand);
+  blob(palmSkin, 0.022, 0.011, 0.034, [0.024, 0.0075, 0.021], [0, -0.45, 0], top);
+  blob(palmSkin, 0.015, 0.009, 0.034, [-0.028, 0.0065, 0.012], [0, 0.12, 0], top);
   // Handlinien (dünne, dunklere Furchen)
   const line = (x, z, len, ry) => {
     const c = new THREE.Mesh(new THREE.CapsuleGeometry(0.0008, len, 4, 6), crease);
     c.rotation.set(Math.PI / 2, 0, ry); c.position.set(x, 0.0168, z);
-    hand.add(c);
+    top.add(c);
   };
   line(-0.008, -0.018, 0.05, 1.35);
   line(0.004, -0.004, 0.045, 1.15);
@@ -101,8 +106,13 @@ export function makeHand() {
     const base = new THREE.Group();
     base.position.set(x, 0.002, z);
     base.rotation.y = splay;
-    hand.add(base);
-    blob(palmSkin, r * 1.15, r * 0.55, r * 1.2, [x, 0.0105, z + 0.004], [0, 0, 0], hand); // Polster am Fingeransatz
+    top.add(base);
+    blob(palmSkin, r * 1.15, r * 0.55, r * 1.2, [x, 0.0105, z + 0.004], [0, 0, 0], top); // Polster am Fingeransatz
+    blob(skin, r * 1.0, r * 0.5, r * 1.0, [x * 0.96, -0.0112, z + 0.008], [0, 0, 0], top); // Fingerknöchel auf dem Handrücken
+    // Strecksehne vom Knöchel Richtung Handgelenk, nur angedeutet
+    const tendon = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.24, 0.032, 4, 8), skin);
+    tendon.rotation.set(Math.PI / 2, 0, 0); tendon.position.set(x * 0.6, -0.0138, z + 0.03);
+    tendon.rotation.z = x * 2.2; top.add(tendon);
     let j = segment(base, L[0], r, r * 0.9, curl[0]);
     j = segment(j, L[1], r * 0.9, r * 0.82, curl[1]);
     j = segment(j, L[2], r * 0.82, r * 0.76, curl[2]);
@@ -113,7 +123,7 @@ export function makeHand() {
   const tb = new THREE.Group();
   tb.position.set(0.034, 0.004, 0.03);
   tb.rotation.set(0.22, -0.72, -0.5);
-  hand.add(tb);
+  top.add(tb);
   let t = segment(tb, 0.034, 0.0135, 0.012, 0, 0.9);
   t = segment(t, 0.028, 0.0118, 0.0106, 0.2, 0.86);
   t = segment(t, 0.022, 0.0106, 0.0098, 0.28, 0.84);
@@ -127,13 +137,33 @@ export function makeHand() {
   const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.2, 24), skin);
   wrist.rotation.x = Math.PI / 2; wrist.scale.set(1.3, 1, 0.68); wrist.position.z = 0.09;
   fore.add(wrist);
-  blob(skin, 0.009, 0.007, 0.009, [-0.031, -0.002, 0.012], [0, 0, 0], fore); // Handgelenkknöchel (Elle)
+  const ulna = blob(skin, 0.009, 0.007, 0.009, [-0.031, -0.002, 0.012], [0, 0, 0], fore); // Handgelenkknöchel (Elle)
   const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.3, 28), sleeveMat);
   sl.rotation.x = Math.PI / 2; sl.position.z = 0.32;
   fore.add(sl);
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.009, 10, 28), cuffMat);
   cuff.position.z = 0.172;
   fore.add(cuff);
+
+  /**
+   * 0 = Handfläche nach oben (wie beim Halten von Packs), 1 = Handrücken nach oben (leere Hand).
+   * Die Hand dreht sich dabei wie ein echter rechter Unterarm (Daumen geht oben nach innen),
+   * der Ärmel bleibt liegen; die leere Hand sinkt locker etwas ab und neigt sich leicht.
+   */
+  let base, basePos;
+  hand.userData.setBack = (v) => {
+    if (!base) { base = hand.rotation.clone(); basePos = hand.position.clone(); }
+    const e = v * v * (3 - 2 * v); // weich ein- und auslaufen
+    top.rotation.set(0, 0, Math.PI * e);
+    // Handrücken zur Kamera kippen (sonst sieht man ihn nur von der Kante) und etwas anheben
+    tb.rotation.set(0.22 + 0.1 * e, -0.72 + 0.3 * e, -0.5 + 0.15 * e); // Daumen liegt locker näher an der Hand
+    hand.rotation.x = base.x + 0.5 * e;
+    hand.rotation.y = base.y - 0.2 * e;
+    hand.position.y = basePos.y + 0.028 * e;
+    hand.position.x = basePos.x - 0.01 * e;
+    fore.rotation.z = Math.PI * 0.25 * e; // Unterarm dreht ein Stück mit
+    ulna.position.set(-0.031 + 0.06 * e, -0.002 + 0.012 * e, 0.012); // Ellenknöchel liegt dann oben außen
+  };
 
   return hand;
 }

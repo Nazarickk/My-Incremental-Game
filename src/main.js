@@ -178,6 +178,7 @@ camera.add(view);
 const hand = makeHand(); view.add(hand);
 hand.rotation.set(0.25, 0.25, 0.08);
 hand.position.set(0, -0.02, 0.02);
+let handBack = 1; // 0 = Handfläche oben, 1 = Handrücken oben (leere Hand)
 const heldPacks = new THREE.Group(); heldPacks.position.set(0, 0.0, -0.01); heldPacks.rotation.set(0.25, 0.25, 0.08); view.add(heldPacks);
 for (let i = 0; i < 8; i++) {
   const p = new THREE.Mesh(packGeo, packMaterial(i));
@@ -199,6 +200,10 @@ function updateViewmodel(dt, moving) {
   const h = st.hands;
   const packs = h.kind === 'packs' ? Math.min(8, Math.ceil(h.n / Math.max(1, S.carry / 8))) : 0;
   heldPacks.children.forEach((p, i) => { p.visible = i < packs; });
+  // Leere Hand: Handrücken nach oben drehen (wirkt natürlicher), mit Packs/Karten Handfläche nach oben
+  const empty = !h.kind && !st.inProgress.length;
+  handBack += ((empty ? 1 : 0) - handBack) * Math.min(1, dt * 9);
+  hand.userData.setBack(Math.min(1, Math.max(0, handBack)));
   // Packs wackeln, während sie in der Hand aufgerissen werden
   heldPacks.rotation.z = 0.08 + (st.inProgress.length ? Math.sin(performance.now() / 30) * 0.12 : 0);
   if (h.kind === 'graded') {

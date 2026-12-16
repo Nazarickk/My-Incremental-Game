@@ -1,20 +1,27 @@
 // Grundriss der Etage: Raumgröße, Regalreihen, feste Punkte (Tür, Schacht, Terminal),
 // Stationstypen mit Sitzplätzen und Platzierungsregeln. Keine Grafik hier.
+// Jede Etage ist größer (floors.js): mehr Regalspalten nach außen, mehr Doppelreihen nach hinten.
+// Der vordere Bereich (freie Fläche, Schacht, Eingang) ist auf jeder Etage gleich.
+import { CUR } from './floors.js';
 
-export const ROOM = { minX: -30, maxX: 30, minZ: -50, maxZ: 30, h: 5 };
+const NCOLS = CUR.cols, NDOUBLES = CUR.doubles;
+const HALF_W = 4.45 + (NCOLS - 1) * 2.65 + 1.7; // Erdgeschoss: 30 m
+export const ROOM = { minX: -HALF_W, maxX: HALF_W, minZ: -50 - (NDOUBLES - 12) * 4.28, maxZ: 30, h: 5 };
+const WX = HALF_W - 30; // so weit stehen die Seitenwände weiter außen als im Erdgeschoss
+const wx = (x) => x + Math.sign(x) * WX;
 
 export const SHELF_W = 2.55;
 export const SHELF_D = 0.6;
 
 // Regalreihen im hinteren Teil der Halle, links und rechts vom Mittelgang zur Tür.
-// Je Block 10 Spalten; Reihen: Wandreihe + 12 Doppelreihen (Rücken an Rücken) = 25 Regalreihen × 20 = 500 Regale.
+// Erdgeschoss: je Block 10 Spalten; Reihen: Wandreihe + 12 Doppelreihen (Rücken an Rücken) = 25 Regalreihen × 20 = 500 Regale.
 const COL_X = [];
-for (let i = 0; i < 10; i++) COL_X.push(-28.3 + i * 2.65);
+for (let i = 0; i < NCOLS; i++) COL_X.push(-4.45 - (NCOLS - 1 - i) * 2.65);
 const ROW_PITCH = 4.28; // Doppelreihe + Gang
 const FIRST_DOUBLE = ROOM.minZ + 4.6;
 export const SHELF_ROWS = (() => {
   const rows = [{ z: ROOM.minZ + 0.38, faces: [0], name: 'A' }];
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < NDOUBLES; k++) {
     const c = FIRST_DOUBLE + k * ROW_PITCH;
     rows.push({ z: c, faces: [Math.PI, 0], name: String.fromCharCode(66 + k) });
   }
@@ -29,10 +36,10 @@ export const SHELF_PLACES = (() => {
   }
   return out;
 })();
-export const BLOCK_X = 16.375; // Mitte eines Regalblocks (für Reihenschilder)
+export const BLOCK_X = (4.45 + (NCOLS - 1) * 2.65 / 2); // Mitte eines Regalblocks (für Reihenschilder)
 
 // Bereich, in dem nichts platziert werden darf (Regalblöcke inkl. Gänge bleiben frei begehbar).
-export const SHELF_ZONE_FRONT = FIRST_DOUBLE + 11 * ROW_PITCH + 1.9;
+export const SHELF_ZONE_FRONT = FIRST_DOUBLE + (NDOUBLES - 1) * ROW_PITCH + 1.9;
 
 export const DOOR = { x: 0, z: ROOM.minZ + 0.05, w: 2.75 };
 // Großer Fallrohr-Schacht an der Vorderwand, am Ende des Hauptgangs zwischen den Regalblöcken
@@ -63,8 +70,8 @@ export const DECOR = {
   boxes: [
     [-28.9, 28.9, 0, 0.7, 0.5, 0.55, 'ERWACHEN'], [-28.85, 28.9, 0.5, 0.6, 0.45, 0.5, ''], [-28.1, 29.2, 0, 0.6, 0.5, 0.5, 'ERWACHEN'],
     [29.0, 28.8, 0, 0.7, 0.55, 0.6, 'ERWACHEN'], [29.0, 28.8, 0.55, 0.6, 0.4, 0.5, ''], [28.2, 29.2, 0, 0.55, 0.45, 0.5, 'SCHATTENREICH'],
-  ],
-  plants: [[-29.4, 18, 1.1], [29.4, 14, 1.0], [-2.4, ROOM.minZ + 0.5, 0.9], [2.4, ROOM.minZ + 0.5, 0.9], [-19.5, 29.4, 1.0], [19.5, 29.4, 1.0]],
+  ].map((b) => [wx(b[0]), ...b.slice(1)]),
+  plants: [[wx(-29.4), 18, 1.1], [wx(29.4), 14, 1.0], [-2.4, ROOM.minZ + 0.5, 0.9], [2.4, ROOM.minZ + 0.5, 0.9], [-19.5, 29.4, 1.0], [19.5, 29.4, 1.0]],
 };
 
 /**
@@ -142,8 +149,8 @@ export const RESERVED = [
   { ...boxRect(TERMINAL.x, TERMINAL.z, 1.3, 1.3), id: 'terminal' },
   { ...boxRect(DECOR.counter.x, DECOR.counter.z, 1.7, 0.6), id: 'counter' },
   { ...boxRect(DECOR.showcase.x, DECOR.showcase.z, 1.3, 0.5), id: 'showcase' },
-  { ...boxRect(-28.6, 29, 1, 1), id: 'boxesL' },
-  { ...boxRect(28.6, 29, 1, 1), id: 'boxesR' },
+  { ...boxRect(wx(-28.6), 29, 1, 1), id: 'boxesL' },
+  { ...boxRect(wx(28.6), 29, 1, 1), id: 'boxesR' },
   ...DECOR.plants.map(([x, z], i) => ({ ...boxRect(x, z, 0.4, 0.4), id: `plant${i}` })),
 ];
 

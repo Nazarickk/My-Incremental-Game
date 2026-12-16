@@ -1,15 +1,13 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
 import { CARDS, POOL, colorIndex } from './cards.js';
-// Zahlen folgen docs/design.md (Erdgeschoss, Draft-Booster „Erwachen“).
-import { SHELF_PLACES, DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
+// Zahlen folgen docs/design.md. Etagen, Packzahlen und Wert-Faktoren stehen in floors.js.
+import { DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
+import { FLOOR, FLOORS, SAVE_KEY, UNLOCK_SHARE, fullShelves, shelfCount, takeHandoff } from './floors.js';
 
-export const SHELF_COUNT = SHELF_PLACES.length; // 500 Regale in 25 Reihen
-export const PACKS_PER_SHELF = 1000;
-export const FLOOR_PACKS = SHELF_COUNT * PACKS_PER_SHELF; // Erdgeschoss: 500.000
-export const UNLOCK_SHARE = 0.98; // nächstes Stockwerk ab 98 % geöffnet
+export { FLOOR, FLOORS, UNLOCK_SHARE };
+export const SHELF_COUNT = shelfCount(FLOOR); // Erdgeschoss: 500 Regale in 25 Reihen
+export const FLOOR_PACKS = FLOORS[FLOOR].packs; // Erdgeschoss: 500.000
 export const CARDS_PER_PACK = 15;
-
-const SAVE_KEY = 'packrush-demo-v1';
 
 // Fünf eigene Farben (keine Magic-Begriffe).
 export const COLORS = [
@@ -70,6 +68,7 @@ function makeCard(r, s, foil = false) {
   const vm = r === 'S' ? 1 : def.vm / VM_NORM[r];
   const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: RARITY[r].base * vm * rnd(0.8, 1.5) };
   if (foil) card.v *= 3;
+  card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
   if (r === 'M' || r === 'S') card.v *= s.chaseMult || 1;
   return card;
@@ -155,7 +154,11 @@ export function newState() {
   return {
     v: 4,
     money: 0,
-    shelves: Array(SHELF_COUNT).fill(PACKS_PER_SHELF),
+    floor: 0, // Etage, auf der man steht (siehe floors.js)
+    reached: 0, // höchste freigeschaltete Etage
+    shelves: fullShelves(0), // Regale der aktuellen Etage (dasselbe Array wie floorShelves[floor])
+    floorShelves: {}, // Etage -> Regale (nur besuchte/freigeschaltete Etagen)
+    won: false, // „Gras anfassen“ gekauft
     levels: {},
     hands: { kind: null, n: 0, value: 0 }, // 'packs' oder 'graded'
     pocket: pile(), // Kartentasche: ungegradete Karten aus selbst geöffneten Packs
@@ -195,8 +198,8 @@ function migrate(data) {
       // Halle mit 70 Regalen: Freifläche lag 10 m weiter hinten, Regale neu befüllen
       for (const s of st.stations) s.z += 10;
       const old = Array.isArray(data.shelves) ? data.shelves : [];
-      st.shelves = Array(SHELF_COUNT).fill(PACKS_PER_SHELF);
-      takeFromShelves(st, Math.max(0, old.length * PACKS_PER_SHELF - old.reduce((a, b) => a + b, 0)));
+      st.shelves = fullShelves(0);
+      takeFromShelves(st, Math.max(0, old.length * 1000 - old.reduce((a, b) => a + b, 0)));
     }
   } else {
     st = newState();
@@ -252,8 +255,38 @@ function migrate(data) {
   // Regal-Roboter liefern jetzt an eine Sammelstation statt an Tische: Zuweisung neu
   st.storage.collector = st.storage.collector || 0;
   if (st.crew && st.crew.robot && st.crew.robot.some((id) => st.stations.some((s) => s.id === id && s.type !== 'collector'))) st.crew.robot = [];
+  // Etagen (ab Version mit fünf Etagen): alte Stände kennen nur das Erdgeschoss
+  if (st.reached == null) st.reached = st.unlocked ? 1 : 0;
+  delete st.unlocked;
+  st.floor = st.floor | 0;
+  st.floorShelves = st.floorShelves || {};
+  if (!st.floorShelves[0] && (st.floor === 0 || !data.floorShelves)) st.floorShelves[0] = st.shelves;
+  for (let f = 0; f <= st.reached; f++) {
+    const want = shelfCount(f);
+    const arr = st.floorShelves[f];
+    if (!Array.isArray(arr) || arr.length !== want) st.floorShelves[f] = fullShelves(f);
+  }
   return st;
 }
+
+/** Spielstand auf die Etage einstellen, deren Halle gerade geladen ist. */
+function onFloor(st) {
+  if (st.floor !== FLOOR) st.floor = FLOOR;
+  if (FLOOR > st.reached) st.reached = FLOOR;
+  if (!st.floorShelves[FLOOR] || st.floorShelves[FLOOR].length !== SHELF_COUNT) st.floorShelves[FLOOR] = fullShelves(FLOOR);
+  st.shelves = st.floorShelves[FLOOR];
+  return st;
+}
+
+/** Packs, die auf Etage f noch in den Regalen stehen. */
+export function floorLeft(st, f) {
+  const arr = st.floorShelves[f];
+  return arr ? arr.reduce((a, b) => a + b, 0) : FLOORS[f].packs;
+}
+/** Anteil geöffnet (bzw. aus den Regalen genommen) auf Etage f, 0..1. */
+export const floorDone = (st, f) => 1 - floorLeft(st, f) / FLOORS[f].packs;
+/** Packs auf allen Etagen zusammen. */
+export const storeLeft = (st) => FLOORS.reduce((a, _, f) => a + floorLeft(st, f), 0);
 
 export function stationName(st, station) {
   const same = st.stations.filter((s) => s.type === station.type);
@@ -269,21 +302,29 @@ export function packsOpened(st) {
   return st.stats.opened;
 }
 
+export const serialize = (st) => JSON.stringify({ ...st, shelves: undefined, t: Date.now() });
+
 export function save(st) {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...st, t: Date.now() }));
+    localStorage.setItem(SAVE_KEY, serialize(st));
   } catch (e) { /* privater Modus o. ä. */ }
 }
 
 export function load() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    return migrate(JSON.parse(raw));
+    const hand = takeHandoff(); // Etagenwechsel ohne localStorage
+    const raw = hand ? null : localStorage.getItem(SAVE_KEY);
+    const data = hand || (raw && JSON.parse(raw));
+    if (!data) return null;
+    if (!data.shelves) data.shelves = (data.floorShelves || {})[data.floor | 0] || fullShelves(0);
+    return onFloor(migrate(data));
   } catch (e) {
     return null;
   }
 }
+
+/** Neuer Spielstand, passend zur geladenen Halle. */
+export const freshState = () => onFloor(newState());
 
 export function wipe() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* egal */ }

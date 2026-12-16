@@ -48,14 +48,17 @@ export const sfx = {
 };
 
 // ---------- HUD ----------
+const FLOOR_SHORT = ['EG', '1. Stock', '2. Stock', '3. Stock', 'Dachboden'];
 export function updateHud(st, s, info) {
   $('money').textContent = fmtMoney(st.money);
   $('counter').textContent = `${fmtInt(info.left)} Packs übrig`;
-  const pct = Math.min(1, info.opened / info.needed);
+  const pct = info.next ? Math.min(1, info.done / 0.98) : info.done;
   $('progress-fill').style.width = `${(pct * 100).toFixed(2)}%`;
-  $('progress-text').textContent = st.unlocked
-    ? '1. Stock freigeschaltet!'
-    : `${(pct * 98).toFixed(1).replace('.', ',')} % von 98 % bis zum 1. Stock`;
+  const done = (info.done * 100).toFixed(1).replace('.', ',');
+  const here = FLOOR_SHORT[info.floor];
+  $('progress-text').textContent = info.next
+    ? `${here}: ${done} % von 98 % bis zum ${info.next}`
+    : `${here}: ${done} % geöffnet`;
   const h = st.hands;
   let hand = 'Hände frei';
   if (h.kind === 'packs') hand = `${fmtInt(h.n)} / ${fmtInt(s.carry)} Packs in der Hand`;
@@ -224,8 +227,11 @@ let lastKey = '';
 let currentState = () => null;
 let hooks = {};
 // Zusätzliche Reiter neben den Upgrades: Einrichtung (Stationen kaufen/aufstellen) und Personal (Helfer zuweisen)
-const EXTRA_TABS = [{ id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }];
-const ctxOf = (st) => ({ opened: st.stats.opened, levels: st.levels });
+const EXTRA_TABS = [{ id: 'etagen', name: 'Etagen', icon: '🏢' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }];
+const ctxOf = (st) => ({ opened: st.stats.opened, levels: st.levels, reached: st.reached || 0 });
+
+/** Beim nächsten Öffnen des Menüs diesen Reiter zeigen. */
+export function openTab(id) { tab = id; lastKey = ''; }
 
 export function initMenu(buy, onClose, onReset, getState, extra = {}) {
   onBuy = buy;
@@ -287,13 +293,14 @@ function card(u, st, s) {
 export function renderMenu(st) {
   const s = derive(st.levels);
   $('menu-money').textContent = fmtMoney(st.money);
-  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' ? 'hidden' : '';
+  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'etagen' ? 'hidden' : '';
+  if (tab === 'etagen') return renderFloors(st);
   if (tab === 'einrichtung') return renderFurniture(st);
   if (tab === 'personal') return renderCrew(st);
   const ctx = ctxOf(st);
   // Freischaltungen ändern sich mit geöffneten Packs; nur neu aufbauen, wenn sich etwas ändert
   const unlockedIds = UPGRADES.filter((u) => isUnlocked(u, ctx)).map((u) => u.id).join(',');
-  const key = `${tab}|${amount}|${JSON.stringify(st.levels)}|${unlockedIds}|${st.unlocked}`;
+  const key = `${tab}|${amount}|${JSON.stringify(st.levels)}|${unlockedIds}`;
   const list = $('upgrades');
   if (key !== lastKey) {
     lastKey = key;
@@ -304,12 +311,6 @@ export function renderMenu(st) {
     // Gamechanger zuerst, gesperrte ans Ende
     ups.sort((a, b) => (isUnlocked(b, ctx) - isUnlocked(a, ctx)) || ((b.key ? 1 : 0) - (a.key ? 1 : 0)));
     for (const u of ups) list.appendChild(card(u, st, s));
-    if (st.unlocked) {
-      const el = document.createElement('div');
-      el.className = 'up note';
-      el.innerHTML = '<b>Demo-Ende erreicht</b><div class="up-desc">Der 1. Stock ist frei. Er kommt in der nächsten Version.</div>';
-      list.appendChild(el);
-    }
   }
   // Kaufbare Upgrades pro Kategorie als Punkt am Tab
   for (const b of $('tabs').children) {
@@ -335,6 +336,54 @@ export function renderMenu(st) {
 }
 
 export function refreshMenu() { lastKey = ''; }
+
+// ---------- Reiter „Etagen“ ----------
+const big = (v) => (v >= 1e9 ? `${(v / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mrd.`
+  : v >= 1e6 ? `${(v / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : fmtInt(v));
+function renderFloors(st) {
+  const list = $('upgrades');
+  const info = hooks.floorInfo ? hooks.floorInfo() : [];
+  const floors = info.filter((x) => x.name);
+  const end = info.find((x) => !x.name) || {};
+  const key = `etagen|${floors.map((x) => `${x.open}${x.here}${Math.floor(x.left / Math.max(1, x.packs / 1000))}`).join(',')}|${end.grass}|${end.won}`;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+  if (key === lastKey) return;
+  lastKey = key;
+  list.innerHTML = '';
+  if (end.grass || end.won) {
+    const el = document.createElement('div');
+    el.className = 'up key grass' + (end.won ? ' maxed' : ' can');
+    el.innerHTML = `<div class="badge">LETZTES UPGRADE</div>
+      <div class="up-head"><b>🌱 Gras anfassen</b><small>${end.won ? 'erledigt' : 'kostenlos'}</small></div>
+      <div class="up-desc">Der Laden ist leer. Jedes einzelne Pack ist geöffnet. Zeit, mal rauszugehen.</div>
+      <button ${end.won ? 'disabled' : ''}>${end.won ? 'Gewonnen!' : '0,00 $ – Gras anfassen'}</button>`;
+    el.querySelector('button').onclick = () => hooks.touchGrass();
+    list.appendChild(el);
+  }
+  const note = document.createElement('div');
+  note.className = 'up note';
+  note.innerHTML = '<b>Fünf Etagen voller Packs</b><div class="up-desc">Jede Etage ist größer und voller als die darunter, mit teureren Boostern. Bei 98 % geht die Treppe zur nächsten Etage auf, und neue Upgrades werden frei. Deine Upgrades, Stationen und Helfer nimmst du mit. Sind alle Etagen leer, hast du gewonnen.</div>';
+  list.appendChild(note);
+  for (const x of floors) {
+    const done = 1 - x.left / x.packs;
+    const el = document.createElement('div');
+    el.className = 'up floor' + (x.open ? '' : ' locked') + (x.here ? ' here' : '');
+    el.innerHTML = `
+      <div class="up-head"><b>${x.open ? '' : '🔒 '}${x.name}</b></div>
+      <div class="up-desc">${big(x.packs)} Packs · ${x.booster} · Kartenwert ×${x.value}<br><span>${x.open ? `${fmtInt(x.left)} übrig · ${(done * 100).toFixed(1).replace('.', ',')} % geöffnet` : 'Öffnet bei 98 % der Etage darunter'}</span></div>
+      <div class="up-mile"><i style="width:${(done * 100).toFixed(2)}%"></i></div>
+      <button ${x.open && !x.here ? '' : 'disabled'}>${x.here ? 'Du bist hier' : x.open ? 'Hingehen' : 'Gesperrt'}</button>`;
+    el.querySelector('button').onclick = () => hooks.travel(x.f);
+    list.appendChild(el);
+  }
+}
+
+/** Abschluss: „Gras anfassen“ gekauft. */
+export function showWin(stats, onClose) {
+  $('win-stats').textContent = `${fmtInt(stats.opened)} Packs geöffnet · ${fmtMoney(stats.earned)} verdient`;
+  $('win').classList.add('show');
+  $('win-close').onclick = () => { $('win').classList.remove('show'); onClose(); };
+}
 
 // ---------- Reiter „Einrichtung“ ----------
 function renderFurniture(st) {

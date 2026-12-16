@@ -1,4 +1,5 @@
 // Bau-Modus [B]: Stationen aufnehmen, verschieben, drehen und neue aus dem Lager aufstellen.
+// Dazu Förderbänder [F]: von einer Station zur Grading-Station oder zu einem der 6 Anschlüsse am Fallrohr.
 import * as THREE from 'three';
 import { STATION_TYPES, placementProblem, stationRect } from './layout.js';
 import { createGhost } from './world.js';
@@ -27,7 +28,11 @@ export function createBuildMode(o) {
     problem: null,
     lookSid: null,
     lookDecor: null,
+    lookBid: null,
+    belt: null, // { from: { kind: 'out', sid } } während ein Band gelegt wird
+    plan: null,
   };
+  const belts = o.belts;
 
   function hideGhosts() { for (const g of Object.values(ghosts)) g.visible = false; }
 
@@ -44,6 +49,9 @@ export function createBuildMode(o) {
 
   m.cancel = () => {
     if (m.held && m.held.sid == null) o.toast('Zurück ins Lager gelegt');
+    if (m.belt) o.toast('Förderband abgebrochen');
+    m.belt = null; m.plan = null;
+    belts.ghost.hide();
     m.held = null;
     m.cand = null;
     hideGhosts();
@@ -72,26 +80,110 @@ export function createBuildMode(o) {
   /** Station oder Deko, auf die man schaut (über die Hitboxen der Modelle). */
   function lookTarget() {
     ray.setFromCamera(center, camera);
-    ray.far = 8;
-    const hits = [...o.decorHits()];
+    ray.far = m.belt ? 16 : 8;
+    const hits = [...o.decorHits(), ...belts.hits(), o.chuteHit];
     for (const v of o.views.values()) hits.push(...v.hits);
     const h = ray.intersectObjects(hits, false)[0];
-    if (!h) return { sid: null, decor: null };
+    const none = { sid: null, decor: null, bid: null, port: null, chute: false };
+    if (!h) return none;
     const d = h.object.userData;
-    return d.kind === 'decor' ? { sid: null, decor: d.id } : { sid: d.sid, decor: null };
+    if (d.kind === 'decor') return { ...none, decor: d.id };
+    if (d.kind === 'belt') return { ...none, bid: d.bid };
+    if (d.kind === 'chutePort') return { ...none, port: d.port, chute: true };
+    if (d.kind === 'chute') return { ...none, chute: true, point: h.point };
+    return { ...none, sid: d.sid };
+  }
+
+  /** F: Förderband an der Station starten, auf die man schaut. */
+  m.startBelt = (sid) => {
+    sid = sid ?? m.lookSid;
+    if (sid == null) { o.toast('Schau auf einen Öffnungstisch oder eine Grading-Station und drück F'); o.nope(); return; }
+    if (m.held) return;
+    if (belts.outBelt(sid)) { o.toast('Diese Station hat schon ein Förderband – zum Neu-Legen das Band anschauen und Entf drücken'); o.nope(); return; }
+    m.belt = { from: { kind: 'out', sid } };
+    m.plan = null;
+  };
+
+  let planKey = '';
+  /** Ziel des Bands aus dem Blick: Grading-Station (Eingang) oder Fallrohr-Anschluss. */
+  function beltUpdate() {
+    const st = o.getState();
+    const src = o.stationById(m.belt.from.sid);
+    if (!src) { m.cancel(); return ''; }
+    const t = lookTarget();
+    let cands = [];
+    let problem = null;
+    if (t.chute) {
+      const free = belts.ports.filter((p) => !belts.portBelt(p.i));
+      if (t.port != null) {
+        if (belts.portBelt(t.port)) problem = `Anschluss ${t.port + 1} ist schon belegt`;
+        else cands = [{ kind: 'chute', port: t.port }];
+      } else if (!free.length) problem = 'alle 6 Anschlüsse am Fallrohr sind belegt';
+      else cands = free.map((p) => ({ kind: 'chute', port: p.i }));
+    } else if (t.sid != null) {
+      const g = o.stationById(t.sid);
+      if (t.sid === src.id) problem = 'schau auf das Ziel (Grading-Station oder Fallrohr)';
+      else if (g.type !== 'grading') problem = 'Bänder führen zu einer Grading-Station oder zum Fallrohr';
+      else if (src.type === 'grading') problem = 'fertige Karten gehen direkt zum Fallrohr';
+      else {
+        const T = STATION_TYPES.grading;
+        cands = T.ins.map((_, k) => ({ kind: 'in', sid: g.id, port: k })).filter((e) => !belts.inBelts(g.id).some((b) => b.to.port === e.port));
+        if (!cands.length) problem = 'beide Eingänge dieser Grading-Station sind belegt';
+      }
+    } else problem = 'schau auf eine Grading-Station oder das Fallrohr';
+    const key = problem || JSON.stringify(cands) + st.stations.map((s) => `${s.x},${s.z},${s.rot}`).join('|');
+    if (key !== planKey) {
+      planKey = key;
+      m.plan = null;
+      if (!problem) {
+        let best = null;
+        for (const c of cands) {
+          const p = belts.plan(m.belt.from, c);
+          if (!p.problem && (!best || p.len < best.len)) best = p;
+          if (!best && p.problem) problem = p.problem;
+        }
+        if (best) { m.plan = best; problem = null; }
+      }
+      m.planProblem = problem;
+    }
+    problem = m.planProblem;
+    if (m.plan) {
+      const tooPoor = st.money < m.plan.cost;
+      belts.ghost.show(m.plan.cells, !tooPoor);
+      const where = m.plan.to.kind === 'chute' ? `Fallrohr-Anschluss ${m.plan.to.port + 1}` : 'Grading-Station';
+      const info = `${m.plan.len.toFixed(1).replace('.', ',')} m · ${o.money(m.plan.cost)}`;
+      return tooPoor ? `Zu teuer: ${info}` : `Klick: Förderband zu ${where} bauen (${info}) · Q abbrechen`;
+    }
+    const a = belts.endpoint(m.belt.from);
+    const goal = t.sid != null ? o.stationById(t.sid) : t.chute ? (t.port != null ? belts.ports[t.port].at : t.point) : null;
+    if (a && goal) belts.ghost.miss(a.edge, new THREE.Vector3(goal.x, 0, goal.z)); else belts.ghost.hide();
+    return `Förderband: ${problem} · Q abbrechen`;
   }
 
   /** Jede Frame: Vorschau bewegen, Text für die Bildschirmmitte zurückgeben. */
   m.update = () => {
     const st = o.getState();
     hideGhosts();
+    if (m.belt) return beltUpdate();
+    belts.ghost.hide();
     if (!m.held) {
       const t = lookTarget();
-      m.lookSid = t.sid; m.lookDecor = t.decor;
+      m.lookSid = t.sid; m.lookDecor = t.decor; m.lookBid = t.bid;
       const s = m.lookSid != null ? o.stationById(m.lookSid) : null;
-      if (s) return `Klick: ${STATION_TYPES[s.type].name} versetzen · Entf / X: abbauen (ins Lager)`;
+      if (s) {
+        const has = belts.outBelt(s.id);
+        return `Klick: ${STATION_TYPES[s.type].name} versetzen · ${has ? 'hat ein Förderband' : 'F: Förderband legen'} · Entf / X: abbauen (ins Lager)`;
+      }
+      if (m.lookBid != null) {
+        const b = belts.beltById(m.lookBid);
+        return `Förderband (${(b.cells.length / 2).toFixed(1).replace('.', ',')} m) · Entf / X: abbauen (+${o.money(b.cost || 0)} zurück)`;
+      }
+      if (t.port != null) {
+        const b = belts.portBelt(t.port);
+        return `Fallrohr-Anschluss ${t.port + 1}: ${b ? 'belegt' : 'frei'} · ${belts.freePorts()} von 6 frei`;
+      }
       if (m.lookDecor) return `Entf / X: ${o.decorName(m.lookDecor)} entfernen`;
-      return 'Schau auf eine Station zum Versetzen oder auf Deko zum Entfernen';
+      return 'Schau auf eine Station (versetzen, F: Förderband) oder auf Deko zum Entfernen';
     }
     const { x, z } = floorTarget();
     const cand = { type: m.held.type, x, z, rot: m.held.rot };
@@ -109,17 +201,27 @@ export function createBuildMode(o) {
     return problem ? `Hier nicht: ${problem}` : 'Klick: hier abstellen · R drehen · Q abbrechen';
   };
 
-  m.hasTarget = () => !!m.held || m.lookSid != null || !!m.lookDecor;
+  m.hasTarget = () => !!m.held || !!m.belt || m.lookSid != null || !!m.lookDecor || m.lookBid != null;
 
   /** Entf / X: Station abbauen oder Deko entfernen. */
   m.remove = () => {
-    if (m.held) return;
-    if (m.lookSid != null) { o.removeStation(m.lookSid); m.lookSid = null; }
+    if (m.held || m.belt) return;
+    if (m.lookBid != null) { o.removeBelt(m.lookBid); m.lookBid = null; }
+    else if (m.lookSid != null) { o.removeStation(m.lookSid); m.lookSid = null; }
     else if (m.lookDecor) { o.removeDecor(m.lookDecor); m.lookDecor = null; }
   };
 
   m.click = () => {
     const st = o.getState();
+    if (m.belt) {
+      if (!m.plan) { o.toast(`Förderband: ${m.planProblem || 'kein Ziel'}`); o.nope(); return; }
+      if (st.money < m.plan.cost) { o.toast(`Zu wenig Geld: Das Band kostet ${o.money(m.plan.cost)}`); o.nope(); return; }
+      st.money -= m.plan.cost;
+      o.onBeltBuilt(belts.build(m.plan));
+      m.belt = null; m.plan = null; planKey = '';
+      belts.ghost.hide();
+      return;
+    }
     if (!m.held) {
       if (m.lookSid == null) return;
       const s = o.stationById(m.lookSid);
@@ -147,7 +249,8 @@ export function createBuildMode(o) {
   /** Hinweis-Text für die HUD-Leiste. */
   m.hud = () => {
     const st = o.getState();
-    const parts = ['BAU-MODUS', 'Klick: aufnehmen / abstellen', 'R drehen', 'Entf / X abbauen', 'Q / Rechtsklick abbrechen'];
+    if (m.belt) return ['BAU-MODUS · FÖRDERBAND', 'auf Grading-Station oder Fallrohr schauen', 'Klick: bauen', 'Q / Rechtsklick abbrechen', `${belts.freePorts()}/6 Anschlüsse am Rohr frei`].join(' · ');
+    const parts = ['BAU-MODUS', 'Klick: aufnehmen / abstellen', 'F Förderband', 'R drehen', 'Entf / X abbauen', 'Q / Rechtsklick abbrechen'];
     if (st.storage.table) parts.push(`1: Tisch aus dem Lager (${st.storage.table})`);
     if (st.storage.grading) parts.push(`2: Grading aus dem Lager (${st.storage.grading})`);
     parts.push('B beenden');

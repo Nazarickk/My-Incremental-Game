@@ -38,6 +38,17 @@ export const DOOR = { x: 0, z: ROOM.minZ + 0.05, w: 2.75 };
 // Großer Fallrohr-Schacht an der Vorderwand, am Ende des Hauptgangs zwischen den Regalblöcken
 export const CHUTE = { x: 0, z: ROOM.maxZ - 2.75, ry: Math.PI, r: 2.6 };
 export const CHUTE_DROP = { x: 0, z: ROOM.maxZ - 6.4 }; // hier stehen Spieler und Helfer beim Einwerfen
+// 6 Förderband-Anschlüsse am Fallrohr: links und rechts neben der Einwurföffnung (Winkel lokal, 0 = in den Raum).
+// at = Ende des Bands am Boden, hatch = Klappe in der Rohrwand.
+export const CHUTE_PORT_ANGLES = [1.15, 1.5, 1.85, -1.15, -1.5, -1.85];
+export const CHUTE_PORTS = CHUTE_PORT_ANGLES.map((a) => {
+  const loc = (r) => {
+    const lx = Math.sin(a) * r, lz = Math.cos(a) * r;
+    const c = Math.cos(CHUTE.ry), s = Math.sin(CHUTE.ry);
+    return { x: CHUTE.x + lx * c + lz * s, z: CHUTE.z - lx * s + lz * c };
+  };
+  return { a, at: loc(CHUTE.r + 0.95), hatch: loc(CHUTE.r + 0.02) };
+});
 export const ENTRANCE = { x: -11, z: ROOM.maxZ - 0.02 }; // Eingangstür zur Straße
 export const TERMINAL = { x: -5.6, z: 26.2, ry: 0.5 };
 export const PLAYER_START = { x: 0, z: 18 };
@@ -66,11 +77,16 @@ export const STATION_TYPES = {
     seats: [[-0.8, -0.95], [0, -0.95], [0.8, -0.95], [-1.7, -0.2], [1.7, -0.2]],
     robotDrop: [-1.75, 0.85],
     pickup: [1.0, 1.0], // Ablage (ungegradete Karten)
+    // Förderband-Anschlüsse: at = Startpunkt des Bands am Boden, edge = Rand der Station (Rutsche), y = Höhe dort
+    out: { at: [0.75, 1.45], edge: [0.75, 0.45], y: 0.9 },
+    ins: [],
   },
   grading: {
     name: 'Grading-Station', short: 'Grading', w: 2.0, d: 1.1,
     seats: [[-0.5, -0.95], [0.5, -0.95], [-1.5, -0.2], [-1.5, 0.75]],
     pickup: [1.0, 1.0], // fertige Karten
+    out: { at: [0.65, 1.45], edge: [0.65, 0.45], y: 0.88 },
+    ins: [{ at: [-0.55, 1.45], edge: [-0.55, 0.45], y: 0.88 }, { at: [1.95, -0.1], edge: [0.95, -0.1], y: 0.88 }],
   },
 };
 

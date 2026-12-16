@@ -26,7 +26,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch, Rohrpost (gegradete Karten direkt in den Schacht) |
 | Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4) |
 | Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
-| Helfer | Roboter, NPC-Öffner, NPC-Graderin, Schacht-Helfer, Kaffeemaschine, Schulung | Nachtschicht (12 statt 2 Stunden offline) |
+| Helfer | Roboter, NPC-Öffner, NPC-Graderin, Förderband-Motor, Kaffeemaschine, Schulung | Nachtschicht (12 statt 2 Stunden offline) |
 
 Kartenstapel (Tasche, Ablage, Grading) speichern nur Anzahl und Gesamtwert, damit auch sehr große Etagen mit Millionen Karten flüssig laufen.
 

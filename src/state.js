@@ -161,12 +161,14 @@ export function newState() {
     stations: DEFAULT_STATIONS.map((d, i) => newStation(i + 1, d.type, d.x, d.z, d.rot)),
     nextId: DEFAULT_STATIONS.length + 1,
     storage: { table: 0, grading: 0 }, // gekauft, aber noch nicht aufgestellt
-    crew: { robot: [], opener: [], grader: [], runner: [] }, // Stations-ID je Helfer (null = Pause)
+    crew: { robot: [], opener: [], grader: [] }, // Stations-ID je Helfer (null = Pause)
     stats: { opened: 0, earned: 0, best: null },
     unlocked: false,
     seenIntro: false,
     album: {}, // Karten-ID (Special Art: "s" + ID) → Anzahl gezogen
     removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
+    belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)
+    nextBelt: 0,
   };
 }
 
@@ -234,6 +236,14 @@ function migrate(data) {
     ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
     : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
   st.removed = st.removed || [];
+  st.belts = st.belts || [];
+  st.nextBelt = st.nextBelt || 0;
+  // Schacht-Helfer gibt es nicht mehr (Karten laufen jetzt über Förderbänder): Geld für das Upgrade zurück
+  if (L.werfer) {
+    for (let i = 0; i < L.werfer; i++) st.money += Math.ceil(400 * Math.pow(2.5, i));
+    delete L.werfer;
+  }
+  if (st.crew) delete st.crew.runner;
   return st;
 }
 

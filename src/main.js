@@ -166,6 +166,7 @@ const player = { pos: new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z), yaw:
 const keys = new Set();
 let locked = false;
 let dragMode = false;
+let mouseDown = false;
 let menuOpen = false;
 let started = false;
 
@@ -210,24 +211,52 @@ function updateViewmodel(dt, moving) {
 }
 
 // ---------- Steuerung ----------
-function requestLock() {
-  if (dragMode) return;
+// Mauszeiger-Sperre: Der Browser lehnt requestPointerLock() oft kurzzeitig ab, z. B. direkt nach
+// dem Schließen eines Menüs per Taste (Esc ist keine „Nutzergeste“) oder ~1 s nachdem die Sperre
+// mit Esc verlassen wurde. Früher schaltete schon EINE Ablehnung dauerhaft in den Zieh-Modus
+// (linke Maustaste halten zum Umsehen). Jetzt zeigen wir bei einer Ablehnung nur „Klicken zum
+// Weiterspielen“; erst wenn die Sperre auch bei mehreren echten Klicks scheitert, ist sie wirklich
+// nicht verfügbar und der Zieh-Modus springt ein. Auch im Zieh-Modus wird bei jedem Klick weiter
+// versucht, die Sperre zu bekommen.
+let lockClickFails = 0;
+let lockWantedAt = -1e9;
+function requestLock(fromClick = false, retries = 0) {
+  if (!canvas.requestPointerLock) { enableDrag(); return; }
+  if (document.pointerLockElement === canvas) return;
+  lockWantedAt = performance.now();
+  const fail = () => {
+    if (locked || menuOpen) return;
+    if (fromClick && ++lockClickFails >= 3) { enableDrag(); return; }
+    // Kurz nach dem Schließen eines Menüs lehnt der Browser oft ab: noch ein paar Mal nachfassen,
+    // solange der Tastendruck/Klick als Nutzergeste gilt, sonst „Klicken zum Weiterspielen“.
+    if (!fromClick && retries < 8) { setTimeout(() => { if (!locked && !menuOpen && started) requestLock(false, retries + 1); }, 200); return; }
+    if (!dragMode && started) showPause(true);
+  };
   try {
     const r = canvas.requestPointerLock();
-    if (r && r.catch) r.catch(() => enableDrag());
-  } catch (e) { enableDrag(); }
+    if (r && r.catch) r.catch(fail);
+  } catch (e) { fail(); }
 }
 function enableDrag() {
   if (dragMode) return;
   dragMode = true;
+  showPause(false);
   ui.toast('Maus ziehen zum Umsehen (Mauszeiger-Sperre nicht verfügbar)');
   document.body.classList.add('drag');
 }
-document.addEventListener('pointerlockerror', enableDrag);
+function disableDrag() {
+  if (!dragMode) return;
+  dragMode = false;
+  document.body.classList.remove('drag');
+}
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (!locked && started && !menuOpen && !dragMode) showPause(true);
-  if (locked) showPause(false);
+  if (locked) { lockClickFails = 0; lockWantedAt = -1e9; disableDrag(); showPause(false); mouseDown = false; return; }
+  if (!started || menuOpen || dragMode) return;
+  // Sperre ging verloren, während wir sie gerade wieder angefordert haben (Menü wurde schnell
+  // geschlossen, Freigabe kam erst danach an): erneut anfordern statt Pause zu zeigen.
+  if (performance.now() - lockWantedAt < 1500) requestLock();
+  else showPause(true);
 });
 
 function showPause(on) {
@@ -235,21 +264,21 @@ function showPause(on) {
 }
 
 document.getElementById('start-btn').onclick = () => startGame();
-document.getElementById('pause').onclick = () => { showPause(false); requestLock(); };
+document.getElementById('pause').onclick = () => { showPause(false); requestLock(true); };
 
 function startGame() {
   started = true;
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
-  requestLock();
+  requestLock(true);
 }
 
-let mouseDown = false;
 let dragDist = 0;
 let holdTimer = 0;
 canvas.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
-  if (!locked && !dragMode) { requestLock(); return; }
+  if (!locked && !dragMode) { requestLock(true); return; }
+  if (dragMode) requestLock(true); // Sperre ist evtl. wieder verfügbar
   if (e.button === 2) { if (build.active) build.cancel(); else if (locked) ripInHand(); return; }
   if (e.button !== 0) return;
   mouseDown = true; dragDist = 0; holdTimer = 0.28;

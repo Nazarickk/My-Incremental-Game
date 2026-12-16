@@ -101,7 +101,7 @@ export const UPGRADES = [
     desc: (s) => `Note 10 ${x(s.tenMult, 2)}`, next: (s, n) => `→ ${x(n.tenMult, 2)}` },
   { id: 'notenskala', cat: 'graden', name: 'Strenge Skala', base: 20000, factor: 2.2, max: 10, req: { up: ['gradingtisch', 1], opened: 10000 },
     desc: (s) => `Jede Note über 5 zählt +${pct(s.gradeStep, 0)}`, next: (s, n) => `→ +${pct(n.gradeStep, 0)}` },
-  { id: 'rohrpost', cat: 'graden', key: true, name: 'Rohrpost', base: 3000000, req: { up: ['gradingtisch', 1], floor: 1 },
+  { id: 'rohrpost', cat: 'graden', key: true, name: 'Rohrpost', base: 3000000, req: { up: ['gradingtisch', 1], opened: 60000 },
     desc: () => 'Gegradete Karten schießen per Rohr direkt in den Schacht. Kein Laufen mehr zum Schacht.', next: () => '' },
 
   // ---------- Schacht ----------
@@ -141,7 +141,7 @@ export const UPGRADES = [
     desc: (s) => `${s.openers} Helfer öffnen am Tisch`, next: (s, n) => `→ ${n.openers}` },
   { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 300000, factor: 2.4, max: 8, req: { up: ['gradingtisch', 1], floor: 1 },
     desc: (s) => `${s.graders} Grader holen und bewerten Karten`, next: (s, n) => `→ ${n.graders}` },
-  { id: 'werfer', cat: 'auto', name: 'Schacht-Helfer', base: 400000, factor: 2.5, max: 5, req: { floor: 1 },
+  { id: 'werfer', cat: 'auto', name: 'Schacht-Helfer', base: 400, factor: 2.5, max: 5,
     desc: (s) => `${s.runners} Helfer werfen Karten ein`, next: (s, n) => `→ ${n.runners}` },
   { id: 'kaffee', cat: 'auto', name: 'Kaffeemaschine', base: 500000, factor: 1.6, max: 30, every: 15, req: { floor: 1 },
     desc: (s) => `Helfer-Tempo ${x(s.npcSpeed)}`, next: (s, n) => `→ ${x(n.npcSpeed)}` },

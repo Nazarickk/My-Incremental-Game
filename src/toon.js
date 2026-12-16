@@ -1,25 +1,33 @@
-// Cartoon-Look: Toon-Shading mit 3 Stufen und dunkle Umrisslinien.
+// Stilisiert-realistischer Look: PBR-Materialien (Licht, Schatten, Spiegelungen)
+// mit dünnen, dunklen Konturen, damit es trotzdem nach Cartoon aussieht.
 import * as THREE from 'three';
 
-const gradient = (() => {
-  const data = new Uint8Array([110, 190, 255]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
-})();
-
 const matCache = new Map();
+/**
+ * Standard-Material für alles im Laden. Name bleibt „toon“, damit der restliche Code gleich bleibt.
+ * opts: alle MeshStandardMaterial-Optionen (roughness, metalness, map, emissive …).
+ */
 export function toon(color, opts = {}) {
-  const key = typeof color === 'number' ? color + JSON.stringify(opts) : null;
+  const key = typeof color === 'number' && !opts.map && !opts.bumpMap ? color + JSON.stringify(opts) : null;
   if (key && matCache.has(key)) return matCache.get(key);
-  const m = new THREE.MeshToonMaterial({ color, gradientMap: gradient, ...opts });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, ...opts });
   if (key) matCache.set(key, m);
   return m;
 }
 
-export const OUTLINE_COLOR = 0x2b2140;
+/** Metall (gebürstet), z. B. Regalstützen, Tischbeine, Schacht. */
+export function metal(color = 0xb8bec9, rough = 0.38) {
+  return toon(color, { metalness: 0.85, roughness: rough });
+}
+
+/** Glänzender Kunststoff. */
+export function plastic(color, rough = 0.35) {
+  return toon(color, { roughness: rough, metalness: 0 });
+}
+
+export const OUTLINE_COLOR = 0x241a30;
+// Konturen sind deutlich dünner als in v1, damit Details sichtbar bleiben.
+const OUTLINE_SCALE = 0.45;
 const outlineFlat = new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, side: THREE.BackSide });
 const pushCache = new Map();
 function outlinePush(thick) {
@@ -38,6 +46,7 @@ function outlinePush(thick) {
 
 /** Hängt eine Umrisslinie (invertierte Hülle) an ein Mesh. */
 export function outline(mesh, thick = 0.02) {
+  thick *= OUTLINE_SCALE;
   const g = mesh.geometry;
   let o;
   if (g.type === 'BoxGeometry') {
@@ -48,17 +57,37 @@ export function outline(mesh, thick = 0.02) {
     o = new THREE.Mesh(g, outlinePush(thick));
   }
   o.raycast = () => {};
+  o.userData.outline = true;
   mesh.add(o);
   return mesh;
 }
 
-/** Kurzform: Mesh mit Toon-Material, Position und Umriss. */
+/** Kurzform: Mesh mit Material, Position und Umriss. */
 export function part(geo, color, pos = [0, 0, 0], thick = 0.02, parent = null) {
   const m = new THREE.Mesh(geo, typeof color === 'object' ? color : toon(color));
   m.position.set(pos[0], pos[1], pos[2]);
   if (thick) outline(m, thick);
   if (parent) parent.add(m);
   return m;
+}
+
+/** Abgerundete Box (weichere Kanten wirken realistischer als harte Würfel). */
+export function roundBox(w, h, d, r = 0.02, seg = 3) {
+  const shape = new THREE.Shape();
+  const x = -w / 2 + r, y = -h / 2 + r, iw = w - 2 * r, ih = h - 2 * r;
+  shape.moveTo(x, y - r);
+  shape.lineTo(x + iw, y - r);
+  shape.absarc(x + iw, y, r, -Math.PI / 2, 0);
+  shape.lineTo(x + iw + r, y + ih);
+  shape.absarc(x + iw, y + ih, r, 0, Math.PI / 2);
+  shape.lineTo(x, y + ih + r);
+  shape.absarc(x, y + ih, r, Math.PI / 2, Math.PI);
+  shape.lineTo(x - r, y);
+  shape.absarc(x, y, r, Math.PI, Math.PI * 1.5);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: seg, curveSegments: seg * 2 });
+  g.translate(0, 0, -(d - 2 * r) / 2);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Text-Schild als Sprite (für Stations-Anzeigen). */
@@ -71,7 +100,7 @@ export class Label {
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.opts = { bg: '#fff7e6', fg: '#2b2140', size: 0.42, ...opts };
-    const mat = new THREE.SpriteMaterial({ map: this.tex, transparent: true, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ map: this.tex, transparent: true, depthWrite: false, toneMapped: false });
     this.sprite = new THREE.Sprite(mat);
     this.sprite.scale.set(w, h, 1);
     this.text = null;

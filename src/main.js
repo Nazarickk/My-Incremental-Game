@@ -6,23 +6,48 @@ import {
 } from './state.js';
 import { buildWorld, setShelfCount, setTablePile, setCardPile, SPOTS, ROOM, packGeo, packMaterial } from './world.js';
 import { makePerson, makeRobot, animate } from './characters.js';
-import { toon, part } from './toon.js';
+import { toon, part, roundBox } from './toon.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// Filmischer Look: weiche Schatten, Tone-Mapping, Spiegelungen über eine Raum-Umgebung
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xbfe3ff);
-scene.fog = new THREE.Fog(0xe8f4ff, 18, 34);
+scene.background = new THREE.Color(0xdfe9f0);
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.45;
+  pmrem.dispose();
+}
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xffffff, 0xffe2c4, 1.7));
-const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-sun.position.set(4, 10, 6);
+scene.add(new THREE.HemisphereLight(0xfff8ee, 0x8a7560, 0.6));
+// „Deckenlicht“: eine weiche Hauptlichtquelle von schräg oben, die Schatten wirft
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
+sun.position.set(3, 12, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
+sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
+sun.shadow.camera.near = 2; sun.shadow.camera.far = 30;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+sun.shadow.radius = 4;
 scene.add(sun);
+// zwei schwache Fülllichter, damit Gesichter und Regale nicht zu dunkel werden
+const fillA = new THREE.PointLight(0xffe6c4, 12, 16, 1.6); fillA.position.set(-6, 3.6, 2); scene.add(fillA);
+const fillB = new THREE.PointLight(0xdbeaff, 12, 16, 1.6); fillB.position.set(6, 3.6, -2); scene.add(fillB);
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -56,9 +81,20 @@ view.position.set(0.32, -0.3, -0.55);
 view.scale.setScalar(0.7);
 camera.add(view);
 const hand = new THREE.Group(); view.add(hand);
-part(new THREE.SphereGeometry(0.075, 16, 12), 0xffd7b5, [0, 0, 0], 0.008, hand).scale.set(1.1, 0.8, 1.3);
-part(new THREE.CapsuleGeometry(0.022, 0.05, 4, 8), 0xffd7b5, [-0.07, 0.03, -0.02], 0.006, hand).rotation.z = 0.9;
-part(new THREE.CapsuleGeometry(0.06, 0.12, 4, 10), 0x2f9e7a, [0.02, -0.05, 0.12], 0.008, hand).rotation.x = 1.2;
+{
+  const skin = toon(0xf1c7a5, { roughness: 0.55 });
+  const sleeve = toon(0x2f8a6e, { roughness: 0.9 });
+  part(roundBox(0.13, 0.05, 0.15, 0.022, 2), skin, [0, 0, 0], 0.006, hand);
+  for (let i = 0; i < 4; i++) {
+    const f = part(new THREE.CapsuleGeometry(0.014, 0.055, 4, 8), skin, [-0.045 + i * 0.03, 0.012, -0.095 + Math.abs(i - 1.5) * 0.006], 0.004, hand);
+    f.rotation.x = -1.35;
+  }
+  const thumb = part(new THREE.CapsuleGeometry(0.016, 0.05, 4, 8), skin, [-0.075, 0.02, -0.02], 0.004, hand);
+  thumb.rotation.set(-1.0, 0, 0.9);
+  part(new THREE.CylinderGeometry(0.05, 0.055, 0.12, 14), skin, [0.01, -0.03, 0.12], 0.005, hand).rotation.x = 1.2;
+  part(new THREE.CylinderGeometry(0.068, 0.07, 0.16, 16), sleeve, [0.02, -0.07, 0.2], 0.006, hand).rotation.x = 1.2;
+  part(new THREE.TorusGeometry(0.066, 0.01, 6, 18), toon(0x267259, { roughness: 0.9 }), [0.015, -0.045, 0.15], 0, hand).rotation.x = 1.2 - Math.PI / 2;
+}
 const heldPacks = new THREE.Group(); heldPacks.position.set(0, 0.07, -0.02); view.add(heldPacks);
 for (let i = 0; i < 8; i++) {
   const p = new THREE.Mesh(packGeo, packMaterial(i));
@@ -749,6 +785,7 @@ window.addEventListener('beforeunload', doSave);
 setInterval(doSave, 5000);
 
 let last = performance.now();
+let shadowTick = 0;
 let menuTimer = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -771,6 +808,8 @@ function frame(now) {
   ui.updateHud(st, S, { left: FLOOR_PACKS - st.stats.opened, opened: st.stats.opened, needed });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
 
+  shadowTick = (shadowTick + 1) % 2;
+  if (shadowTick === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

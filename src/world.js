@@ -2,7 +2,8 @@
 // v2: stilisiert-realistisch (PBR-Materialien, prozedurale Texturen, Schatten, mehr Deko).
 import * as THREE from 'three';
 import { toon, part, outline, Label, metal, plastic, roundBox } from './toon.js';
-import { canvasTex, rng, wood, floorTiles, paint, ceilingTiles, pegboard, priceStrip, packArt, cardboard, cuttingMat, hazard, streetView } from './textures.js';
+import { SETS, VARIANTS, makePackGeometry, packMaterials as makePackMaterials } from './packs.js';
+import { canvasTex, rng, wood, floorTiles, paint, ceilingTiles, pegboard, priceStrip, cardboard, cuttingMat, hazard, streetView } from './textures.js';
 import { SHELF_COUNT, PACKS_PER_SHELF, COLORS } from './state.js';
 
 export const ROOM = { minX: -12, maxX: 12, minZ: -10, maxZ: 10, h: 4.2 };
@@ -25,7 +26,7 @@ export const SPOTS = {
 // ---------- Materialien ----------
 let M = null;
 function materials() {
-  const tile = floorTiles([6, 5]);
+  const tile = floorTiles([10, 8.3]);
   const wallBack = paint('#9cc7d9', 5, [6, 1]);
   const wallSide = paint('#f2dcc2', 6, [5, 1]);
   const ceil = ceilingTiles([40, 34]);
@@ -48,14 +49,9 @@ function materials() {
   };
 }
 
-// Booster-Verpackung „Erwachen“ in den fünf Farben (Vorder-/Rückseite mit Motiv, Ränder als Folie).
+// Booster-Verpackungen: zehn eigene Sets mit je drei Motiven (siehe packs.js).
 function packMaterials() {
-  return COLORS.map((c, i) => {
-    const art = toon(0xffffff, { map: packArt(c.hex, i), roughness: 0.35, metalness: 0.12 });
-    const edge = toon(new THREE.Color(c.hex).multiplyScalar(0.85).getHex(), { roughness: 0.35, metalness: 0.2 });
-    const crimp = toon(0xdedede, { roughness: 0.3, metalness: 0.7 });
-    return [edge, edge, crimp, crimp, art, art];
-  });
+  return makePackMaterials().map((p) => p.mats);
 }
 
 function posterTexture(title, sub, hue) {
@@ -96,15 +92,14 @@ function headerSign(text, accent) {
 const PACK_W = 0.1, PACK_H = 0.16, PACK_D = 0.035;
 const COLS = 20, ROWS = 10, LEVELS = 5;
 const LEVEL_H = 0.42;
-export const packGeo = new THREE.BoxGeometry(PACK_W, PACK_H, PACK_D);
+export const packGeo = makePackGeometry(PACK_W, PACK_H, PACK_D);
 let PACK_MATS = null;
 export function packMaterial(i = 0) { return PACK_MATS[i % PACK_MATS.length]; }
 
-const ACCENTS = ['#e8573f', '#3d8fd6', '#4caf62', '#e6a92a', '#8e5fd6'];
 function buildShelf(idx) {
   const g = new THREE.Group();
   const W = 2.55, D = 0.6, H = LEVELS * LEVEL_H + 0.25;
-  const accent = ACCENTS[idx % 5];
+  const accent = SETS[idx % SETS.length].c2;
   // Sockel, Stützen, Lochwand
   part(new THREE.BoxGeometry(W, 0.1, D), M.darkSteel, [0, 0.05, 0], 0.01, g);
   for (const x of [-W / 2, W / 2]) {
@@ -123,7 +118,8 @@ function buildShelf(idx) {
   }
   // Kopfschild
   const sign = part(new THREE.BoxGeometry(W + 0.06, 0.26, 0.05), M.steel, [0, H + 0.2, -D / 2 + 0.06], 0.012, g);
-  const signTex = headerSign(['ERWACHEN · BOOSTER', 'NEUHEITEN', 'DRAFT-PACKS', 'SAMMLER-ECKE', 'BESTSELLER'][idx % 5], accent);
+  const SET = SETS[idx % SETS.length];
+  const signTex = headerSign(SET.name.toUpperCase(), SET.c2);
   sign.material = [M.steel, M.steel, M.steel, M.steel, toon(0xffffff, { map: signTex, roughness: 0.45 }), M.steel];
 
   // 1.000 Packs als InstancedMesh pro Farbe (5 × 200)
@@ -133,7 +129,9 @@ function buildShelf(idx) {
       for (let r = 0; r < ROWS; r++) order.push([l, c, r]);
   // order = Reihenfolge des Herausnehmens; das zuletzt genommene Pack ist Instanz 0.
   order.reverse();
-  const meshes = PACK_MATS.map((m) => {
+  // Jedes Regal führt ein Set (drei Motive gemischt)
+  const setMats = PACK_MATS.slice((idx % SETS.length) * VARIANTS, (idx % SETS.length) * VARIANTS + VARIANTS);
+  const meshes = setMats.map((m) => {
     const im = new THREE.InstancedMesh(packGeo, m, PACKS_PER_SHELF);
     im.count = 0;
     im.castShadow = true; im.receiveShadow = true;
@@ -148,7 +146,7 @@ function buildShelf(idx) {
   const one = new THREE.Vector3(1, 1, 1);
   const rand = rng(idx + 50);
   order.forEach(([l, c, r], k) => {
-    const mi = (c + l * 3 + idx) % meshes.length;
+    const mi = Math.floor(rand() * 7) % meshes.length;
     const im = meshes[mi];
     // vordere Reihe leicht nach hinten gekippt, wie in einer echten Auslage
     e.set((rand() - 0.5) * 0.05 - (r === 0 ? 0.08 : 0.03), (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.04);
@@ -387,7 +385,7 @@ export function buildWorld(scene) {
   const tableLabel = new Label(2.2, 0.5); tableLabel.sprite.position.set(0, 2.15, 0); table.add(tableLabel.sprite);
   const trayLabel = new Label(1.2, 0.35, { bg: '#d9fff4' }); trayLabel.sprite.position.set(0.8, 1.55, 0.3); table.add(trayLabel.sprite);
   // Pack, das gerade geöffnet wird
-  const openingPack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.06), packMaterial(0));
+  const openingPack = new THREE.Mesh(makePackGeometry(0.22, 0.34, 0.07), packMaterial(0));
   outline(openingPack, 0.012);
   openingPack.castShadow = true;
   openingPack.position.set(-0.2, 1.25, 0.25); openingPack.visible = false; table.add(openingPack);
@@ -613,6 +611,7 @@ export function buildWorld(scene) {
 
   // Schatten: alle festen Objekte werfen und empfangen Schatten, Konturen nicht.
   scene.traverse((o) => {
+    if (o.material === M.glass || (o.material && o.material.transparent)) o.userData.noAO = true;
     if (!o.isMesh || o.isSprite) return;
     if (o.userData.outline || o.material === M.glass || (o.material && o.material.isMeshBasicMaterial)) { o.castShadow = false; return; }
     if (o.parent === scene && (o === floor || o === ceil)) return;

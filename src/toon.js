@@ -26,8 +26,8 @@ export function plastic(color, rough = 0.35) {
 }
 
 export const OUTLINE_COLOR = 0x241a30;
-// Konturen sind deutlich dünner als in v1, damit Details sichtbar bleiben.
-const OUTLINE_SCALE = 0.45;
+// v3: keine schwarzen Konturen mehr, Formen kommen aus Licht, Schatten und Umgebungsverdeckung.
+const OUTLINE_SCALE = 0;
 const outlineFlat = new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, side: THREE.BackSide });
 const pushCache = new Map();
 function outlinePush(thick) {
@@ -47,6 +47,7 @@ function outlinePush(thick) {
 /** Hängt eine Umrisslinie (invertierte Hülle) an ein Mesh. */
 export function outline(mesh, thick = 0.02) {
   thick *= OUTLINE_SCALE;
+  if (thick <= 0) return mesh;
   const g = mesh.geometry;
   let o;
   if (g.type === 'BoxGeometry') {

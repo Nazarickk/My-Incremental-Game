@@ -20,7 +20,7 @@ function blobShadow(parent) {
   parent.add(s);
 }
 
-function eye(parent, x, y, z, r = 0.032) {
+function eye(parent, x, y, z, r = 0.027) {
   const white = part(new THREE.SphereGeometry(r, 16, 12), toon(0xfbfbf8, { roughness: 0.2 }), [x, y, z], 0.006, parent);
   white.scale.set(1, 0.9, 0.7);
   const iris = part(new THREE.SphereGeometry(r * 0.62, 14, 10), toon(pick([0x4a7bb5, 0x5a3a22, 0x3f7a4a, 0x2b2b2b]), { roughness: 0.15 }), [0, 0, r * 0.55], 0, white);
@@ -137,7 +137,7 @@ export function makePerson(opts = {}) {
   const armL = mkArm(-1), armR = mkArm(1);
 
   // Kopf
-  const head = new THREE.Group(); head.position.set(0, 1.74, 0); root.add(head);
+  const head = new THREE.Group(); head.position.set(0, 1.71, 0); head.scale.setScalar(0.84); root.add(head);
   head.userData.skin = skinHex;
   const skull = part(new THREE.SphereGeometry(0.19, 32, 24), skin, [0, 0, 0], 0.014, head);
   skull.scale.set(0.95, 1.08, 1);
@@ -163,7 +163,7 @@ export function makePerson(opts = {}) {
   mouth.rotation.z = Math.PI;
   // leichte Wangenröte
   for (const x of [-1, 1]) {
-    const c = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), toon(0xff8a8a, { transparent: true, opacity: 0.25, roughness: 0.6 }));
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), toon(0xff8a8a, { transparent: true, opacity: 0.1, roughness: 0.6 }));
     c.position.set(x * 0.11, -0.05, 0.135); c.scale.set(1, 0.6, 0.4); head.add(c);
   }
   if (Math.random() < 0.3) { // Brille
@@ -175,7 +175,7 @@ export function makePerson(opts = {}) {
   // was die Figur gerade trägt
   const carry = new THREE.Group(); carry.position.set(0, 1.02, 0.36); root.add(carry);
 
-  g.userData.rig = { legL, legR, armL, armR, head, body, carry, bodyY: 0.92, headY: 1.74 };
+  g.userData.rig = { legL, legR, armL, armR, head, body, carry, bodyY: 0.92, headY: 1.71 };
   g.userData.t = Math.random() * 10;
   return g;
 }

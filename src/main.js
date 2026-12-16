@@ -7,6 +7,10 @@ import {
 import { buildWorld, setShelfCount, setTablePile, setCardPile, SPOTS, ROOM, packGeo, packMaterial } from './world.js';
 import { makePerson, makeRobot, animate } from './characters.js';
 import { toon, part, roundBox } from './toon.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
 
@@ -49,9 +53,33 @@ scene.add(sun);
 const fillA = new THREE.PointLight(0xffe6c4, 12, 16, 1.6); fillA.position.set(-6, 3.6, 2); scene.add(fillA);
 const fillB = new THREE.PointLight(0xdbeaff, 12, 16, 1.6); fillB.position.set(6, 3.6, -2); scene.add(fillB);
 
+// Nachbearbeitung: Umgebungsverdeckung (dunkle Ecken, Kontaktschatten) für einen realistischeren Look.
+// Mit [G] umschaltbar, falls der Rechner zu langsam ist.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, 1, 1);
+gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
+gtao.blendIntensity = 0.9;
+// Schilder (Sprites) und Glas sollen keine AO-Flecken bekommen: beim Normalen-Rendern ausblenden
+{
+  const orig = gtao._overrideVisibility.bind(gtao);
+  gtao._overrideVisibility = function () {
+    orig();
+    this.scene.traverse((o) => {
+      if ((o.isSprite || o.userData.noAO) && o.visible) { o.visible = false; this._visibilityCache.push(o); }
+    });
+  };
+}
+composer.addPass(gtao);
+composer.addPass(new OutputPass());
+let hiQuality = true;
+try { hiQuality = localStorage.getItem('tcg-gfx') !== 'low'; } catch (e) { /* egal */ }
+
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -77,49 +105,79 @@ let started = false;
 
 // Hand-Ansicht (Viewmodel) an der Kamera
 const view = new THREE.Group();
-view.position.set(0.32, -0.3, -0.55);
-view.scale.setScalar(0.7);
+view.position.set(0.26, -0.24, -0.42);
+view.scale.setScalar(1.0);
 camera.add(view);
+// Rechte Hand, Handfläche nach oben, Finger leicht gekrümmt. Jedes Glied hängt an seinem Gelenk,
+// damit nichts ineinander steckt.
 const hand = new THREE.Group(); view.add(hand);
 {
-  const skin = toon(0xf1c7a5, { roughness: 0.55 });
-  const sleeve = toon(0x2f8a6e, { roughness: 0.9 });
-  part(roundBox(0.13, 0.05, 0.15, 0.022, 2), skin, [0, 0, 0], 0.006, hand);
-  for (let i = 0; i < 4; i++) {
-    const f = part(new THREE.CapsuleGeometry(0.014, 0.055, 4, 8), skin, [-0.045 + i * 0.03, 0.012, -0.095 + Math.abs(i - 1.5) * 0.006], 0.004, hand);
-    f.rotation.x = -1.35;
-  }
-  const thumb = part(new THREE.CapsuleGeometry(0.016, 0.05, 4, 8), skin, [-0.075, 0.02, -0.02], 0.004, hand);
-  thumb.rotation.set(-1.0, 0, 0.9);
-  part(new THREE.CylinderGeometry(0.05, 0.055, 0.12, 14), skin, [0.01, -0.03, 0.12], 0.005, hand).rotation.x = 1.2;
-  part(new THREE.CylinderGeometry(0.068, 0.07, 0.16, 16), sleeve, [0.02, -0.07, 0.2], 0.006, hand).rotation.x = 1.2;
-  part(new THREE.TorusGeometry(0.066, 0.01, 6, 18), toon(0x267259, { roughness: 0.9 }), [0.015, -0.045, 0.15], 0, hand).rotation.x = 1.2 - Math.PI / 2;
+  const skin = toon(0xe9b994, { roughness: 0.6 });
+  const nail = toon(0xf3d2c2, { roughness: 0.3 });
+  const sleeve = toon(0x2f8a6e, { roughness: 0.95 });
+  // Glied: vom Gelenk aus nach vorne (-z), gibt das nächste Gelenk zurück
+  const seg = (parent, len, r, bend = 0) => {
+    const j = new THREE.Group(); j.rotation.x = bend; parent.add(j);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 6, 12), skin);
+    m.rotation.x = -Math.PI / 2; m.position.z = -len / 2; j.add(m);
+    const next = new THREE.Group(); next.position.z = -len + r * 0.6; j.add(next);
+    return next;
+  };
+  const palm = new THREE.Mesh(roundBox(0.095, 0.03, 0.1, 0.014, 3), skin);
+  hand.add(palm);
+  // Fingerballen
+  const pad = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), skin);
+  pad.scale.set(0.9, 0.45, 1); pad.position.set(0.028, 0.01, 0.025); hand.add(pad);
+  const fingers = [[-0.034, 0.038, 0.0105], [-0.011, 0.043, 0.0112], [0.012, 0.041, 0.011], [0.033, 0.033, 0.0095]];
+  fingers.forEach(([x, len, r], i) => {
+    const base = new THREE.Group(); base.position.set(x, 0.004, -0.046 + Math.abs(i - 1.5) * 0.004); hand.add(base);
+    let j = seg(base, len, r, 0.15);
+    j = seg(j, len * 0.72, r * 0.94, 0.45);
+    j = seg(j, len * 0.55, r * 0.86, 0.35);
+    const n = new THREE.Mesh(new THREE.SphereGeometry(r * 0.75, 10, 6), nail);
+    n.scale.set(1, 0.35, 1.2); n.position.set(0, -r * 0.55, r * 0.6); j.add(n);
+  });
+  // Daumen (rechte Hand, Handfläche oben: Daumen außen rechts)
+  const tb = new THREE.Group(); tb.position.set(0.046, 0.004, 0.012); tb.rotation.set(0.1, -0.9, 0.35); hand.add(tb);
+  let tj = seg(tb, 0.04, 0.0135, 0);
+  tj = seg(tj, 0.032, 0.0125, 0.35);
+  // Handgelenk und Unterarm mit Ärmel (nach hinten aus dem Bild)
+  const fore = new THREE.Group(); fore.position.set(0, -0.004, 0.05); fore.rotation.set(0.55, -0.15, 0); hand.add(fore);
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.2, 18), skin);
+  wrist.rotation.x = Math.PI / 2; wrist.scale.set(1.25, 1, 0.8); wrist.position.z = 0.1; fore.add(wrist);
+  const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.3, 20), sleeve);
+  sl.rotation.x = Math.PI / 2; sl.position.z = 0.32; fore.add(sl);
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 8, 24), toon(0x267259, { roughness: 0.9 }));
+  cuff.position.z = 0.175; fore.add(cuff);
+  hand.rotation.set(0.25, 0.25, 0.08);
+  hand.position.set(0, -0.02, 0.02);
 }
-const heldPacks = new THREE.Group(); heldPacks.position.set(0, 0.07, -0.02); view.add(heldPacks);
+const heldPacks = new THREE.Group(); heldPacks.position.set(0, 0.0, -0.01); heldPacks.rotation.set(0.25, 0.25, 0.08); view.add(heldPacks);
 for (let i = 0; i < 8; i++) {
   const p = new THREE.Mesh(packGeo, packMaterial(i));
   p.scale.setScalar(0.9);
-  p.rotation.set(-Math.PI / 2 + 0.2, 0, (Math.random() - 0.5) * 0.4);
-  p.position.set((Math.random() - 0.5) * 0.02, i * 0.034, 0);
+  p.rotation.set(-Math.PI / 2, 0, (Math.random() - 0.5) * 0.4);
+  p.position.set((Math.random() - 0.5) * 0.015, 0.012 + i * 0.03, -0.01);
   p.visible = false;
   heldPacks.add(p);
 }
-const heldCards = part(new THREE.BoxGeometry(0.1, 1, 0.14), 0xfffdf5, [0, 0.06, -0.02], 0.004, view);
+const heldCards = part(new THREE.BoxGeometry(0.08, 1, 0.11), toon(0xfbf7ee, { roughness: 0.6 }), [0, 0.04, -0.01], 0, view);
+heldCards.rotation.set(0.25, 0.25, 0.08);
 heldCards.visible = false;
-view.traverse((o) => { o.renderOrder = 10; });
+view.traverse((o) => { o.renderOrder = 10; o.castShadow = false; o.userData.noAO = true; });
 
 function updateViewmodel(dt, moving) {
   player.bob += dt * (moving ? 10 : 2);
-  view.position.y = -0.27 + Math.sin(player.bob) * (moving ? 0.012 : 0.004);
-  view.position.x = 0.3 + Math.cos(player.bob * 0.5) * (moving ? 0.01 : 0.002);
+  view.position.y = -0.24 + Math.sin(player.bob) * (moving ? 0.012 : 0.004);
+  view.position.x = 0.26 + Math.cos(player.bob * 0.5) * (moving ? 0.01 : 0.002);
   const h = st.hands;
   const packs = h.kind === 'packs' ? Math.min(8, Math.ceil(h.n / Math.max(1, S.carry / 8))) : 0;
   heldPacks.children.forEach((p, i) => { p.visible = i < packs; });
   if (h.kind === 'raw' || h.kind === 'graded') {
     heldCards.visible = true;
-    heldCards.material = toon(h.kind === 'graded' ? 0xd8ffd0 : 0xfffdf5);
+    heldCards.material = toon(h.kind === "graded" ? 0xd8f5d0 : 0xfbf7ee, { roughness: 0.6 });
     heldCards.scale.y = Math.min(0.25, 0.01 + h.n * 0.001);
-    heldCards.position.y = 0.04 + heldCards.scale.y / 2;
+    heldCards.position.y = 0.02 + heldCards.scale.y / 2;
   } else heldCards.visible = false;
 }
 
@@ -188,6 +246,11 @@ window.addEventListener('keydown', (e) => {
     if (!started) return;
     toggleMenu();
     return;
+  }
+  if (e.code === 'KeyG') {
+    hiQuality = !hiQuality;
+    try { localStorage.setItem('tcg-gfx', hiQuality ? 'high' : 'low'); } catch (err) { /* egal */ }
+    ui.toast(hiQuality ? 'Grafik: Hoch (mit Umgebungsverdeckung)' : 'Grafik: Schnell');
   }
   if (e.code === 'KeyE' && started && !menuOpen) interact();
   if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); interact(); }
@@ -810,7 +873,7 @@ function frame(now) {
 
   shadowTick = (shadowTick + 1) % 2;
   if (shadowTick === 0) renderer.shadowMap.needsUpdate = true;
-  renderer.render(scene, camera);
+  if (hiQuality) composer.render(); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

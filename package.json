@@ -1,8 +1,8 @@
 {
-  "name": "pack-rush",
+  "name": "tcg-madness",
   "version": "0.1.0",
   "private": true,
-  "description": "Pack Rush – Incremental-Game-Demo in First-Person: einen TCG-Laden voller Booster-Packs leer öffnen.",
+  "description": "TCG Madness – Incremental-Game-Demo in First-Person: einen TCG-Laden voller Booster-Packs leer öffnen.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

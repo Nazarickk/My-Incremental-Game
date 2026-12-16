@@ -1,4 +1,4 @@
-// Pack Rush – First-Person-Demo (Erdgeschoss)
+// TCG Madness – First-Person-Demo (Erdgeschoss)
 import * as THREE from 'three';
 import {
   FLOOR_PACKS, UNLOCK_SHARE, COLORS, derive, openPack, gradeCard, newState, load, save, wipe,
@@ -777,4 +777,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__packrush = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, simulate, catchUp };
+window.__tcg = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, simulate, catchUp };

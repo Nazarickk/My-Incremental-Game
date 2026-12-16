@@ -6,7 +6,7 @@ Stand: 16.12.2026
 
 Der Spieler steht in einem mehrstöckigen TCG-Laden, der bis unter die Decke mit Booster-Packs vollgestellt ist. Das Ziel ist, den kompletten Laden leer zu machen: jedes Pack auf jedem Stockwerk öffnen. Jedes Pack wird aus dem Regal genommen, geöffnet, gegradet und in einen Schacht geworfen, der die Karten zu Geld macht. Dieses Geld fließt in ein großes Upgrade-Menü.
 
-- **Arbeitstitel:** Pack Rush (Platzhalter).
+- **Titel:** TCG Madness.
 - **Format:** Browser-Spiel, ein Bildschirm, läuft auch im Hintergrund weiter.
 - **Kein Ladenbetrieb:** Es gibt keine Kunden, keinen Verkauf und keinen Nachschub. Es geht nur ums Öffnen.
 - **Ziel:** Alle Stockwerke leer. Die Zahl der Packs ist so riesig, dass sie zuerst unmöglich wirkt.
@@ -111,7 +111,7 @@ Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am n�
 
 ## Offene Fragen und nächste Schritte
 
-- [ ] Arbeitstitel festlegen („Pack Rush“ ist nur ein Platzhalter).
+- [x] Titel festgelegt: „TCG Madness“.
 - [ ] Sollen Karten einzeln sichtbar sein (mit Namen und Bild) oder reicht eine Zusammenfassung pro Pack?
 - [ ] Grafik: einfache Formen und Farben zum Start, oder gleich gezeichnete Karten?
 - [ ] Technik: reines HTML/JavaScript oder ein Framework wie React? Speicherstand im Browser (localStorage).

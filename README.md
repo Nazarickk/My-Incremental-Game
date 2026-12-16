@@ -1,4 +1,4 @@
-# Pack Rush (Arbeitstitel)
+# TCG Madness
 
 Incremental Game in First-Person: Du stehst in einem Kartenladen voller Booster-Packs und machst ihn leer, Pack für Pack. Design: [docs/design.md](docs/design.md).
 

@@ -1,9 +1,10 @@
 // TCG Madness – First-Person-Demo (Erdgeschoss)
 import * as THREE from 'three';
 import {
-  FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, derive, openPack, gradeCard, newState, newStation, load, save, wipe,
-  upgradeCost, fmtMoney, fmtInt, stationName,
+  FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, derive, openPack, newState, newStation, load, save, wipe,
+  upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
+import { bulkCost, bulkMult, luckyStats } from './upgrades.js';
 import { buildWorld, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, toWorld, stationRect } from './layout.js';
 import { NavGrid } from './nav.js';
@@ -131,9 +132,11 @@ function updateViewmodel(dt, moving) {
   const h = st.hands;
   const packs = h.kind === 'packs' ? Math.min(8, Math.ceil(h.n / Math.max(1, S.carry / 8))) : 0;
   heldPacks.children.forEach((p, i) => { p.visible = i < packs; });
-  if (h.kind === 'raw' || h.kind === 'graded') {
+  // Packs wackeln, während sie in der Hand aufgerissen werden
+  heldPacks.rotation.z = st.inProgress.length ? Math.sin(performance.now() / 30) * 0.12 : 0;
+  if (h.kind === 'graded') {
     heldCards.visible = true;
-    heldCards.material = toon(h.kind === 'graded' ? 0xd8ffd0 : 0xfffdf5);
+    heldCards.material = toon(0xd8ffd0);
     heldCards.scale.y = Math.min(0.25, 0.01 + h.n * 0.001);
     heldCards.position.y = 0.04 + heldCards.scale.y / 2;
   } else heldCards.visible = false;
@@ -180,7 +183,7 @@ let holdTimer = 0;
 canvas.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
   if (!locked && !dragMode) { requestLock(); return; }
-  if (e.button === 2) { if (build.active) build.cancel(); return; }
+  if (e.button === 2) { if (build.active) build.cancel(); else if (locked) ripInHand(); return; }
   if (e.button !== 0) return;
   mouseDown = true; dragDist = 0; holdTimer = 0.28;
   if (locked) use();
@@ -210,6 +213,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
   if (started && !menuOpen && !e.repeat) {
     if (e.code === 'KeyB') build.toggle();
+    if (e.code === 'KeyR' && !build.active) ripInHand();
     if (build.active) {
       if (e.code === 'KeyR') build.rotate();
       if (e.code === 'KeyQ') build.cancel();
@@ -241,7 +245,7 @@ function toggleMenu(force) {
   }
 }
 ui.initMenu(buy, () => toggleMenu(false), () => {
-  wipe(); st = newState(); build.exit(); resetAgents(); recompute(); rebuildViews();
+  wipe(); st = newState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); rebuildViews();
   ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
 }, () => st, {
   buyFurniture,
@@ -265,16 +269,17 @@ function buyFurniture(f) {
   doSave();
 }
 
-function buy(u) {
+function buy(u, want = 1) {
   const lvl = st.levels[u.id] || 0;
-  const cost = upgradeCost(u, lvl);
-  if (lvl >= u.max || st.money < cost) { ui.sfx.nope(); return; }
+  const { n, cost } = bulkCost(u, lvl, st.money, want);
+  if (!n || st.money < cost) { ui.sfx.nope(); return; }
   st.money -= cost;
-  st.levels[u.id] = lvl + 1;
+  st.levels[u.id] = lvl + n;
   recompute();
   syncAgents();
   ui.sfx.buy();
-  ui.toast(`${u.name} gekauft (Stufe ${lvl + 1})`, 'good');
+  if (u.key) { ui.sfx.unlock(); ui.banner(u.name, u.desc(S)); }
+  else ui.toast(`${u.name} gekauft (Stufe ${lvl + n})`, 'good');
   ui.renderMenu(st);
   doSave();
 }
@@ -348,37 +353,47 @@ function screenOf(obj, dy = 1.3) {
 
 const KIND_NAME = { robot: 'Regal-Roboter', opener: 'Öffner', grader: 'Graderin', runner: 'Schacht-Helfer' };
 
+const ripHint = () => (S.autoOpen ? 'Öffner-Arm reißt auf' : 'Rechtsklick / R: aufreißen');
+
 function promptFor(t) {
-  if (!t) return '';
   const h = st.hands;
+  if (!t) {
+    if (h.kind === 'packs') return `${fmtInt(h.n)} Packs in der Hand · ${ripHint()}`;
+    return '';
+  }
   const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
     case 'shelf': {
       const n = st.shelves[t.idx];
       if (!n) return 'Regal leer';
       if (h.kind && h.kind !== 'packs') return 'Hände voll – erst Karten wegbringen';
-      if (h.n >= S.carry) return 'Mehr kannst du nicht tragen (Einkaufskorb!)';
-      return `Klick: ${Math.min(S.grab, n, S.carry - h.n)} Pack(s) nehmen · ${fmtInt(n)} im Regal`;
+      if (h.n >= S.carry) return `Hände voll (${fmtInt(S.carry)}) · ${ripHint()}`;
+      if (S.vacuum) return `Gedrückt halten: saugen (${fmtInt(S.vacuumRate)}/s) · ${fmtInt(n)} im Regal`;
+      return `Klick: ${fmtInt(Math.min(S.grab, n, S.carry - h.n))} Pack(s) nehmen · ${fmtInt(n)} im Regal`;
     }
     case 'table':
-      if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs auf ${stationName(st, s)} legen`;
-      if (s.queue > 0) return `Klick: Pack aufreißen (${fmtInt(s.queue)} auf dem Tisch)`;
-      return `${stationName(st, s)} – bring Packs aus dem Regal`;
+      if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs für die NPC-Öffner auf ${stationName(st, s)} legen`;
+      if (s.queue > 0 && !h.kind) return `Klick: Packs vom Tisch nehmen (${fmtInt(s.queue)})`;
+      return S.openers ? `${stationName(st, s)} – hier öffnen deine Helfer` : 'Öffnungstisch für NPC-Öffner (Helfer-Upgrades). Du öffnest Packs in der Hand.';
     case 'tray':
-      if (!s.tray.length) return 'Ablage leer';
-      if (h.kind && h.kind !== 'raw') return 'Hände voll';
-      return `Klick: ${fmtInt(s.tray.length)} Karten aufnehmen → zum Graden`;
+      if (!s.tray.n) return 'Ablage leer';
+      return `Klick: ${fmtInt(s.tray.n)} Karten in die Kartentasche`;
     case 'grading':
-      if (h.kind === 'raw') return `Klick: ${fmtInt(h.n)} Karten zum Graden ablegen`;
-      if (s.queue.length) return `Klick: ${Math.min(S.gradePerClick, s.queue.length)} Karten graden (${fmtInt(s.queue.length)} warten)`;
-      return `${stationName(st, s)} – bring Karten aus einer Tisch-Ablage`;
+      if (!S.grading) return 'Grading-Tisch gesperrt – im Upgrade-Menü (Graden) freischalten';
+      if (st.pocket.n) return `Klick: ${fmtInt(st.pocket.n)} Karten aus der Tasche zum Graden ablegen`;
+      if (s.queue.n) return `Klick: ${fmtInt(Math.min(S.gradePerClick, s.queue.n))} Karten graden (${fmtInt(s.queue.n)} warten)`;
+      return `${stationName(st, s)} – bring Karten aus deiner Tasche`;
     case 'graded':
       if (!s.graded.n) return 'Noch keine fertigen Karten';
       if (h.kind && h.kind !== 'graded') return 'Hände voll';
       return `Klick: ${fmtInt(s.graded.n)} fertige Karten nehmen → Schacht`;
-    case 'chute':
-      if (h.kind === 'graded') return `Klick: einwerfen für ${fmtMoney(h.value * S.valueMult)}`;
-      return 'Schacht in der Wand – hier werden gegradete Karten zu Geld';
+    case 'chute': {
+      const graded = h.kind === 'graded' ? h.value : 0;
+      const n = (h.kind === 'graded' ? h.n : 0) + st.pocket.n;
+      if (!n) return 'Schacht in der Wand – hier werden Karten zu Geld';
+      const v = (graded + st.pocket.v) * S.valueMult * bulkMult(n, S);
+      return `Klick: ${fmtInt(n)} Karten einwerfen für ${fmtMoney(v)}`;
+    }
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
     case 'door':
@@ -392,20 +407,46 @@ function promptFor(t) {
   }
 }
 
+/** Packs in der Hand aufreißen: so viele, wie Hände/Messer/Greifarme gleichzeitig schaffen. */
+function ripInHand(fromHold = false) {
+  const h = st.hands;
+  if (h.kind !== 'packs' || !h.n) { if (!fromHold) ui.sfx.nope(); return false; }
+  let slots = S.parallel - st.inProgress.length;
+  if (slots <= 0) return false;
+  while (slots-- > 0 && h.n > 0) {
+    const n = Math.min(S.packsPerRip, h.n);
+    h.n -= n;
+    st.inProgress.push({ t: S.openTime, n });
+  }
+  if (!h.n) clearHands();
+  if (!quiet) ui.sfx.rip();
+  return true;
+}
+
+/** Packs vom Regal nehmen (Klick oder Staubsauger). */
+function takeFromShelf(idx, want) {
+  const h = st.hands;
+  const n = st.shelves[idx];
+  if (!n || (h.kind && h.kind !== 'packs') || h.n >= S.carry) return 0;
+  const take = Math.max(0, Math.min(Math.floor(want), n, S.carry - h.n));
+  if (!take) return 0;
+  st.shelves[idx] -= take;
+  h.kind = 'packs'; h.n += take;
+  return take;
+}
+
 function interact(fromHold = false) {
   const t = look();
-  if (!t) return false;
   const h = st.hands;
+  if (!t) return ripInHand(fromHold);
   const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
     case 'shelf': {
-      const n = st.shelves[t.idx];
-      if (!n || (h.kind && h.kind !== 'packs') || h.n >= S.carry) { if (!fromHold) ui.sfx.nope(); return false; }
-      const take = Math.min(S.grab, n, S.carry - h.n);
-      st.shelves[t.idx] -= take;
-      h.kind = 'packs'; h.n += take;
+      if (S.vacuum) return false; // Sauger läuft kontinuierlich, siehe vacuumTick
+      const take = takeFromShelf(t.idx, S.grab);
+      if (!take) { if (!fromHold) ui.sfx.nope(); return false; }
       ui.sfx.grab();
-      ui.floatText(`+${take} 📦`, window.innerWidth / 2, window.innerHeight / 2 - 40, 'pack');
+      ui.floatText(`+${fmtInt(take)} 📦`, window.innerWidth / 2, window.innerHeight / 2 - 40, 'pack');
       return true;
     }
     case 'table':
@@ -413,30 +454,30 @@ function interact(fromHold = false) {
         s.queue += h.n; clearHands(); ui.sfx.drop();
         return true;
       }
-      if (s.queue > 0 && s.inProgress.length < S.parallel) {
-        const k = Math.min(S.parallel - s.inProgress.length, s.queue);
-        for (let i = 0; i < k; i++) { s.queue--; s.inProgress.push(S.openTime); }
-        ui.sfx.rip();
+      if (!h.kind && s.queue > 0) {
+        const k = Math.min(s.queue, S.carry);
+        s.queue -= k; h.kind = 'packs'; h.n = k; ui.sfx.grab();
         return true;
       }
       return false;
     case 'tray':
-      if (!s.tray.length || (h.kind && h.kind !== 'raw')) return false;
-      h.kind = 'raw'; h.cards.push(...s.tray); h.n = h.cards.length; s.tray = [];
+      if (!s.tray.n) return false;
+      mergePile(st.pocket, s.tray);
       ui.sfx.grab();
       return true;
     case 'grading':
-      if (h.kind === 'raw') {
-        s.queue.push(...h.cards); clearHands(); ui.sfx.drop();
+      if (!S.grading) { if (!fromHold) { ui.sfx.nope(); ui.toast('Den Grading-Tisch schaltest du im Upgrade-Menü frei.'); } return false; }
+      if (st.pocket.n) {
+        mergePile(s.queue, st.pocket); ui.sfx.drop();
         return true;
       }
-      if (s.queue.length) {
-        const batch = s.queue.splice(0, S.gradePerClick);
+      if (s.queue.n) {
+        const batch = takePile(s.queue, S.gradePerClick);
         const res = gradeBatch(s, batch);
         ui.sfx.stamp();
         views.get(s.id).stamp.userData.hit = 0.25;
         const [x, y] = screenOf(views.get(s.id).group, 1.5);
-        if (res.ten) ui.floatText(`Note 10! ×5`, x, y - 30, 'big');
+        if (res.ten) ui.floatText(`PSA 10! ${'×' + S.tenMult.toFixed(2).replace('.', ',')}`, x, y - 30, 'big');
         ui.floatText(`Ø Note ${res.avg.toFixed(1)}`, x, y, 'grade');
         return true;
       }
@@ -447,11 +488,15 @@ function interact(fromHold = false) {
       s.graded = { n: 0, value: 0 };
       ui.sfx.grab();
       return true;
-    case 'chute':
-      if (h.kind !== 'graded') return false;
-      cashIn(h.n, h.value, true);
-      clearHands();
+    case 'chute': {
+      const n = (h.kind === 'graded' ? h.n : 0) + st.pocket.n;
+      if (!n) return false;
+      const v = (h.kind === 'graded' ? h.value : 0) + st.pocket.v;
+      cashIn(n, v, true);
+      st.pocket = { n: 0, v: 0 };
+      if (h.kind === 'graded') clearHands();
       return true;
+    }
     case 'terminal':
       if (!fromHold) toggleMenu(true);
       return false;
@@ -465,26 +510,44 @@ function interact(fromHold = false) {
   return false;
 }
 
-function clearHands() { st.hands = { kind: null, n: 0, cards: [], value: 0 }; }
+/** Staubsauger: solange die Maustaste am Regal gedrückt ist, fließen Packs in die Hand. */
+let vacuumAcc = 0;
+let vacuumFloat = 0;
+function vacuumTick(dt, t) {
+  if (!S.vacuum || !t || t.kind !== 'shelf') { vacuumAcc = 0; return; }
+  vacuumAcc += S.vacuumRate * dt;
+  if (vacuumAcc < 1) return;
+  const take = takeFromShelf(t.idx, vacuumAcc);
+  vacuumAcc -= Math.floor(vacuumAcc);
+  if (!take) return;
+  vacuumFloat += take;
+  const p = world.shelves[t.idx].front;
+  for (let i = 0; i < Math.min(3, take); i++) {
+    particles.spawn(new THREE.Vector3(p.x + (Math.random() - 0.5), 1 + Math.random(), p.z), 0x8a6cff,
+      new THREE.Vector3((player.pos.x - p.x) * 1.5, 1, (player.pos.z - p.z) * 1.5), 0.5, 0.7);
+  }
+}
+
+function clearHands() { st.hands = { kind: null, n: 0, value: 0 }; }
 
 function gradeBatch(station, batch) {
-  let sum = 0, gsum = 0, ten = false;
-  for (const c of batch) {
-    const g = gradeCard(c, S);
-    sum += g.value; gsum += g.grade;
-    if (g.grade === 10) ten = true;
-  }
-  station.graded.n += batch.length;
-  station.graded.value += sum;
-  return { avg: gsum / Math.max(1, batch.length), ten };
+  const g = gradePile(batch, S);
+  if (S.directToChute) cashIn(batch.n, g.value, false, true);
+  else { station.graded.n += batch.n; station.graded.value += g.value; }
+  return g;
 }
 
 let quiet = false; // während Aufholen keine Effekte
-function cashIn(n, value, byPlayer) {
-  const v = value * S.valueMult;
+let pipeTimer = 0;
+function cashIn(n, value, byPlayer, viaPipe = false) {
+  const v = value * S.valueMult * bulkMult(n, S);
   st.money += v;
   st.stats.earned += v;
   if (quiet) return;
+  if (viaPipe) { // Rohrpost: leise, gedrosselt
+    if (pipeTimer > 0) return;
+    pipeTimer = 0.6;
+  }
   ui.sfx.coin();
   world.chute.open = 0.5;
   const [x, y] = screenOf(world.chute.group, 1.9);
@@ -492,16 +555,33 @@ function cashIn(n, value, byPlayer) {
   burst(new THREE.Vector3(CHUTE_DROP.x + 0.4, 1.4, CHUTE_DROP.z), Math.min(10, 3 + n / 10), 0xffe066, 1.5, true);
 }
 
-function finishOpen(table, byPlayer) {
-  const cards = openPack(S);
-  table.tray.push(...cards);
-  st.stats.opened++;
+/** `n` Packs fertig geöffnet. Spieler-Karten (table = null) gehen in die Kartentasche, NPC-Karten in die Tisch-Ablage. */
+function finishOpen(table, n = 1) {
+  const byPlayer = !table;
+  let shown = null;
+  const all = [];
+  let god = false;
+  let packs = n;
+  for (let i = 0; i < n; i++) if (S.bonusPack && Math.random() < S.bonusPack) packs++;
+  for (let i = 0; i < packs; i++) {
+    const lucky = st.streak > 0;
+    if (lucky) st.streak--;
+    const cards = openPack(lucky ? luckyStats(S) : S);
+    if (S.streak && cards.some((c) => c.r === 'M' || c.r === 'S')) st.streak = S.streak;
+    if (cards.god) god = true;
+    all.push(...cards);
+    if (!shown || cards.god || Math.max(...cards.map((c) => c.v)) > Math.max(...shown.map((c) => c.v))) shown = cards;
+  }
+  addCards(byPlayer ? st.pocket : table.tray, all);
+  st.stats.opened += n;
   if (quiet) return;
-  const p = stationPoint(table, [0.2, 0.2], 1.3);
-  for (const c of cards.slice(0, 8)) burstCard(p, COLORS[c.c].hex);
-  if (byPlayer) ui.revealPack(cards);
+  if (packs > n && byPlayer) ui.floatText(`+${packs - n} Bonus-Pack!`, window.innerWidth / 2, window.innerHeight / 2 - 80, 'pack');
+  if (god) { ui.banner('GÖTTERPACK!', 'Jede Karte in diesem Pack ist Rare oder besser.'); ui.sfx.mythic(); }
+  if (byPlayer) ui.revealPack(shown);
   else {
-    const best = cards.reduce((a, b) => (b.v > a.v ? b : a));
+    const p = stationPoint(table, [0.2, 0.2], 1.3);
+    for (const c of all.slice(0, 8)) burstCard(p, COLORS[c.c].hex);
+    const best = all.reduce((a, b) => (b.v > a.v ? b : a));
     if (best.r === 'M' || best.r === 'S') {
       const [x, y] = screenOf(views.get(table.id).group, 1.5);
       ui.floatText(best.r === 'S' ? 'SPECIAL ART!' : 'Mythic!', x, y, 'big');
@@ -645,7 +725,7 @@ function crewInfo() {
 
 function makeAgent(kind, slot) {
   const fig = kind === 'robot' ? makeRobot() : makePerson();
-  const a = { kind, slot, fig, path: [], goalFn: null, wait: 0, carry: 0, carryCards: [], carryValue: 0, work: 0, working: false, phase: 'idle' };
+  const a = { kind, slot, fig, path: [], goalFn: null, wait: 0, carry: 0, carryCards: { n: 0, v: 0 }, carryValue: 0, work: 0, working: false, phase: 'idle' };
   const hit = new THREE.Mesh(agentHitGeo, agentHitMat);
   hit.visible = false; hit.position.y = 0.95; hit.userData = { kind: 'agent', agent: a };
   fig.add(hit);
@@ -716,15 +796,19 @@ function releaseWork(a, into = st) {
   const firstOf = (type) => into.stations.find((s) => s.type === type);
   const own = into.stations.find((s) => s.id === into.crew[a.kind][a.slot]);
   if (a.kind === 'robot' && a.carry) { (own || firstOf('table')).queue += a.carry; }
-  if (a.kind === 'opener' && a.working) { (own || firstOf('table')).queue += 1; }
+  if (a.kind === 'opener' && a.working) { (own || firstOf('table')).queue += a.packs || 1; }
   if (a.kind === 'grader') {
     const g = own || firstOf('grading');
-    g.queue.push(...a.carryCards);
-    if (a.working) g.queue.push(...a.batch);
+    g.queue.n += a.carryCards.n; g.queue.v += a.carryCards.v;
+    if (a.working) { g.queue.n += a.batch.n; g.queue.v += a.batch.v; }
   }
-  if (a.kind === 'runner' && a.carry) { const g = own || firstOf('grading'); g.graded.n += a.carry; g.graded.value += a.carryValue; }
+  if (a.kind === 'runner' && a.carry) {
+    // ungegradete Karten (ohne Graderinnen) zurück in eine Tisch-Ablage, sonst zu den fertigen Karten
+    if (a.raw) { const t = firstOf('table'); t.tray.n += a.carry; t.tray.v += a.carryValue; }
+    else { const g = own || firstOf('grading'); g.graded.n += a.carry; g.graded.value += a.carryValue; }
+  }
   if (into !== st) return;
-  a.carry = 0; a.carryValue = 0; a.carryCards = []; a.batch = []; a.working = false;
+  a.carry = 0; a.carryValue = 0; a.carryCards = { n: 0, v: 0 }; a.batch = { n: 0, v: 0 }; a.working = false; a.raw = false;
   if (!quiet) setCarry(a, 'packs', 0);
 }
 
@@ -770,7 +854,7 @@ function think(a, dt) {
       if (a.phase === 'toShelf') {
         const n = st.shelves[a.shelf];
         if (!n) { a.phase = 'idle'; return; }
-        const take = Math.min(n, Math.max(4, S.grab * 2));
+        const take = Math.min(n, Math.round(8 * S.npcCap));
         st.shelves[a.shelf] -= take; a.carry = take;
         if (!quiet) setCarry(a, 'packs', take);
         a.wait = 0.6;
@@ -786,7 +870,7 @@ function think(a, dt) {
         return;
       }
       if (!own) { if (atHome(a)) a.wait = 1; return; }
-      if (own.queue >= 200) { if (atHome(a)) a.wait = 1; return; }
+      if (own.queue >= 200 * S.npcCap) { if (atHome(a)) a.wait = 1; return; }
       // nächstgelegenes Regal mit Packs (verteilt nach Nummer, damit nicht alle zum selben fahren)
       const from = homeOf(a);
       let best = -1, bd = Infinity;
@@ -806,27 +890,30 @@ function think(a, dt) {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(own, false); if (!quiet) ui.sfx.rip(); }
+        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet) ui.sfx.rip(); }
         return;
       }
       if (!atHome(a)) return;
       if (!quiet) faceTowards(a.fig, own.x, own.z);
-      if (own.queue > 0) { own.queue--; a.working = true; a.work = 5; }
+      if (own.queue > 0) {
+        a.packs = Math.min(own.queue, Math.floor(S.npcCap));
+        own.queue -= a.packs; a.working = true; a.work = 5;
+      }
       return;
     }
     case 'grader': {
       if (a.phase === 'fetch') {
         const src = stationById(a.fetchFrom);
-        const take = src ? src.tray.splice(0, 45) : [];
+        const take = src ? takePile(src.tray, Math.round(45 * S.npcCap)) : { n: 0, v: 0 };
         a.carryCards = take;
-        if (!quiet) setCarry(a, 'raw', take.length);
+        if (!quiet) setCarry(a, 'raw', take.n);
         a.phase = 'back';
         a.wait = 0.3;
         goTo(a, () => homeOf(a));
         return;
       }
       if (a.phase === 'back') {
-        (own || gradings()[0]).queue.push(...a.carryCards); a.carryCards = [];
+        mergePile((own || gradings()[0]).queue, a.carryCards);
         if (!quiet) setCarry(a, 'raw', 0);
         a.phase = 'idle';
         return;
@@ -843,12 +930,12 @@ function think(a, dt) {
       }
       if (!atHome(a)) return;
       if (!quiet) faceTowards(a.fig, own.x, own.z);
-      if (own.queue.length) { a.batch = own.queue.splice(0, 15); a.working = true; a.work = 2.5; return; }
+      if (own.queue.n) { a.batch = takePile(own.queue, Math.round(15 * S.npcCap)); a.working = true; a.work = 2.5; return; }
       // Karten aus der nächstgelegenen Tisch-Ablage holen
       let src = null, bd = Infinity;
       for (const t of tables()) {
-        if (!t.tray.length) continue;
-        const d = Math.hypot(t.x - own.x, t.z - own.z) - Math.min(t.tray.length, 90) * 0.05;
+        if (!t.tray.n) continue;
+        const d = Math.hypot(t.x - own.x, t.z - own.z) - Math.min(t.tray.n, 90) * 0.05;
         if (d < bd) { bd = d; src = t; }
       }
       if (src) {
@@ -860,8 +947,17 @@ function think(a, dt) {
     case 'runner': {
       if (a.phase === 'fetch') {
         const src = own || gradings()[0];
-        a.carry = src.graded.n; a.carryValue = src.graded.value;
-        src.graded = { n: 0, value: 0 };
+        const tray = a.fetchFrom != null ? stationById(a.fetchFrom) : null;
+        a.raw = false;
+        if (src && src.graded.n) {
+          a.carry = src.graded.n; a.carryValue = src.graded.value;
+          src.graded = { n: 0, value: 0 };
+        } else if (tray && tray.tray.n) {
+          // ohne Graderinnen werfen die Helfer die Karten ungegradet ein
+          const t = takePile(tray.tray, tray.tray.n);
+          a.carry = t.n; a.carryValue = t.v; a.raw = true;
+        }
+        a.fetchFrom = null;
         if (!a.carry) { a.phase = 'idle'; return; }
         if (!quiet) setCarry(a, 'graded', a.carry);
         a.phase = 'throw';
@@ -872,16 +968,26 @@ function think(a, dt) {
       if (a.phase === 'throw') {
         if (!quiet) faceTowards(a.fig, ROOM.maxX, pos.z);
         cashIn(a.carry, a.carryValue, false);
-        a.carry = 0; a.carryValue = 0;
+        a.carry = 0; a.carryValue = 0; a.raw = false;
         if (!quiet) setCarry(a, 'graded', 0);
         a.phase = 'idle'; a.wait = 0.3;
         return;
       }
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (own.graded.n >= 15) {
-        a.phase = 'fetch';
+        a.phase = 'fetch'; a.fetchFrom = null;
         goTo(a, () => stationPoint(own, STATION_TYPES.grading.pickup));
         return;
+      }
+      if (!S.graders) {
+        // ohne Graderinnen: Karten direkt aus der vollsten Tisch-Ablage holen
+        let src = null;
+        for (const t of tables()) if (t.tray.n >= 15 && (!src || t.tray.n > src.tray.n)) src = t;
+        if (src) {
+          a.phase = 'fetch'; a.fetchFrom = src.id;
+          goTo(a, () => stationPoint(src, STATION_TYPES.table.pickup));
+          return;
+        }
       }
       if (atHome(a)) a.wait = 0.3;
       return;
@@ -901,7 +1007,13 @@ function updateAgents(dt) {
 function snapshot() {
   const copy = JSON.parse(JSON.stringify(st));
   for (const a of agents) releaseWork(a, copy);
-  for (const t of copy.stations) if (t.type === 'table') { t.queue += t.inProgress.length; t.inProgress = []; }
+  // Packs, die gerade in der Hand aufgerissen werden, zurück in die Hand
+  const ripping = copy.inProgress.reduce((acc, e) => acc + e.n, 0);
+  if (ripping) {
+    if (!copy.hands.kind || copy.hands.kind === 'packs') { copy.hands.kind = 'packs'; copy.hands.n += ripping; }
+    else copy.stations.find((t) => t.type === 'table').queue += ripping;
+  }
+  copy.inProgress = [];
   return copy;
 }
 function doSave() { save(snapshot()); }
@@ -925,13 +1037,15 @@ const build = createBuildMode({
 
 // ---------- Spiel-Update ----------
 function simulate(dt) {
-  // Öffnungen des Spielers
-  for (const t of tables()) {
-    for (let i = t.inProgress.length - 1; i >= 0; i--) {
-      t.inProgress[i] -= dt;
-      if (t.inProgress[i] <= 0) { t.inProgress.splice(i, 1); finishOpen(t, true); }
-    }
+  // Öffnungen des Spielers (in der Hand)
+  for (let i = st.inProgress.length - 1; i >= 0; i--) {
+    const e = st.inProgress[i];
+    e.t -= dt;
+    if (e.t <= 0) { st.inProgress.splice(i, 1); finishOpen(null, e.n); }
   }
+  // Mechanischer Öffner-Arm: reißt Packs in der Hand selbst auf
+  if (S.autoOpen && st.hands.kind === 'packs' && st.inProgress.length < S.parallel) ripInHand(true);
+  if (pipeTimer > 0) pipeTimer -= dt;
   updateAgents(dt);
   if (!st.unlocked && st.stats.opened >= needed) unlockFloor();
 }
@@ -957,25 +1071,27 @@ function updateWorldVisuals(dt) {
     if (!v) continue;
     if (s.type === 'table') {
       setTablePile(v, s.queue);
-      setCardPile(v.trayPile, s.tray.length);
+      setCardPile(v.trayPile, s.tray.n);
+      // Pack, das gerade von einem NPC-Öffner aufgerissen wird
       const op = v.openingPack;
-      op.visible = s.inProgress.length > 0;
+      const opener = agents.find((a) => a.kind === 'opener' && a.working && st.crew.opener[a.slot] === s.id);
+      op.visible = !!opener;
       if (op.visible) {
-        const k = 1 - Math.min(...s.inProgress) / S.openTime;
+        const k = 1 - opener.work / 5;
         op.rotation.z = Math.sin(t * 30) * 0.15 * k;
         op.scale.set(1 + k * 0.3, 1 - k * 0.2, 1);
       }
       if (labels) {
-        v.label.set([stationName(st, s), `${fmtInt(s.queue)} Packs${s.inProgress.length ? ' · öffne…' : ''}`]);
-        v.trayLabel.set(`Ablage: ${fmtInt(s.tray.length)}`);
+        v.label.set([stationName(st, s), `${fmtInt(s.queue)} Packs${opener ? ' · öffne…' : ''}`]);
+        v.trayLabel.set(`Ablage: ${fmtInt(s.tray.n)}`);
       }
     } else {
-      setCardPile(v.inPile, s.queue.length);
+      setCardPile(v.inPile, s.queue.n);
       setCardPile(v.outPile, s.graded.n);
       if (v.stamp.userData.hit > 0) { v.stamp.userData.hit -= dt; v.stamp.position.y = 0.95 + Math.max(0, v.stamp.userData.hit) * 0.6; }
       v.lens.rotation.z += dt * 0.5;
       if (labels) {
-        v.label.set([stationName(st, s), `${fmtInt(s.queue.length)} Karten warten`]);
+        v.label.set(S.grading ? [stationName(st, s), `${fmtInt(s.queue.n)} Karten warten`] : ['Grading 🔒', 'Upgrade: Grading-Tisch']);
         v.outLabel.set(`Fertig: ${fmtInt(s.graded.n)}`);
       }
     }
@@ -994,13 +1110,14 @@ function updateWorldVisuals(dt) {
 // ---------- Aufholen (Hintergrund / Offline) ----------
 function catchUp(seconds) {
   if (seconds < 2) return;
-  const capped = Math.min(seconds, 2 * 3600);
+  const capped = Math.min(seconds, S.offlineHours * 3600);
   const before = { money: st.money, opened: st.stats.opened };
   quiet = true;
   const stepDt = 0.25;
   for (let t = 0; t < capped; t += stepDt) simulate(stepDt);
   quiet = false;
-  for (const a of agents) setCarry(a, a.kind === 'robot' ? 'packs' : a.kind === 'runner' ? 'graded' : 'raw', a.kind === 'grader' ? a.carryCards.length : a.carry);
+  for (const a of agents) setCarry(a, a.kind === 'robot' ? 'packs' : a.kind === 'runner' ? 'graded' : 'raw', a.kind === 'grader' ? a.carryCards.n : a.carry);
+  vacuumAcc = 0;
   const dm = st.money - before.money, dp = st.stats.opened - before.opened;
   if (dm > 0.01 || dp > 0) ui.toast(`Während du weg warst: +${fmtMoney(dm)}, ${fmtInt(dp)} Packs geöffnet`, 'good');
 }
@@ -1027,6 +1144,7 @@ setInterval(doSave, 5000);
 
 let last = performance.now();
 let menuTimer = 0;
+let floatTimer = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -1044,12 +1162,21 @@ function frame(now) {
       const t = look();
       ui.setPrompt(promptFor(t));
       document.getElementById('crosshair').classList.toggle('on', !!t);
-      if (mouseDown && (locked || dragMode) && t && ['shelf', 'table', 'grading'].includes(t.kind)) {
+      // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
+      const holding = (mouseDown && (locked || dragMode)) || S.autoHold;
+      const repeatable = t ? ['shelf', 'grading'].includes(t.kind) : st.hands.kind === 'packs';
+      if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
+      else if (holding && repeatable) {
         holdTimer -= dt;
-        if (holdTimer <= 0) { holdTimer = 0.16; if (locked) interact(true); }
+        if (holdTimer <= 0) { holdTimer = S.holdInterval; interact(true); }
+      }
+      if (vacuumFloat) {
+        floatTimer -= dt;
+        if (floatTimer <= 0) { ui.floatText(`+${fmtInt(vacuumFloat)} 📦`, window.innerWidth / 2, window.innerHeight / 2 - 40, 'pack'); vacuumFloat = 0; floatTimer = 0.35; ui.sfx.grab(); }
       }
     }
   } else ui.setPrompt('');
+  ray.far = S.reach;
   ui.updateHud(st, S, { left: FLOOR_PACKS - st.stats.opened, opened: st.stats.opened, needed, build: build.active ? build.hud() : null });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
 
@@ -1059,4 +1186,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, simulate, catchUp, build, agents, assign, nav, renderer, doSave };
+window.__tcg = { get st() { return st; }, get S() { return S; }, interact, look, player, toggleMenu, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy };

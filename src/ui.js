@@ -1,5 +1,6 @@
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
-import { UPGRADES, CATEGORIES, FURNITURE, upgradeCost, derive, fmtMoney, fmtInt, COLORS, RARITY } from './state.js';
+import { FURNITURE, fmtMoney, fmtInt, COLORS, RARITY } from './state.js';
+import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf } from './upgrades.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -56,8 +57,10 @@ export function updateHud(st, s, info) {
   const h = st.hands;
   let hand = 'Hände frei';
   if (h.kind === 'packs') hand = `${fmtInt(h.n)} / ${fmtInt(s.carry)} Packs in der Hand`;
-  if (h.kind === 'raw') hand = `${fmtInt(h.n)} ungegradete Karten in der Hand`;
   if (h.kind === 'graded') hand = `${fmtInt(h.n)} gegradete Karten (${fmtMoney(h.value * s.valueMult)})`;
+  if (st.inProgress.length) hand += ` · reiße ${fmtInt(st.inProgress.reduce((a, e) => a + e.n, 0))} auf`;
+  if (st.pocket.n) hand += ` · Tasche: ${fmtInt(st.pocket.n)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})`;
+  if (st.streak > 0) hand += ` · 🍀 Glückssträhne ${st.streak}`;
   $('hands').textContent = hand;
   const b = $('build');
   b.style.display = info.build ? 'block' : 'none';
@@ -130,12 +133,15 @@ export function revealPack(cards) {
 // ---------- Upgrade-Menü ----------
 const de = (t) => t.replace(/(\d)\.(\d)/g, '$1,$2');
 let tab = 'regal';
+let amount = 1; // 1, 10 oder Infinity (Max)
 let onBuy = null;
 let lastKey = '';
 let currentState = () => null;
 let hooks = {};
 // Zusätzliche Reiter neben den Upgrades: Einrichtung (Stationen kaufen/aufstellen) und Personal (Helfer zuweisen)
-const EXTRA_TABS = [{ id: 'einrichtung', name: 'Einrichtung' }, { id: 'personal', name: 'Personal' }];
+const EXTRA_TABS = [{ id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }];
+const ctxOf = (st) => ({ opened: st.stats.opened, levels: st.levels });
+
 export function initMenu(buy, onClose, onReset, getState, extra = {}) {
   onBuy = buy;
   currentState = getState;
@@ -144,9 +150,19 @@ export function initMenu(buy, onClose, onReset, getState, extra = {}) {
   tabs.innerHTML = '';
   for (const c of [...CATEGORIES, ...EXTRA_TABS]) {
     const b = document.createElement('button');
-    b.textContent = c.name; b.dataset.tab = c.id;
+    b.dataset.tab = c.id;
+    b.innerHTML = `${c.icon} ${c.name}<i></i>`;
     b.onclick = () => { tab = c.id; lastKey = ''; renderMenu(currentState()); };
     tabs.appendChild(b);
+  }
+  const amt = $('buy-amount');
+  amt.innerHTML = '';
+  for (const [label, v] of [['×1', 1], ['×10', 10], ['Max', Infinity]]) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => { amount = v; lastKey = ''; renderMenu(currentState()); };
+    b.dataset.v = String(v);
+    amt.appendChild(b);
   }
   $('menu-close').onclick = onClose;
   $('menu-reset').onclick = () => {
@@ -157,49 +173,78 @@ export function initMenu(buy, onClose, onReset, getState, extra = {}) {
   };
 }
 
+function card(u, st, s) {
+  const lvl = st.levels[u.id] || 0;
+  const max = maxOf(u);
+  const maxed = lvl >= max;
+  const el = document.createElement('div');
+  el.dataset.id = u.id;
+  if (!isUnlocked(u, ctxOf(st))) {
+    el.className = 'up locked' + (u.key ? ' key' : '');
+    el.innerHTML = `<div class="up-head"><b>🔒 ${u.key ? 'Gamechanger' : u.name}</b></div>
+      <div class="up-desc">Freischalten: ${reqText(u)}</div>`;
+    return el;
+  }
+  const add = u.key ? 1 : Math.max(1, Math.min(max - lvl, amount === Infinity ? 1 : amount));
+  const n = derive({ ...st.levels, [u.id]: Math.min(max, lvl + add) });
+  const mile = nextMilestone(u, lvl);
+  el.className = 'up' + (u.key ? ' key' : '');
+  el.innerHTML = `
+    ${u.key ? '<div class="badge">GAMECHANGER</div>' : ''}
+    <div class="up-head"><b>${u.name}</b><small>${u.key ? (maxed ? 'aktiv' : '') : `Stufe ${lvl} / ${max}`}</small></div>
+    <div class="up-desc">${de(u.desc(s))} ${maxed || u.key ? '' : `<span>${de(u.next(s, n))}</span>`}</div>
+    ${mile ? `<div class="up-mile">Meilenstein Stufe ${mile}: Wirkung ×2<i style="width:${((lvl % u.every) / u.every) * 100}%"></i></div>` : ''}
+    <button></button>`;
+  el.querySelector('button').onclick = () => onBuy(u, u.key ? 1 : amount);
+  return el;
+}
+
 export function renderMenu(st) {
   const s = derive(st.levels);
   $('menu-money').textContent = fmtMoney(st.money);
+  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' ? 'hidden' : '';
   if (tab === 'einrichtung') return renderFurniture(st);
   if (tab === 'personal') return renderCrew(st);
-  const key = `${tab}|${JSON.stringify(st.levels)}|${st.unlocked}`;
+  const ctx = ctxOf(st);
+  // Freischaltungen ändern sich mit geöffneten Packs; nur neu aufbauen, wenn sich etwas ändert
+  const unlockedIds = UPGRADES.filter((u) => isUnlocked(u, ctx)).map((u) => u.id).join(',');
+  const key = `${tab}|${amount}|${JSON.stringify(st.levels)}|${unlockedIds}|${st.unlocked}`;
   const list = $('upgrades');
   if (key !== lastKey) {
-    // Aufbau nur bei Tab- oder Stufenwechsel, damit Klicks nicht ins Leere gehen
     lastKey = key;
     for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+    for (const b of $('buy-amount').children) b.classList.toggle('on', b.dataset.v === String(amount));
     list.innerHTML = '';
-    for (const u of UPGRADES.filter((x) => x.cat === tab)) {
-      const lvl = st.levels[u.id] || 0;
-      const maxed = lvl >= u.max;
-      const n = derive({ ...st.levels, [u.id]: lvl + 1 });
-      const el = document.createElement('div');
-      el.className = 'up';
-      el.dataset.id = u.id;
-      el.innerHTML = `
-        <div class="up-head"><b>${u.name}</b><small>Stufe ${lvl}${u.max ? ' / ' + u.max : ''}</small></div>
-        <div class="up-desc">${de(u.desc(s))} ${maxed ? '' : `<span>${de(u.next(s, n))}</span>`}</div>
-        <button></button>`;
-      el.querySelector('button').onclick = () => onBuy(u);
-      list.appendChild(el);
-    }
+    const ups = UPGRADES.filter((x) => x.cat === tab);
+    // Gamechanger zuerst, gesperrte ans Ende
+    ups.sort((a, b) => (isUnlocked(b, ctx) - isUnlocked(a, ctx)) || ((b.key ? 1 : 0) - (a.key ? 1 : 0)));
+    for (const u of ups) list.appendChild(card(u, st, s));
     if (st.unlocked) {
       const el = document.createElement('div');
       el.className = 'up note';
-      el.innerHTML = '<b>Demo-Ende erreicht</b><div class="up-desc">Der 1. Stock (10 Mio. Packs) ist frei. Er kommt in der nächsten Version.</div>';
+      el.innerHTML = '<b>Demo-Ende erreicht</b><div class="up-desc">Der 1. Stock ist frei. Er kommt in der nächsten Version.</div>';
       list.appendChild(el);
     }
   }
-  for (const el of list.querySelectorAll('.up[data-id]')) {
+  // Kaufbare Upgrades pro Kategorie als Punkt am Tab
+  for (const b of $('tabs').children) {
+    const can = UPGRADES.some((u) => u.cat === b.dataset.tab && isUnlocked(u, ctx)
+      && (st.levels[u.id] || 0) < maxOf(u) && st.money >= upgradeCost(u, st.levels[u.id] || 0));
+    b.classList.toggle('dot', can);
+  }
+  for (const el of list.querySelectorAll('.up[data-id]:not(.locked)')) {
     const u = UPGRADES.find((x) => x.id === el.dataset.id);
     const lvl = st.levels[u.id] || 0;
-    const maxed = lvl >= u.max;
-    const cost = upgradeCost(u, lvl);
-    const can = !maxed && st.money >= cost;
-    el.className = 'up' + (maxed ? ' maxed' : can ? ' can' : '');
+    const maxed = lvl >= maxOf(u);
+    const want = u.key ? 1 : amount;
+    let { n, cost } = bulkCost(u, lvl, st.money, want);
+    if (want === Infinity && n === 0 && !maxed) { n = 1; cost = upgradeCost(u, lvl); }
+    const can = !maxed && n > 0 && st.money >= cost;
+    el.classList.toggle('maxed', maxed);
+    el.classList.toggle('can', can);
     const btn = el.querySelector('button');
     btn.disabled = !can;
-    const label = maxed ? 'Maximal' : fmtMoney(cost);
+    const label = maxed ? (u.key ? 'Gekauft' : 'Maximal') : `${n > 1 ? `+${n} · ` : ''}${fmtMoney(cost)}`;
     if (btn.textContent !== label) btn.textContent = label;
   }
 }

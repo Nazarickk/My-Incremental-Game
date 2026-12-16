@@ -1,7 +1,7 @@
 // TCG Madness – First-Person-Demo (Erdgeschoss)
 import * as THREE from 'three';
 import {
-  FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, derive, openPack, newState, newStation, load, save, wipe,
+  FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, cardName, derive, openPack, newState, newStation, load, save, wipe,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
 import { bulkCost, bulkMult, luckyStats } from './upgrades.js';
@@ -203,6 +203,13 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyK' || (e.code === 'Escape' && albumOpen)) {
+    if (!started || (menuOpen && !albumOpen)) return;
+    e.preventDefault();
+    toggleAlbum();
+    return;
+  }
+  if (albumOpen) return;
   if (e.code === 'Tab' || e.code === 'KeyU' || (e.code === 'Escape' && menuOpen)) {
     e.preventDefault();
     if (!started) return;
@@ -233,7 +240,16 @@ function use() {
 }
 window.addEventListener('blur', () => keys.clear());
 
+let albumOpen = false;
+function toggleAlbum(force) {
+  albumOpen = force ?? !albumOpen;
+  menuOpen = albumOpen; // Steuerung pausiert wie im Upgrade-Menü
+  if (albumOpen) { ui.openAlbum(st); if (locked) document.exitPointerLock(); } else { ui.closeAlbum(); if (started) requestLock(); }
+}
+ui.initAlbum(() => toggleAlbum(false));
+
 function toggleMenu(force) {
+  if (albumOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -574,10 +590,22 @@ function finishOpen(table, n = 1) {
   }
   addCards(byPlayer ? st.pocket : table.tray, all);
   st.stats.opened += n;
+  // Sammelalbum: jede gezogene Karte zählen, neue merken
+  if (!st.album) st.album = {};
+  const fresh = new Set();
+  for (const c of all) {
+    const key = c.r === 'S' ? `s${c.id}` : String(c.id);
+    if (!st.album[key]) fresh.add(c);
+    st.album[key] = (st.album[key] || 0) + 1;
+  }
   if (quiet) return;
   if (packs > n && byPlayer) ui.floatText(`+${packs - n} Bonus-Pack!`, window.innerWidth / 2, window.innerHeight / 2 - 80, 'pack');
   if (god) { ui.banner('GÖTTERPACK!', 'Jede Karte in diesem Pack ist Rare oder besser.'); ui.sfx.mythic(); }
-  if (byPlayer) ui.revealPack(shown);
+  if (byPlayer) {
+    ui.revealPack(shown, fresh);
+    const other = [...fresh].filter((c) => !shown.includes(c));
+    if (other.length) ui.toast(`Neu im Album: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''}`);
+  } else if (fresh.size) ui.toast(`Neu im Album: ${cardName([...fresh].sort((a, b) => b.v - a.v)[0])}`);
   else {
     const p = stationPoint(table, [0.2, 0.2], 1.3);
     for (const c of all.slice(0, 8)) burstCard(p, COLORS[c.c].hex);

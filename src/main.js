@@ -5,7 +5,9 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf } from './upgrades.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf, byId, setBoost } from './upgrades.js';
+import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
+import * as shiftUi from './shiftui.js';
 import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem } from './layout.js';
 import { NavGrid } from './nav.js';
@@ -196,6 +198,8 @@ setBumps(gfx.bump);
 // ---------- Spielzustand ----------
 let st = ensureCollection(load() || freshState());
 let S;
+// Erfahrung und Dauerhafte Upgrades (Schichtende) wirken auf alle Spielwerte, auch in der Menü-Vorschau
+setBoost((s) => applyPerks(s, st.perm));
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
 const recompute = () => {
@@ -560,6 +564,17 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (cheatOpen) return;
+  // Schichtende-Menü [P]
+  if (shiftOpen) {
+    if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); toggleShift(false); }
+    else if (e.code === 'KeyU') { e.preventDefault(); toggleShift(false); toggleMenu(true); }
+    return;
+  }
+  if (e.code === 'KeyP' && !e.repeat && started && !albumOpen && !build.active) {
+    e.preventDefault();
+    toggleShift(true);
+    return;
+  }
   if (e.code === 'KeyK' || e.code === 'KeyI' || (e.code === 'Escape' && albumOpen)) {
     if (!started || (menuOpen && !albumOpen)) return;
     e.preventDefault();
@@ -633,6 +648,7 @@ toggleHelp(helpOn);
 let cheatOpen = false;
 function toggleCheat(force) {
   if (albumOpen) toggleAlbum(false);
+  if (shiftOpen) toggleShift(false);
   if (menuOpen && !cheatOpen) toggleMenu(false);
   cheatOpen = force ?? !cheatOpen;
   menuOpen = cheatOpen;
@@ -710,6 +726,10 @@ const CHEATS = [
       recompute(); ensureStations(); syncAgents();
     }],
     ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
+    ['+25 Erfahrung', () => { st.perm.xp += 25; recompute(); }],
+    ['+1.000 Erfahrung', () => { st.perm.xp += 1000; recompute(); }],
+    ['Dauerhafte Upgrades zurücksetzen', () => { st.perm.levels = {}; st.perm.spent = 0; recompute(); }],
+    ['Schichtende-Menü öffnen', () => { toggleCheat(false); toggleShift(true); }],
     ['10 Min. vorspulen', () => fastForward(600)],
     ['1 Std. vorspulen', () => fastForward(3600)],
   ]],
@@ -774,7 +794,7 @@ coll.initCollection({
 });
 
 function toggleMenu(force) {
-  if (albumOpen || cheatOpen) return;
+  if (albumOpen || cheatOpen || shiftOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -789,6 +809,7 @@ function toggleMenu(force) {
 function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
+  for (const b of [...st.belts]) belts.remove(b.id, false);
   st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
   ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
@@ -802,6 +823,83 @@ function askReset() {
   ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
   ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
 }
+// ---------- Schichtende (Prestige, shift.js) ----------
+let shiftOpen = false;
+function toggleShift(force) {
+  if (albumOpen || cheatOpen) return;
+  const want = force ?? !shiftOpen;
+  if (want && menuOpen && !shiftOpen) { menuOpen = false; document.getElementById('menu').classList.remove('show'); }
+  shiftOpen = want;
+  menuOpen = want; // Steuerung pausiert wie im Upgrade-Menü
+  document.getElementById('shift').classList.toggle('show', want);
+  if (want) { shiftUi.refresh(); shiftUi.render(st); if (locked) document.exitPointerLock(); } else if (started) requestLock();
+}
+/** Packs, die noch nicht geöffnet sind, zurück in die Regale der aktuellen Etage (vorderste Regale zuerst). */
+function packsToShelves(n) {
+  for (let i = st.shelves.length - 1; i >= 0 && n > 0; i--) {
+    const k = Math.min(n, Math.max(0, shelfCap(FLOOR, i) - st.shelves[i]));
+    st.shelves[i] += k; n -= k;
+  }
+}
+let shiftHinted = false, shiftHintTimer = 3;
+/** Einmal pro Schicht Bescheid geben, wenn sich ein Schichtende richtig lohnt. */
+function shiftHintTick(dt) {
+  shiftHintTimer -= dt;
+  if (shiftHintTimer > 0) return;
+  shiftHintTimer = 3;
+  if (shiftHinted || !started) return;
+  const g = xpGain(st);
+  if (g >= Math.max(10, st.perm.got || 0)) {
+    shiftHinted = true;
+    ui.toast(`🌙 Schichtende lohnt sich: +${fmtInt(g)} Erfahrung – P drücken`, 'good', 6000);
+  }
+}
+/** Schicht beenden: Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu. Geöffnete Packs und Etagen bleiben. */
+function endShift() {
+  const gain = xpGain(st);
+  if (gain <= 0) { ui.sfx.nope(); return; }
+  build.exit();
+  // Was unterwegs ist, an die Stationen zurück; ungeöffnete Packs wandern danach zurück ins Regal
+  for (const a of agents) releaseWork(a);
+  for (const b of [...st.belts]) belts.remove(b.id, false);
+  let back = (st.hands.kind === 'packs' ? st.hands.n : 0) + st.inProgress.reduce((a, e) => a + e.n, 0);
+  for (const s of st.stations) if (s.type !== 'grading') back += s.queue || 0;
+  packsToShelves(back);
+  const p = st.perm;
+  p.xp += gain; p.got = (p.got || 0) + gain; p.shifts = (p.shifts || 0) + 1;
+  const start = startLevels(st.levels, p, st.reached, (id, lvl) => Math.min(lvl, byId[id] ? maxOf(byId[id]) : lvl));
+  const fresh = freshState();
+  Object.assign(st, {
+    money: start.money, levels: start.levels, hands: fresh.hands, pocket: fresh.pocket, inProgress: [],
+    streak: 0, dry: 0, stations: [], storage: fresh.storage, crew: fresh.crew, belts: [], tool: 'hand',
+  });
+  vacuumAcc = 0;
+  resetAgents();
+  recompute();
+  rebuildViews();
+  quiet = true; ensureStations(); syncAgents(); fillNewStation(); quiet = false;
+  leftHere = floorLeft(st, FLOOR);
+  shiftHinted = false;
+  ui.refreshMenu();
+  toggleShift(false);
+  doSave();
+  ui.sfx.unlock();
+  ui.banner(`Schicht ${fmtInt(p.shifts + 1)} beginnt!`, `+${fmtInt(gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(p.xp * 2)} %. Dauerhafte Upgrades: P`);
+}
+shiftUi.initShiftMenu({
+  endShift,
+  close: () => toggleShift(false),
+  getState: () => st,
+  buyPerk: (id) => {
+    if (!buyPerk(st.perm, id)) { ui.sfx.nope(); return; }
+    ui.sfx.buy();
+    recompute();
+    shiftUi.refresh(); shiftUi.render(st);
+    doSave();
+  },
+});
+document.getElementById('menu-shift').onclick = () => toggleShift(true);
+
 ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   travel: (f) => travel(f),
   touchGrass: () => touchGrass(),
@@ -2123,7 +2221,8 @@ function frame(now) {
   } else ui.setPrompt('');
   ray.far = S.reach;
   ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
-  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
+  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
+  shiftHintTick(dt);
 
   // Freies Umsehen: Zeiger am linken/rechten Rand dreht die Sicht weiter
   if (dragMode && started && !menuOpen && freeX >= 0) {
@@ -2142,4 +2241,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };
+window.__tcg = { belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };

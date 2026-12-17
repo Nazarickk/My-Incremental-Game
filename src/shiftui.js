@@ -1,0 +1,112 @@
+// Kleines Extra-Menü „Schichtende“ [P]: Schicht beenden und Dauerhafte Upgrades (Logik in shift.js).
+import { PERKS, perkCost, perkStats, xpGain, xpFree, nextXpAt, XP_BONUS } from './shift.js';
+import { fmtInt, fmtMoney } from './state.js';
+
+const $ = (id) => document.getElementById(id);
+let page = 'end'; // 'end' = Schicht beenden, 'perks' = Dauerhafte Upgrades
+let lastKey = '';
+let hooks = {};
+let armed = 0;
+
+/** hooks: { endShift(), buyPerk(id), close(), getState() } */
+export function initShiftMenu(h) {
+  hooks = h;
+  $('shift-close').onclick = () => hooks.close();
+  for (const b of $('shift-tabs').children) b.onclick = () => { page = b.dataset.page; armed = 0; lastKey = ''; render(hooks.getState()); };
+}
+
+export function openPage(p) { page = p; armed = 0; lastKey = ''; }
+export function refresh() { lastKey = ''; }
+
+const pctTxt = (v) => `${Math.round(v * 100).toLocaleString('de-DE')} %`;
+
+export function render(st) {
+  const perm = st.perm;
+  const gain = xpGain(st);
+  const free = xpFree(perm);
+  const armedNow = armed > performance.now();
+  const key = `${page}|${gain}|${free}|${perm.xp}|${JSON.stringify(perm.levels)}|${armedNow}|${st.reached}`;
+  if (key === lastKey) { if (page === 'end') liveText(st); return; }
+  lastKey = key;
+  $('shift-xp').textContent = `⭐ ${fmtInt(free)} Erfahrung frei`;
+  $('shift-bonus').textContent = `Bonus +${pctTxt(XP_BONUS * perm.xp)}`;
+  for (const b of $('shift-tabs').children) {
+    b.classList.toggle('on', b.dataset.page === page);
+    if (b.dataset.page === 'perks') b.classList.toggle('dot', PERKS.some((p) => (perm.levels[p.id] || 0) < p.max && free >= perkCost(p, perm.levels[p.id] || 0)));
+    if (b.dataset.page === 'end') b.classList.toggle('dot', gain > 0 && gain >= Math.max(5, perm.got || 0));
+  }
+  const list = $('shift-body');
+  list.innerHTML = '';
+  if (page === 'end') renderEnd(st, list, gain, armedNow);
+  else renderPerks(st, list, free);
+}
+
+function renderEnd(st, list, gain, armedNow) {
+  const perm = st.perm;
+  const info = document.createElement('div');
+  info.className = 'up note';
+  info.innerHTML = `<b>Feierabend machen?</b>
+    <div class="up-desc">Wenn es zäh wird, beendest du deine Schicht und fängst morgen mit mehr Erfahrung neu an.
+    Jeder Erfahrungspunkt macht <i>alle</i> Karten +${pctTxt(XP_BONUS)} wertvoller und dich und deine Helfer +${pctTxt(XP_BONUS)} schneller,
+    für immer, auch wenn du ihn für Dauerhafte Upgrades ausgibst.</div>`;
+  list.appendChild(info);
+
+  const lost = document.createElement('div');
+  lost.className = 'up';
+  lost.innerHTML = `<div class="up-head"><b>❌ Weg</b></div>
+    <div class="up-desc">Geld · alle gekauften Upgrades · Einrichtung, Stationen und Förderbänder · Helfer · Karten in Hand, Tasche und an den Stationen</div>`;
+  list.appendChild(lost);
+  const kept = document.createElement('div');
+  kept.className = 'up';
+  kept.innerHTML = `<div class="up-head"><b>✅ Bleibt</b></div>
+    <div class="up-desc">Geöffnete Packs (die Regale bleiben leer) · freigeschaltete Etagen · Sammelalbum und Inventar · Erfahrung und Dauerhafte Upgrades</div>`;
+  list.appendChild(kept);
+
+  const end = document.createElement('div');
+  end.className = 'up key shift-end' + (gain > 0 ? ' can' : '');
+  end.innerHTML = `<div class="badge">SCHICHT ${fmtInt((perm.shifts || 0) + 1)}</div>
+    <div class="up-head"><b>🌙 Schicht beenden</b><small>${gain > 0 ? `+${fmtInt(gain)} Erfahrung` : 'noch keine Erfahrung'}</small></div>
+    <div class="up-desc">Insgesamt verdient: <b id="shift-earned"></b><br>
+      <span id="shift-next"></span><br>
+      ${gain > 0 && gain < Math.max(5, perm.got || 0) ? 'Tipp: Am meisten bringt ein Schichtende, wenn die neue Erfahrung mindestens so groß ist wie deine bisherige.' : ''}</div>
+    <button ${gain > 0 ? '' : 'disabled'}>${gain <= 0 ? 'Erst mehr verdienen' : armedNow ? 'Wirklich? Nochmal klicken' : `Schicht beenden · +${fmtInt(gain)} ⭐`}</button>`;
+  end.querySelector('button').onclick = () => {
+    if (armed > performance.now()) { armed = 0; hooks.endShift(); return; }
+    armed = performance.now() + 4000;
+    lastKey = '';
+    render(st);
+    setTimeout(() => { lastKey = ''; }, 4100);
+  };
+  list.appendChild(end);
+  liveText(st);
+}
+
+/** Zahlen, die sich laufend ändern, ohne das Menü neu aufzubauen (sonst gehen Klicks verloren). */
+function liveText(st) {
+  const next = nextXpAt(st);
+  const a = $('shift-earned'), b = $('shift-next');
+  if (a) a.textContent = fmtMoney(st.stats.earned);
+  if (b) b.textContent = `Nächster Erfahrungspunkt bei ${fmtMoney(next)} (noch ${fmtMoney(Math.max(0, next - st.stats.earned))})`;
+}
+
+function renderPerks(st, list, free) {
+  const perm = st.perm;
+  const p = perkStats(perm, st.reached || 0);
+  const note = document.createElement('div');
+  note.className = 'up note';
+  note.innerHTML = `<b>Dauerhafte Upgrades</b><div class="up-desc">Gekauft mit Erfahrung, bleiben für immer, auch über jedes Schichtende hinweg.</div>`;
+  list.appendChild(note);
+  for (const k of PERKS) {
+    const lvl = perm.levels[k.id] || 0;
+    const maxed = lvl >= k.max;
+    const cost = perkCost(k, lvl);
+    const can = !maxed && free >= cost;
+    const el = document.createElement('div');
+    el.className = 'up perk' + (can ? ' can' : '') + (maxed ? ' maxed' : '');
+    el.innerHTML = `<div class="up-head"><b>${k.icon} ${k.name}</b><small>Stufe ${lvl} / ${k.max}</small></div>
+      <div class="up-desc">${k.desc(p)} ${maxed ? '' : `<span>${k.next(p)}</span>`}</div>
+      <button ${can ? '' : 'disabled'}>${maxed ? 'Maximal' : `${fmtInt(cost)} ⭐`}</button>`;
+    el.querySelector('button').onclick = () => hooks.buyPerk(k.id);
+    list.appendChild(el);
+  }
+}

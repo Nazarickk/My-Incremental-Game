@@ -686,13 +686,6 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 window.addEventListener('keydown', (e) => {
-  // Dev-Cheat-Menü: Einfg (Insert) oder S-Abf (PrintScreen, kommt oft nur als keyup an) oder F8
-  if (e.code === 'Insert' || e.code === 'F8' || (e.code === 'Escape' && cheatOpen)) {
-    e.preventDefault();
-    if (started) toggleCheat();
-    return;
-  }
-  if (cheatOpen) return;
   // Erfolge [J]
   if (achOpen) {
     if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); toggleAch(false); }
@@ -773,7 +766,6 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
-  if (e.code === 'PrintScreen' && started) { e.preventDefault(); toggleCheat(); }
 });
 
 // ---------- Hilfe-Panel (Tab) ----------
@@ -787,190 +779,11 @@ function toggleHelp(force) {
 }
 toggleHelp(helpOn);
 
-// ---------- Dev-Cheat-Menü ----------
-let cheatOpen = false;
-function toggleCheat(force) {
-  if (albumOpen) toggleAlbum(false);
-  if (shiftOpen) toggleShift(false);
-  if (menuOpen && !cheatOpen) toggleMenu(false);
-  cheatOpen = force ?? !cheatOpen;
-  menuOpen = cheatOpen;
-  document.getElementById('cheat').classList.toggle('show', cheatOpen);
-  if (cheatOpen) { renderCheat(); if (locked) document.exitPointerLock(); } else if (started) requestLock();
-}
-function packsFromShelves(n, tiles = null) {
-  let left = n;
-  for (let i = st.shelves.length - 1; i >= 0 && left > 0; i--) {
-    const k = Math.min(left, st.shelves[i]);
-    if (tiles && k) tiles.push(...shelfPackTiles(world.shelves[i], st.shelves[i], st.shelves[i] - k, 2));
-    st.shelves[i] -= k; left -= k;
-  }
-  return n - left;
-}
-function fastForward(seconds) {
-  quiet = true;
-  for (let t = 0; t < seconds; t += 0.25) simulate(0.25);
-  quiet = false;
-  for (const a of agents) setCarry(a, a.kind === 'robot' ? 'packs' : 'raw', a.kind === 'grader' ? a.carryCards.n : a.carry);
-}
-const CHEATS = [
-  ['Geld', [
-    ['+1.000 $', () => { st.money += 1e3; }],
-    ['+1 Mio $', () => { st.money += 1e6; }],
-    ['+1 Mrd $', () => { st.money += 1e9; }],
-    ['Geld auf 0', () => { st.money = 0; }],
-  ]],
-  ['Packs', [
-    ['Hände voll Packs', () => {
-      if (st.hands.kind && st.hands.kind !== 'packs') clearHands();
-      const tiles = [];
-      const n = packsFromShelves(Math.max(0, S.carry - st.hands.n), tiles);
-      if (st.hands.kind !== 'packs') st.hands.look = [];
-      st.hands.kind = 'packs'; st.hands.n += n;
-      addLook(st.hands, tiles, n);
-    }],
-    ['1.000 Packs öffnen', () => { quiet = true; finishOpen(null, packsFromShelves(1000)); quiet = false; }],
-    ['10.000 Packs öffnen', () => { quiet = true; finishOpen(null, packsFromShelves(10000)); quiet = false; }],
-    ['Auf 97 % springen', () => {
-      const target = Math.floor(FLOOR_PACKS * 0.97);
-      const n = packsFromShelves(Math.max(0, target - (FLOOR_PACKS - floorLeft(st, FLOOR))));
-      st.stats.opened += n;
-    }],
-    ['Etage bis auf 50 Packs leeren', () => {
-      const n = packsFromShelves(Math.max(0, floorLeft(st, FLOOR) - 50));
-      st.stats.opened += n;
-    }],
-    ['Vordere 3 Regalreihen leeren (zum Verschrotten)', () => {
-      const line = (k) => SHELF_PLACES[k][1];
-      const zs = [...new Set(SHELF_PLACES.map((p) => p[1]))].sort((a, b) => b - a).slice(0, 3);
-      let want = 0;
-      st.shelves.forEach((v, k) => { if (zs.includes(line(k))) want += v; });
-      st.stats.opened += packsFromShelves(want);
-    }],
-  ]],
-  ['Werkzeuge', [
-    ['Staubsauger + mech. Hand geben', () => { st.levels.sauger = 1; st.levels.arm = 1; recompute(); }],
-    ['Automatik-Hand geben', () => { st.levels.arm = 1; st.levels.automatik = 1; recompute(); }],
-    ['Handgröße +5 Stufen', () => { st.levels.korb = Math.min(30, (st.levels.korb || 0) + 5); recompute(); }],
-    ['Rucksack +5 Stufen', () => { st.levels.rucksack = Math.min(40, (st.levels.rucksack || 0) + 5); recompute(); }],
-  ]],
-  ['Etagen', [
-    ['Nächste Etage freischalten', () => { if (st.reached < LAST_FLOOR) unlockFloor(st.reached + 1); }],
-    ['Alle Etagen freischalten', () => { while (st.reached < LAST_FLOOR) unlockFloor(st.reached + 1); }],
-    ['Andere Etagen leeren', () => {
-      for (let f = 0; f <= st.reached; f++) if (f !== FLOOR) { const arr = st.floorShelves[f]; st.stats.opened += arr.reduce((a, b) => a + b, 0); arr.fill(0); }
-    }],
-    ['Stockwerke-Menü öffnen', () => { toggleCheat(false); ui.openTab('etagen'); toggleMenu(true); }],
-    ['Alle Booster-Sorten freischalten', () => { st.stats.opened = Math.max(st.stats.opened, GRADES[GRADES.length - 1].req); toggleCheat(false); ui.openTab('booster'); toggleMenu(true); }],
-  ]],
-  ['Teleport (schaltet die Etage frei)', FLOORS.map((fl, f) => [`→ ${fl.name}${f === FLOOR ? ' (hier)' : ''}`, () => {
-    if (f === FLOOR) return;
-    quiet = true;
-    while (st.reached < f) unlockFloor(st.reached + 1);
-    quiet = false;
-    toggleCheat(false);
-    travel(f);
-  }])],
-  ['Highlights testen (öffnet ein Pack mit dieser Stufe)', [1, 2, 3, 4, 5].map((t) => [hype.TIERS[t].name.replace('!', ''), () => {
-    toggleCheat(false);
-    setTimeout(() => { forceTier = t; finishOpen(null, 1); forceTier = null; }, 350);
-  }]).concat([
-    ['Ohne Highlight', () => { toggleCheat(false); setTimeout(() => { forceTier = 0; finishOpen(null, 1); forceTier = null; }, 350); }],
-    ['Doppeltreffer', () => { toggleCheat(false); setTimeout(() => { forceTier = 'multi'; finishOpen(null, 1); forceTier = null; }, 350); }],
-    ['25 Packs auf einmal', () => { toggleCheat(false); setTimeout(() => finishOpen(null, 25), 350); }],
-  ])],
-  ['Album (Set-Bonus)', [
-    ['Erstes Set der Etage bis auf 1 Karte füllen (letzte liegt im Inventar)', () => {
-      const missing = MSETS[FLOOR_SETS[0]].cards.map((id) => CARDS[id]).filter((c) => !st.binder[c.id]);
-      if (!missing.length) return;
-      const last = missing.pop();
-      for (const c of missing) st.binder[c.id] = { foil: false, v: cardPrice(c.id, c.r), t: Date.now() };
-      addToInventory(st, [{ id: last.id, r: last.r, foil: false, v: cardPrice(last.id, last.r) }]);
-      setsWasDone = setProgress(st).sets; recompute();
-    }],
-    ['Album leeren', () => { st.binder = {}; setsWasDone = 0; recompute(); }],
-  ]],
-  ['Upgrades & Zeit', [
-    ['Alle Upgrades max', () => {
-      for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
-      recompute(); ensureStations(); syncAgents();
-    }],
-    ['Volle Automatisierung aufbauen (alle Stationen + Bänder)', () => fullAutomation()],
-    ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
-    ['Alle Meilensteine erreichen', () => { for (const m of MILESTONES) if (!st.miles[m.id]) st.miles[m.id] = Date.now(); ui.refreshMenu(); }],
-    ['Meilensteine zurücksetzen', () => { st.miles = {}; ui.refreshMenu(); }],
-    ['Alle Erfolge (außer Gras anfassen)', () => { const g = ensureAch(st).got; for (const a of ACHIEVEMENTS) if (!a.final && !g[a.id]) g[a.id] = Date.now(); achUi.refresh(); }],
-    ['Erfolge zurücksetzen', () => { st.ach = { got: {}, c: {} }; if (st.won) st.ach.got.grass = Date.now(); achUi.refresh(); }],
-    ['+25 Erfahrung', () => { st.perm.xp += 25; recompute(); }],
-    ['+1.000 Erfahrung', () => { st.perm.xp += 1000; recompute(); }],
-    ['Dauerhafte Upgrades zurücksetzen', () => { st.perm.levels = {}; st.perm.spent = 0; recompute(); }],
-    ['Schichtende-Menü öffnen', () => { toggleCheat(false); toggleShift(true); }],
-    ['10 Min. vorspulen', () => fastForward(600)],
-    ['1 Std. vorspulen', () => fastForward(3600)],
-  ]],
-];
-/** Test: alles maximal ausbauen, alle Stationen aufstellen und mit Bändern verbinden (für Performance-Tests im Endspiel). */
-function fullAutomation() {
-  for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
-  recompute(); ensureStations();
-  for (const f of FURNITURE) {
-    const want = maxOf(f), lvl = st.levels[f.id] || 0;
-    if (want > lvl) { st.levels[f.id] = want; st.storage[f.type] = (st.storage[f.type] || 0) + want - lvl; }
-  }
-  for (const type of ['collector', 'table', 'grading']) {
-    while (st.storage[type] > 0) {
-      const spot = freeSpot(type);
-      if (!spot) break;
-      st.storage[type]--;
-      const s = newStation(st.nextId++, type, spot.x, spot.z, spot.rot);
-      st.stations.push(s); addView(s);
-    }
-  }
-  layoutChanged(); syncAgents(); fillNewStation();
-  const free = (b) => !b;
-  const tryBelt = (from, to) => { const p = belts.plan(from, to); if (p.problem) return false; belts.build(p); return true; };
-  const col = st.stations.filter((s) => s.type === 'collector'), tab = tables(), gr = gradings();
-  // Sammelstationen → Tische (jeder Tisch bekommt einen Zulauf)
-  for (const t of tab) {
-    if (belts.inBelts(t.id).length) continue;
-    for (const c of col) { const outs = belts.freeOuts(c.id); if (outs.some((k) => tryBelt({ kind: 'out', sid: c.id, port: k }, { kind: 'in', sid: t.id, port: 0 }))) break; }
-  }
-  // Tische → Grading (reihum), Grading → Schacht, übrige Tische → Schacht
-  tab.forEach((t, i) => {
-    if (!belts.freeOuts(t.id).length) return;
-    const g = gr[i % Math.max(1, gr.length)];
-    if (g && S.grading) for (const port of [0, 1]) if (!belts.inBelts(g.id).some((b) => b.to.port === port) && tryBelt({ kind: 'out', sid: t.id, port: 0 }, { kind: 'in', sid: g.id, port })) return;
-  });
-  const chuteFor = (sid) => { for (const p of belts.ports) if (free(belts.portBelt(p.i)) && tryBelt({ kind: 'out', sid, port: 0 }, { kind: 'chute', port: p.i })) return; };
-  for (const g of gr) if (belts.freeOuts(g.id).length) chuteFor(g.id);
-  for (const t of tab) if (belts.freeOuts(t.id).length) chuteFor(t.id);
-  st.money += 1e12;
-}
-function renderCheat() {
-  const box = document.getElementById('cheat-list');
-  box.innerHTML = '';
-  for (const [title, items] of CHEATS) {
-    const h = document.createElement('h3'); h.textContent = title; box.appendChild(h);
-    const row = document.createElement('div'); row.className = 'cheat-row';
-    for (const [label, fn] of items) {
-      const b = document.createElement('button'); b.textContent = label;
-      b.onclick = () => { fn(); ui.sfx.buy(); ui.refreshMenu(); doSave(); updateCheatInfo(); ui.toast(`Cheat: ${label}`); };
-      row.appendChild(b);
-    }
-    box.appendChild(row);
-  }
-  updateCheatInfo();
-}
-function updateCheatInfo() {
-  document.getElementById('cheat-info').textContent =
-    `${fmtMoney(st.money)} · ${fmtInt(st.stats.opened)} Packs geöffnet · ${FLOORS[FLOOR].name} ${(floorDone(st, FLOOR) * 100).toFixed(1).replace('.', ',')} %`;
-}
-document.getElementById('cheat-close').onclick = () => toggleCheat(false);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Mausrad: Werkzeug wechseln (Hand, Staubsauger, mechanische Hand)
 let wheelAt = 0;
 window.addEventListener('wheel', (e) => {
-  if (!started || menuOpen || albumOpen || cheatOpen || build.active || !e.deltaY) return;
+  if (!started || menuOpen || albumOpen || build.active || !e.deltaY) return;
   const now = performance.now();
   if (now - wheelAt < 120) return; // Touchpads feuern viele kleine Ereignisse
   wheelAt = now;
@@ -1028,7 +841,7 @@ coll.initCollection({
 });
 
 function toggleMenu(force) {
-  if (albumOpen || cheatOpen || shiftOpen || achOpen) return;
+  if (albumOpen || shiftOpen || achOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -1062,7 +875,7 @@ function askReset() {
 let achOpen = false;
 let achInWin = false; // aus dem Abschluss-Bildschirm geöffnet: beim Schließen dorthin zurück
 function toggleAch(force) {
-  if (albumOpen || cheatOpen) return;
+  if (albumOpen) return;
   const want = force ?? !achOpen;
   const win = document.getElementById('win');
   if (want && win.classList.contains('show')) { achInWin = true; win.classList.remove('show'); }
@@ -1106,7 +919,7 @@ document.getElementById('win-ach').onclick = () => toggleAch(true);
 // ---------- Schichtende (Prestige, shift.js) ----------
 let shiftOpen = false;
 function toggleShift(force) {
-  if (albumOpen || cheatOpen) return;
+  if (albumOpen) return;
   const want = force ?? !shiftOpen;
   if (want && menuOpen && !shiftOpen) { menuOpen = false; document.getElementById('menu').classList.remove('show'); }
   shiftOpen = want;
@@ -1788,7 +1601,6 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
 // Grundwert 30, das Meilenstein-Upgrade „Glücksdruck-Ventil“ senkt ihn (S.pity)
 const pityAt = () => S.pity || 30;
 let comboN = 0, comboAt = 0;
-let forceTier = null; // nur Dev-Cheat
 const TIER_HEX = [0xffffff, 0xffcf40, 0xff7a1a, 0xc23bff, 0xff5df0, 0xffe066];
 /** 3D-Teil eines großen Treffers: Lichtblitz aus der Hand, Kamerastoß, Karten-/Münzfontäne. */
 function bigMoment(tier) {
@@ -1829,13 +1641,6 @@ function finishOpen(table, n = 1, packSet = null) {
     const forced = byPlayer && (st.dry || 0) >= pityAt();
     const base = lucky ? luckyStats(S) : S;
     let cards = openPack(withSet(forced ? { ...base, mythic: 1 } : base));
-    if (forceTier === 'multi' && i === 0) {
-      const hits = (c) => c.filter((x) => x.r === 'R' || x.r === 'M' || x.r === 'S').length;
-      for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack(withSet({ ...S, bonusHit: 0.3 }));
-    } else if (forceTier != null && i === 0) {
-      const boost = [{ foil: 0, special: 0, mythic: 0, extraRare: 0, bonusHit: 0, godPack: 0 }, { foil: 0.5, extraRare: 0.5 }, { mythic: 1 }, { mythic: 1, foil: 0.9 }, { special: 1 }, { godPack: 1, special: 0.2 }][forceTier];
-      for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack(withSet({ ...S, ...boost }));
-    }
     if (byPlayer) {
       if (cards.some((c) => c.r === 'M' || c.r === 'S')) { if (forced) pityHit = true; st.dry = 0; } else st.dry = (st.dry || 0) + 1;
     }
@@ -2806,4 +2611,3 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

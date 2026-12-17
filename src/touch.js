@@ -4,7 +4,7 @@
 //   unten links   Joystick: laufen (ganz nach außen = rennen)
 //   rechts        wischen: umsehen · kurz tippen: benutzen (wie Linksklick)
 //   unten rechts  ✋ Benutzen (gedrückt halten wiederholt) · 💥 Aufreißen (Rechtsklick / R) · 🛤 Förderband (F)
-//   oben rechts   Upgrades, Inventar, Album, Bauen, ☰ (Erfolge, Schichtende, Hilfe, Ton, Grafik, Vollbild, Cheats)
+//   oben rechts   Upgrades, Inventar, Album, Bauen, ☰ (Erfolge, Schichtende, Hilfe, Ton, Grafik, Vollbild)
 //   Bau-Modus     Drehen, Abbauen, Abbrechen, Lager-Stationen 1–3, Fertig
 //
 // Alle Größen hängen an --u (kleinere Bildschirmseite), Ränder beachten Notch und Gestenleiste (safe-area).
@@ -91,7 +91,7 @@ body.touch .overlay * { touch-action: pan-x pan-y; }
 
 const HELP = 'Joystick unten links: laufen (ganz außen = rennen) · Rechts wischen: umsehen · Kurz tippen oder ✋: benutzen (halten wiederholt)<br>'
   + '💥 Packs in der Hand aufreißen (halten: weiter) · 🛤 Förderband legen · Werkzeugleiste unten antippen<br>'
-  + '⬆️ Upgrades · 🎒 Inventar · 📖 Album · 🔨 Bau-Modus · ☰ Erfolge, Schichtende, Ton, Grafik, Vollbild, Cheats';
+  + '⬆️ Upgrades · 🎒 Inventar · 📖 Album · 🔨 Bau-Modus · ☰ Erfolge, Schichtende, Ton, Grafik, Vollbild';
 
 // Prompt- und Toast-Texte: Tasten-Hinweise in Knopf-Hinweise übersetzen
 const WORDS = [
@@ -157,7 +157,6 @@ export function initTouch(api) {
       <button class="tb" data-key="KeyJ">🏅<small>Erfolge</small></button><button class="tb" data-key="KeyP">🌙<small>Schichtende</small></button>
       <button class="tb" data-key="Tab">❓<small>Hilfe</small></button><button class="tb" data-key="KeyM">🔊<small>Ton</small></button>
       <button class="tb" data-key="KeyG">🖥️<small>Grafik</small></button><button class="tb" id="tc-fs">⛶<small>Vollbild</small></button>
-      <button class="tb" data-key="F8">🛠️<small>Cheats</small></button>
     </div>
     <div id="tc-build">
       <button class="tb" data-key="KeyB">✔<small>Fertig</small></button><button class="tb" data-key="KeyR">↻<small>Drehen</small></button>

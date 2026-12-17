@@ -69,6 +69,13 @@ const CSS = `
 #hype .fan.sunk { transform: translateY(70px) scale(.85); opacity: .55; }
 #hype .fan .slot { position: absolute; left: -42px; bottom: 0; width: 84px; height: 118px; transform-origin: 50% 260%;
   transform: translateX(var(--x)) rotate(var(--rot)); animation: hyDeal .28s calc(var(--i) * 22ms) both cubic-bezier(.2,1.4,.5,1); perspective: 600px; }
+/* Leistung: Die 15 kleinen Fächer-Karten bekommen keine Misch-Effekte (mix-blend-mode, Dauer-Animationen):
+   Die zwingen den Browser, jede Karte bei jedem Bild der Flug-Animation neu zu berechnen. Volle Effekte hat die große Trefferkarte. */
+#hype .fan .slot { will-change: transform, opacity; }
+#hype .fan .tcg > .fx { display: none; }
+#hype .fan .tcg, #hype .fan .tcg.r-M { animation: none; }
+#hype .fan .tcg.foil::before { mix-blend-mode: normal; animation: none; opacity: .22; }
+#hype .fan .tcg.foil::after { display: none; }
 #hype .fan.fast .slot { animation-duration: .16s; animation-delay: calc(var(--i) * 8ms); }
 #hype .inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .22s cubic-bezier(.3,1.5,.5,1); }
 #hype .slot.open .inner { transform: rotateY(180deg); }
@@ -135,8 +142,8 @@ function init() {
   pityEl = el('div', 'pity', root); pityEl.innerHTML = '<b></b><i></i>';
 }
 
-function cardFace(c, cls = '') {
-  const e = cardEl(c.id, c.r, c.foil, cls);
+function cardFace(c, cls = '', small = false) {
+  const e = cardEl(c.id, c.r, c.foil, cls, small);
   e.querySelector('img').loading = 'eager'; // Enthüllung: sofort laden
   return e;
 }
@@ -189,7 +196,7 @@ export function reveal(cards, { fresh = new Set(), s = {}, fast = false, record 
     sl.style.setProperty('--x', `${(i - (n - 1) / 2) * 38}px`);
     const inner = el('div', 'inner', sl);
     const back = el('div', 'back', inner); back.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false">`;
-    const face = cardFace(c, 'face'); inner.appendChild(face);
+    const face = cardFace(c, 'face', true); inner.appendChild(face);
     if (fresh.has(c)) inner.insertAdjacentHTML('beforeend', '<b class="badge">NEU</b>');
     return sl;
   });

@@ -124,7 +124,7 @@
     W.addEventListener('pointerdown', outside, true); r.listeners.push([W, 'pointerdown', outside, true]);
     const onKey = (e) => {
       if (r.dead || r.paused || e.key === 'F12') return;
-      if (!r.active && root.pointerLockElement == null) return;
+      if (!r.active && !root.pointerLockElement && D.pointerLockElement !== host) return;
       for (const [type, fn] of r.keyHandlers.slice()) if (type === e.type) { try { fn(e); } catch (err) { console.error(err); } }
       e.stopImmediatePropagation();
     };
@@ -162,11 +162,14 @@
       querySelectorAll: (s) => root.querySelectorAll(s),
       get body() { return body; },
       get head() { return root; },
-      // ShadowRoot.pointerLockElement fehlt in manchen Browsern: dann über das Fenster-Element der Seite gehen
+      // Gesperrtes Element: In Chrome liefert ShadowRoot.pointerLockElement die Spielfläche. Manche Browser liefern dort
+      // nichts oder null und melden auf der Seite das Fenster-Element (oder direkt die Spielfläche): dann das auswerten.
       get pointerLockElement() {
         const e = root.pointerLockElement;
-        if (e !== undefined) return e;
-        return D.pointerLockElement === host ? root.getElementById('game') : null;
+        if (e) return e;
+        const d = D.pointerLockElement;
+        if (d && (d === host || root.contains(d))) return root.getElementById('game');
+        return null;
       },
       // Angehalten zählt für das Spiel wie ein verborgener Tab: Es speichert und holt die Zeit beim Wiederöffnen auf.
       get hidden() { return r.paused || D.hidden; },
@@ -192,9 +195,10 @@
     });
 
     // Fenster verschieben, Größe ändern, maximieren. Größenänderung meldet das Spiel als 'resize'.
-    const fireResize = () => { for (const [t, type, fn] of r.listeners) if (t === W && type === 'resize') { try { fn(new Event('resize')); } catch (e) { console.error(e); } } };
+    const fireResize = () => { if (r.paused) return; for (const [t, type, fn] of r.listeners) if (t === W && type === 'resize') { try { fn(new Event('resize')); } catch (e) { console.error(e); } } };
     const ro = new ResizeObserver(fireResize); ro.observe(body); r.ro = ro;
-    const keepIn = () => { if (!host.classList.contains('tcgm-maxed')) place(host, readRect(host)); };
+    // Ausgeblendet (geschlossen) hat das Fenster die Größe 0: dann nichts anpassen, sonst schrumpft es auf die Mindestgröße
+    const keepIn = () => { if (!r.paused && !host.classList.contains('tcgm-maxed')) place(host, readRect(host)); };
     W.addEventListener('resize', keepIn); r.listeners.push([W, 'resize', keepIn, undefined]);
     const drag = (e, mode) => {
       if (e.button !== 0) return;
@@ -241,7 +245,7 @@
     const r = run;
     if (!r || r.paused) return;
     r.paused = true;
-    try { if (r.root.pointerLockElement) D.exitPointerLock(); } catch (e) { /* egal */ }
+    try { if (r.root.pointerLockElement || D.pointerLockElement === r.host) D.exitPointerLock(); } catch (e) { /* egal */ }
     fireVisibility(r);
     r.audio.forEach((c) => { try { c.suspend(); } catch (e) { /* egal */ } });
     r.host.style.display = 'none';
@@ -253,7 +257,7 @@
     if (!r || !r.paused) return;
     W.clearTimeout(r.parkTimer);
     r.host.style.display = '';
-    place(r.host, readRect(r.host).w ? readRect(r.host) : readWin());
+    if (!r.host.classList.contains('tcgm-maxed')) place(r.host, readRect(r.host)); // falls die Seite inzwischen kleiner wurde
     r.paused = false;
     r.active = true; r.host.classList.remove('tcgm-inactive');
     r.audio.forEach((c) => { try { c.resume(); } catch (e) { /* egal */ } });

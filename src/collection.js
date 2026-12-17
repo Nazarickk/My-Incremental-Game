@@ -105,7 +105,7 @@ function renderAlbum() {
     const el = document.createElement('div');
     el.className = `slot r-${r}${placed ? '' : ' empty'}${avail ? ' ready' : ''}`;
     if (placed) {
-      el.appendChild(cardEl(c.id, r, placed.foil));
+      el.appendChild(cardEl(c.id, r, placed.foil, '', true));
       el.insertAdjacentHTML('beforeend', `<span>${fmtMoney(placed.v)} · ${pct(bonusOf(r, placed.foil))}</span>`);
       el.onclick = () => zoom(c.id, r, placed.foil);
       if (avail) { // Foil liegt im Inventar: tauschen
@@ -115,7 +115,7 @@ function renderAlbum() {
         el.appendChild(b);
       }
     } else if (avail) {
-      el.appendChild(cardEl(c.id, r, avail.endsWith('f'), 'ghost'));
+      el.appendChild(cardEl(c.id, r, avail.endsWith('f'), 'ghost', true));
       el.insertAdjacentHTML('beforeend', `<span>Im Inventar · Klick: einlegen</span>`);
       el.onclick = () => { if (place(avail, sfxRef)) renderAlbum(); };
     } else {
@@ -164,7 +164,7 @@ function renderInv() {
     const placed = st.binder[e.slot];
     const row = document.createElement('div');
     row.className = `item r-${e.r}${wants ? ' wants' : ''}`;
-    const card = cardEl(e.id, e.r, e.foil);
+    const card = cardEl(e.id, e.r, e.foil, '', true);
     card.onclick = () => zoom(e.id, e.r, e.foil);
     row.appendChild(card);
     const info = document.createElement('div');

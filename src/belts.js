@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { ROOM, STATION_TYPES, CHUTE, CHUTE_PORTS, SHELF_ZONE_FRONT, toWorld, stationRect } from './layout.js';
 import { toon, metal, Label } from './toon.js';
 import { BELT_TIERS } from './upgrades.js';
+import { mergeParts } from './bake.js';
 
 export const BELT_COST_PER_M = 2;
 const CELL = 0.5;
@@ -44,6 +45,7 @@ export function createBelts(o) {
 
   // ---------- gemeinsame Materialien ----------
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x5b6472, metalness: 0.85, roughness: 0.45 }); // eigenes Material: Farbe je Ausbaustufe
+  frameMat.userData.keepMat = true; // beim Zusammenfassen nicht in Eckpunktfarben umwandeln
   const legMat = metal(0x3b414c, 0.5);
   const beltCanvas = document.createElement('canvas'); beltCanvas.width = 64; beltCanvas.height = 64;
   const beltTex = new THREE.CanvasTexture(beltCanvas);
@@ -99,6 +101,8 @@ export function createBelts(o) {
     // Rampe (nur sichtbar, wenn ein Band angeschlossen ist)
     const ramp = rampMesh(at, hatch.clone().setY(1.0));
     ramp.visible = false; g.add(ramp);
+    lamp.material.userData.keepMat = true; // Farbe wechselt (frei / belegt)
+    mergeParts(g, new Set([ramp]));
     return { i, cell: cellOf(p.at.x, p.at.z), at, hatch, lamp, label, hit, ramp, flap };
   });
 
@@ -270,6 +274,8 @@ export function createBelts(o) {
     // Weglänge für die Karten
     const lens = [0];
     for (let k = 1; k < pts.length; k++) lens.push(lens[k - 1] + pts[k].distanceTo(pts[k - 1]));
+    // Ein Band hat schnell 80 Einzelteile (Beine alle 1 m): zu wenigen Meshes zusammenfassen
+    mergeParts(group);
     scene.add(group);
     return { group, hits, pts, lens, len: lens[lens.length - 1] };
   }

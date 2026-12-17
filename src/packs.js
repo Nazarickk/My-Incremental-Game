@@ -195,7 +195,29 @@ export function drawSymbol(ctx, x, y, r, set, color) {
 
 /** Vorderseite eines Boosters: Motiv, Set-Logo, Untertitel, Symbol, Infozeile. */
 function packFront(set, si, v) {
-  return canvasTex(256, 420, (ctx, w, h) => {
+  const t = canvasTex(256, 420, (ctx, w, h) => drawFront(ctx, w, h, set, si, v));
+  t.tex.userData.redraw = () => {
+    const ctx = t.canvas.getContext('2d');
+    ctx.clearRect(0, 0, t.canvas.width, t.canvas.height);
+    drawFront(ctx, t.canvas.width, t.canvas.height, set, si, v);
+    t.tex.needsUpdate = true;
+  };
+  return t.tex;
+}
+
+/**
+ * Gewählte Booster-Sorte der Etage, wie sie auf jeder Packung steht (setPackLook):
+ * label = Booster-Name in der Infoleiste, grade 0/1/2 = Standard/Premium/Sammler, col = Farbe des Farb-Boosters (null = gemischt).
+ */
+let LOOK = { label: 'DRAFT-BOOSTER', grade: 0, col: null, colHex: null, colIcon: '' };
+const GRADE_LOOK = [
+  null,
+  { name: 'PREMIUM', a: '#eef4fb', b: '#7d93b0', c: '#ffffff', text: '#1b2a40' },
+  { name: 'SAMMLER', a: '#fff1a8', b: '#c58a12', c: '#fffbe0', text: '#3a2200' },
+];
+
+function drawFront(ctx, w, h, set, si, v) {
+  {
     const rand = rng(1000 + si * 10 + v);
     sky(ctx, w, h, set, rand, v);
     creature(ctx, w, h, set, rand, v);
@@ -231,8 +253,14 @@ function packFront(set, si, v) {
     bar.addColorStop(0, 'rgba(0,0,0,0.85)'); bar.addColorStop(1, 'rgba(0,0,0,0.95)');
     ctx.fillStyle = bar; ctx.fillRect(0, h - 70, w, 44);
     ctx.fillStyle = set.logo; ctx.fillRect(0, h - 70, w, 2);
-    ctx.fillStyle = '#ffffff'; ctx.font = '800 15px "Trebuchet MS", Arial, sans-serif';
-    ctx.fillText('DRAFT-BOOSTER', w / 2, h - 55);
+    ctx.fillStyle = '#ffffff';
+    // Booster-Sorte der Etage: Name (+ Qualität), Schrift wird kleiner, bis alles passt
+    const gl = GRADE_LOOK[LOOK.grade];
+    const label = LOOK.label + (gl ? ` · ${gl.name}` : '');
+    let lfs = 15;
+    ctx.font = `800 ${lfs}px "Trebuchet MS", Arial, sans-serif`;
+    while (ctx.measureText(label).width > w - 16 && lfs > 8) { lfs -= 1; ctx.font = `800 ${lfs}px "Trebuchet MS", Arial, sans-serif`; }
+    ctx.fillText(label, w / 2, h - 55);
     ctx.font = '600 11px "Trebuchet MS", Arial, sans-serif'; ctx.fillStyle = '#d8d8d8';
     ctx.fillText('15 SAMMELKARTEN · TCG MADNESS', w / 2, h - 38);
     // gecrimpte Siegelnähte (silberne Folie)
@@ -245,7 +273,65 @@ function packFront(set, si, v) {
     }
     // Einriss-Kerbe
     ctx.fillStyle = '#222'; ctx.beginPath(); ctx.moveTo(0, 30); ctx.lineTo(7, 34); ctx.lineTo(0, 38); ctx.fill();
-  }).tex;
+    drawLook(ctx, w, h, gl);
+  }
+}
+
+/** Kennzeichen der Booster-Sorte: Farbband und Farb-Plakette, Metallrahmen und Schärpe für Premium/Sammler. */
+function drawLook(ctx, w, h, gl) {
+  const top = 16, bot = h - 16;
+  if (LOOK.col) {
+    // Farbband über der Infoleiste und Plakette links unten (Gegenstück zum Set-Symbol)
+    ctx.fillStyle = LOOK.colHex; ctx.fillRect(0, h - 80, w, 10);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, h - 71, w, 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(32, h - 104, 24, 0, 7); ctx.fill();
+    ctx.fillStyle = LOOK.colHex; ctx.beginPath(); ctx.arc(32, h - 104, 20, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.font = '22px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(LOOK.colIcon, 32, h - 103);
+  }
+  if (!gl) return;
+  // Metallrahmen zwischen den Siegelnähten
+  const fw = LOOK.grade === 2 ? 12 : 9;
+  const mg = ctx.createLinearGradient(0, 0, w, h);
+  mg.addColorStop(0, gl.a); mg.addColorStop(0.3, gl.b); mg.addColorStop(0.5, gl.c); mg.addColorStop(0.7, gl.b); mg.addColorStop(1, gl.a);
+  ctx.fillStyle = mg;
+  ctx.fillRect(0, top, fw, bot - top); ctx.fillRect(w - fw, top, fw, bot - top);
+  ctx.fillRect(0, top, w, fw); ctx.fillRect(0, bot - fw, w, fw);
+  if (LOOK.grade === 2) {
+    // Sammler: Regenbogen-Holo-Schimmer auf dem Rahmen
+    const hg = ctx.createLinearGradient(0, 0, w, h * 0.6);
+    ['#ff5a5a', '#ffd84a', '#5aff8a', '#5ac8ff', '#c45aff', '#ff5a5a'].forEach((c, i) => hg.addColorStop(i / 5, c));
+    ctx.globalAlpha = 0.35; ctx.fillStyle = hg;
+    ctx.fillRect(0, top, fw, bot - top); ctx.fillRect(w - fw, top, fw, bot - top);
+    ctx.fillRect(0, top, w, fw); ctx.fillRect(0, bot - fw, w, fw);
+    ctx.globalAlpha = 1;
+  }
+  // Schärpe quer über die rechte obere Ecke
+  ctx.save();
+  ctx.translate(w - 26, top + 26);
+  ctx.rotate(Math.PI / 4);
+  const rg = ctx.createLinearGradient(0, -12, 0, 12);
+  rg.addColorStop(0, gl.c); rg.addColorStop(0.5, gl.a); rg.addColorStop(1, gl.b);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(-60, -9, 120, 22);
+  ctx.fillStyle = rg; ctx.fillRect(-60, -11, 120, 22);
+  ctx.fillStyle = gl.text; ctx.font = '900 11px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(gl.name, 0, 1);
+  ctx.restore();
+}
+
+/**
+ * Booster-Sorte auf alle Packungen drucken (Vorderseiten neu zeichnen).
+ * Gibt true zurück, wenn sich etwas geändert hat (dann die Regal-Atlanten in world.js nachziehen).
+ */
+export function setPackLook(look) {
+  const next = { ...LOOK, ...look };
+  if (JSON.stringify(next) === JSON.stringify(LOOK)) return false;
+  LOOK = next;
+  if (cache) for (const p of cache) p.mats[4].map.userData.redraw();
+  return true;
 }
 
 /** Rückseite: dunkel mit Set-Farben, Barcode, Hinweise. */

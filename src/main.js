@@ -8,7 +8,8 @@ import {
 import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
-import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
+import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
+import { setPackLook } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
@@ -28,7 +29,7 @@ import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages, COL_NAMES, SET, CARDS } from './cards.js';
-import { BOOSTER_COLORS, GRADES, boosterOf, gradeOpen, boosterName, applyBooster } from './boosters.js';
+import { BOOSTER_COLORS, GRADES, COLOR_HEX, COLOR_ICON, boosterOf, gradeOpen, boosterName, applyBooster, baseName } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
 import * as achUi from './achui.js';
@@ -205,6 +206,7 @@ let st = ensureCollection(load() || freshState());
 let S;
 // Erfahrung und Dauerhafte Upgrades (Schichtende) wirken auf alle Spielwerte, auch in der Menü-Vorschau
 setBoost((s) => applyPerks(s, st.perm));
+applyPackLook(); // Booster-Sorte dieser Etage auf die Packungen
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
 /** Komplett leere Etagen (für die Taschenlampe). */
@@ -520,7 +522,10 @@ function updateViewmodel(dt, moving) {
   handLight.intensity = handLightE * handLightE * 18;
   const h = st.hands;
   const packs = h.kind === 'packs' ? Math.min(8, Math.ceil(h.n / Math.max(1, S.carry / 8))) : 0;
-  heldPacks.children.forEach((p, i) => { p.visible = i < packs; });
+  heldPacks.children.forEach((p, i) => {
+    p.visible = i < packs;
+    if (p.visible) p.material = heldMaterial(h, i, packs);
+  });
   // Leere Hand: Handrücken nach oben drehen (wirkt natürlicher), mit Packs/Karten Handfläche nach oben
   const empty = !h.kind && !st.inProgress.length;
   handBack += ((empty ? 1 : 0) - handBack) * Math.min(1, dt * 9);
@@ -777,9 +782,13 @@ function toggleCheat(force) {
   document.getElementById('cheat').classList.toggle('show', cheatOpen);
   if (cheatOpen) { renderCheat(); if (locked) document.exitPointerLock(); } else if (started) requestLock();
 }
-function packsFromShelves(n) {
+function packsFromShelves(n, tiles = null) {
   let left = n;
-  for (let i = st.shelves.length - 1; i >= 0 && left > 0; i--) { const k = Math.min(left, st.shelves[i]); st.shelves[i] -= k; left -= k; }
+  for (let i = st.shelves.length - 1; i >= 0 && left > 0; i--) {
+    const k = Math.min(left, st.shelves[i]);
+    if (tiles && k) tiles.push(...shelfPackTiles(world.shelves[i], st.shelves[i], st.shelves[i] - k, 2));
+    st.shelves[i] -= k; left -= k;
+  }
   return n - left;
 }
 function fastForward(seconds) {
@@ -798,8 +807,11 @@ const CHEATS = [
   ['Packs', [
     ['Hände voll Packs', () => {
       if (st.hands.kind && st.hands.kind !== 'packs') clearHands();
-      const n = packsFromShelves(Math.max(0, S.carry - st.hands.n));
+      const tiles = [];
+      const n = packsFromShelves(Math.max(0, S.carry - st.hands.n), tiles);
+      if (st.hands.kind !== 'packs') st.hands.look = [];
       st.hands.kind = 'packs'; st.hands.n += n;
+      addLook(st.hands, tiles, n);
     }],
     ['1.000 Packs öffnen', () => { quiet = true; finishOpen(null, packsFromShelves(1000)); quiet = false; }],
     ['10.000 Packs öffnen', () => { quiet = true; finishOpen(null, packsFromShelves(10000)); quiet = false; }],
@@ -824,6 +836,7 @@ const CHEATS = [
     ['Staubsauger + mech. Hand geben', () => { st.levels.sauger = 1; st.levels.arm = 1; recompute(); }],
     ['Automatik-Hand geben', () => { st.levels.arm = 1; st.levels.automatik = 1; recompute(); }],
     ['Handgröße +5 Stufen', () => { st.levels.korb = Math.min(30, (st.levels.korb || 0) + 5); recompute(); }],
+    ['Rucksack +5 Stufen', () => { st.levels.rucksack = Math.min(40, (st.levels.rucksack || 0) + 5); recompute(); }],
   ]],
   ['Etagen', [
     ['Nächste Etage freischalten', () => { if (st.reached < LAST_FLOOR) unlockFloor(st.reached + 1); }],
@@ -1352,12 +1365,32 @@ function screenOf(obj, dy = 1.3) {
 
 const KIND_NAME = { robot: 'Regal-Roboter', opener: 'Öffner', grader: 'Graderin' };
 
+// ---------- Rucksack (Kartentasche) ----------
+// Der Rucksack fasst S.bagCap Karten. Karten, die „Unikate zurückhalten“ fürs Album aufhebt, zählen nicht mit,
+// Packs, die gerade aufgerissen werden, schon (ihre Karten sind schon unterwegs in den Rucksack).
+const PACK_CARDS = 15; // CARDS_PER_PACK in state.js
+const bagUsed = () => releasable(st).n;
+function bagFree() {
+  const ripping = st.inProgress.reduce((a, e) => a + e.n, 0);
+  return Math.max(0, Math.floor(S.bagCap - bagUsed() - ripping * PACK_CARDS * (1 + (S.bonusPack || 0))));
+}
+/** Wie viele Packs passen noch in den Rucksack (Bonus-Packs eingerechnet)? */
+const packsRoom = () => Math.floor(bagFree() / (PACK_CARDS * (1 + (S.bonusPack || 0))));
+let bagWarnAt = 0;
+function bagFullWarn(gap = 2500) {
+  const now = performance.now();
+  if (now - bagWarnAt < gap) return;
+  bagWarnAt = now;
+  ui.sfx.nope();
+  ui.toast(`🎒 Rucksack voll (${fmtInt(S.bagCap)} Karten) – Karten am Schacht verkaufen oder Rucksack im Upgrade-Menü (Hände) vergrößern.`);
+}
+
 const ripHint = () => (S.autoOpen ? 'Automatik-Hand reißt auf' : S.mech ? 'R / Rechtsklick: mechanische Hand reißt alle auf' : S.ownMech ? 'Rechtsklick / R: aufreißen (Mausrad: mech. Hand)' : 'Rechtsklick / R: aufreißen');
 
 function promptFor(t) {
   const h = st.hands;
   if (!t) {
-    if (h.kind === 'packs') return `${fmtInt(h.n)} Packs in der Hand · ${ripHint()}`;
+    if (h.kind === 'packs') return `${fmtInt(h.n)} Packs in der Hand · ${packsRoom() > 0 ? ripHint() : '🎒 Rucksack voll – erst am Schacht verkaufen'}`;
     return '';
   }
   const s = t.sid != null ? stationById(t.sid) : null;
@@ -1383,7 +1416,9 @@ function promptFor(t) {
     case 'tray': {
       const hint = belts.outBelt(s.id) ? 'Förderband läuft' : 'F: Förderband legen';
       if (!s.tray.n) return `Ablage leer · ${hint}`;
-      return `Klick: ${fmtInt(s.tray.n)} Karten in die Kartentasche · ${hint}`;
+      const room = Math.min(s.tray.n, bagFree());
+      if (!room) return `🎒 Rucksack voll – erst am Schacht verkaufen · ${fmtInt(s.tray.n)} Karten auf der Ablage · ${hint}`;
+      return `Klick: ${fmtInt(room)} Karten in den Rucksack${room < s.tray.n ? ` (${fmtInt(s.tray.n - room)} passen nicht mehr)` : ''} · ${hint}`;
     }
     case 'grading':
       if (!S.grading) return 'Grading-Tisch gesperrt – im Upgrade-Menü (Graden) freischalten';
@@ -1421,24 +1456,72 @@ function promptFor(t) {
 function ripInHand(fromHold = false) {
   const h = st.hands;
   if (h.kind !== 'packs' || !h.n) { if (!fromHold) ui.sfx.nope(); return false; }
+  // Rucksack: nur so viele Packs aufreißen, wie Karten hineinpassen
+  let room = packsRoom();
+  if (room <= 0) { if (!fromHold) bagFullWarn(); else if (!st.inProgress.length) bagFullWarn(8000); return false; }
   let ripped = false;
   // Mechanische Hand: ein Zug reißt alle (bis mechCap) Packs auf einmal auf
   if (S.mech && !st.inProgress.some((e) => e.mech)) {
-    const n = Math.min(S.mechCap, h.n);
-    h.n -= n;
+    const n = Math.min(S.mechCap, h.n, room);
+    room -= n;
+    h.n -= n; dropLook(h, n);
     st.inProgress.push({ t: S.mechTime, n, mech: true });
     ripped = true;
   }
   let slots = S.parallel - st.inProgress.filter((e) => !e.mech).length;
-  if (slots <= 0 && !ripped) return false;
-  while (slots-- > 0 && h.n > 0) {
-    const n = Math.min(S.packsPerRip, h.n);
-    h.n -= n;
+  while (slots-- > 0 && h.n > 0 && room > 0) {
+    const n = Math.min(S.packsPerRip, h.n, room);
+    room -= n;
+    h.n -= n; dropLook(h, n);
     st.inProgress.push({ t: S.openTime, n });
+    ripped = true;
   }
+  if (!ripped) return false;
   if (!h.n) clearHands();
   if (!quiet) ui.sfx.rip(comboN);
   return true;
+}
+
+// Aussehen der Packs in der Hand: h.look = [[Material-Index, Anzahl], …] in der Reihenfolge, in der sie
+// genommen wurden (unten zuerst). Reine Zahlen, damit der Spielstand JSON bleibt.
+const LOOK_MAX = 24;
+function addLook(h, tiles, n) {
+  if (!tiles.length || n <= 0) return;
+  if (!Array.isArray(h.look)) h.look = [];
+  tiles.forEach((mi, j) => {
+    const k = Math.round((n * (j + 1)) / tiles.length) - Math.round((n * j) / tiles.length);
+    if (k <= 0) return;
+    const last = h.look[h.look.length - 1];
+    if (last && last[0] === mi) last[1] += k; else h.look.push([mi, k]);
+  });
+  // Liste klein halten: die beiden untersten Abschnitte zusammenlegen (der größere bestimmt das Motiv)
+  while (h.look.length > LOOK_MAX) {
+    const [a, b] = h.look.splice(0, 2);
+    h.look.unshift([a[1] >= b[1] ? a[0] : b[0], a[1] + b[1]]);
+  }
+}
+/** n Packs oben vom Stapel in der Hand nehmen (die zuletzt gegriffenen werden zuerst aufgerissen). */
+function dropLook(h, n) {
+  if (!Array.isArray(h.look)) return;
+  while (n > 0 && h.look.length) {
+    const last = h.look[h.look.length - 1];
+    const k = Math.min(n, last[1]);
+    last[1] -= k; n -= k;
+    if (!last[1]) h.look.pop();
+  }
+}
+/** Material für sichtbares Pack i von vis in der Hand: passend zu den gegriffenen Packs. */
+function heldMaterial(h, i, vis) {
+  const look = Array.isArray(h.look) ? h.look : null;
+  const total = look ? look.reduce((a, e) => a + e[1], 0) : 0;
+  if (!total) return packMaterial(i);
+  // Packs ohne bekanntes Aussehen (z. B. vom Tisch zurückgenommen) liegen unten
+  const n = Math.max(total, h.n);
+  const pos = ((i + 0.5) * n) / vis - (n - total);
+  if (pos < 0) return packMaterial(i);
+  let acc = 0;
+  for (const [mi, k] of look) { acc += k; if (pos < acc) return packMaterial(mi); }
+  return packMaterial(look[look.length - 1][0]);
 }
 
 /** Packs vom Regal nehmen (Klick oder Staubsauger). */
@@ -1449,7 +1532,9 @@ function takeFromShelf(idx, want) {
   const take = Math.max(0, Math.min(Math.floor(want), n, S.carry - h.n));
   if (!take) return 0;
   st.shelves[idx] -= take;
+  if (h.kind !== 'packs') h.look = [];
   h.kind = 'packs'; h.n += take;
+  addLook(h, shelfPackTiles(world.shelves[idx], n, n - take), take);
   return take;
 }
 
@@ -1487,11 +1572,14 @@ function interact(fromHold = false) {
         return true;
       }
       return false;
-    case 'tray':
+    case 'tray': {
       if (!s.tray.n) return false;
-      mergePile(st.pocket, s.tray);
+      const room = Math.min(s.tray.n, bagFree());
+      if (!room) { if (!fromHold) bagFullWarn(); return false; }
+      mergePile(st.pocket, takePile(s.tray, room));
       ui.sfx.grab();
       return true;
+    }
     case 'grading':
       if (!S.grading) { if (!fromHold) { ui.sfx.nope(); ui.toast('Den Grading-Tisch schaltest du im Upgrade-Menü frei.'); } return false; }
       if (releasable(st).n) {
@@ -1801,13 +1889,13 @@ const SEATED = { opener: true, grader: true };
 const agentHitGeo = new THREE.BoxGeometry(0.8, 1.9, 0.8);
 const agentHitMat = new THREE.MeshBasicMaterial();
 
-function setCarry(agent, kind, n) {
+function setCarry(agent, kind, n, look = agent.look) {
   const c = agent.fig.userData.rig.carry;
   while (c.children.length) c.remove(c.children[0]);
   if (!n) return;
   if (kind === 'packs') {
     for (let i = 0; i < Math.min(6, n); i++) {
-      const p = new THREE.Mesh(packGeo, packMaterial(i));
+      const p = new THREE.Mesh(packGeo, look && look.length ? packMaterial(look[i % look.length]) : packMaterial(i));
       p.rotation.x = -Math.PI / 2; p.position.y = i * 0.037; c.add(p);
     }
   } else {
@@ -2014,6 +2102,7 @@ function think(a, dt) {
         const n = st.shelves[a.shelf];
         if (!n) { a.phase = 'idle'; return; }
         const take = Math.min(n, Math.round(8 * S.npcCap));
+        a.look = shelfPackTiles(world.shelves[a.shelf], n, n - take, 6);
         st.shelves[a.shelf] -= take; a.carry = take;
         if (!quiet) setCarry(a, 'packs', take);
         a.wait = 0.6;
@@ -2328,12 +2417,20 @@ function boosterInfo() {
     opened: st.stats.opened || 0,
   };
 }
+/** Gewählte Booster-Sorte der Etage auf alle Packungen drucken (Regale, Hand, Tische, Roboter). */
+function applyPackLook() {
+  const sel = boosterOf(st, FLOOR);
+  const col = sel.col === 'alle' ? null : sel.col;
+  const changed = setPackLook({ label: baseName(FLOOR).toUpperCase(), grade: sel.grade, col, colHex: col ? COLOR_HEX[col] : null, colIcon: col ? COLOR_ICON[col] : '' });
+  if (changed) refreshPackAtlases();
+}
 function setBooster(sel) {
   const cur = boosterOf(st, FLOOR);
   const next = { col: sel.col ?? cur.col, grade: sel.grade ?? cur.grade };
   if (!BOOSTER_COLORS.includes(next.col) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
   st.booster = { ...(st.booster || {}), [FLOOR]: next };
   recompute();
+  applyPackLook();
   ui.sfx.grab();
   ui.toast(`Ab jetzt: ${boosterName(FLOOR, next, COL_NAMES)}`, 'good');
   doSave();
@@ -2543,7 +2640,7 @@ function frame(now) {
     }
   } else ui.setPrompt('');
   ray.far = S.reach;
-  ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
+  ui.updateHud(st, S, { bag: bagUsed(), left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (achOpen) achUi.render(st); else if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
   milesTick(dt);
@@ -2566,4 +2663,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { audio, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

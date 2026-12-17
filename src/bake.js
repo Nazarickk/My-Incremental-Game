@@ -1,9 +1,13 @@
 // Fasst unbewegliche Meshes (Regalgestelle, Lampen, Umrisse) pro Material zu je einem Mesh zusammen.
 // Bei 70 Regalen spart das über 2.000 Draw-Calls. InstancedMeshes und unsichtbare Hitboxen bleiben.
+// Kleine Teile werden zusätzlich nach Hallenbereichen (CELL × CELL m) getrennt zusammengefasst:
+// Dann zeichnet three.js nur die Bereiche im Blickfeld (und im Schattenbereich) statt immer die ganze Halle.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const KEEP_ATTR = ['position', 'normal', 'uv'];
+const CELL = 10;
+const _c = new THREE.Vector3();
 
 function visibleChain(o) {
   for (let p = o; p; p = p.parent) if (!p.visible) return false;
@@ -13,6 +17,7 @@ function visibleChain(o) {
 export function bakeStatic(roots, scene) {
   const buckets = new Map();
   const taken = [];
+  const takenSet = new Set();
   for (const root of roots) {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
@@ -26,15 +31,20 @@ export function bakeStatic(roots, scene) {
       g.clearGroups();
       g.applyMatrix4(o.matrixWorld);
       if (o.matrixWorld.determinant() < 0) return;
-      const key = o.material.uuid;
+      // Große Teile (Wände, Böden) bleiben in einem Stück, kleine kommen in ihren Hallenbereich
+      g.computeBoundingSphere();
+      const bs = g.boundingSphere;
+      _c.copy(bs.center);
+      const cell = bs.radius > CELL / 2 ? 'all' : Math.floor(_c.x / CELL) + ',' + Math.floor(_c.z / CELL);
+      const key = o.material.uuid + '|' + cell;
       if (!buckets.has(key)) buckets.set(key, { mat: o.material, geos: [], order: o.renderOrder });
       buckets.get(key).geos.push(g);
-      taken.push(o);
+      taken.push(o); takenSet.add(o);
     });
   }
   // Originale entfernen (Kinder ohne Mesh-Eigenschaft bleiben über ihre Eltern erhalten)
   for (const o of taken) {
-    if (o.children.some((c) => !taken.includes(c))) {
+    if (o.children.some((c) => !takenSet.has(c))) {
       // Mesh mit anderen Kindern (z. B. InstancedMesh): nur unsichtbar machen
       o.material = o.material.clone(); o.material.visible = false; o.raycast = () => {};
       continue;

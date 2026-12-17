@@ -6,7 +6,7 @@ import {
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
 import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf } from './upgrades.js';
-import { buildWorld, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
+import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem } from './layout.js';
 import { NavGrid } from './nav.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
@@ -29,7 +29,16 @@ import { ensureCollection, albumMult, addToInventory, releasePocket, releasable,
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// Grafikstufe vor dem Renderer lesen: Kantenglättung lässt sich nur beim Anlegen festlegen.
+const GFX_ORDER = ['high', 'mid', 'low', 'min'];
+let gfxTier = 'high', gfxAuto = true;
+try {
+  const v = localStorage.getItem('tcg-gfx'), mode = localStorage.getItem('tcg-gfx-mode');
+  if (GFX_ORDER.includes(v)) gfxTier = v;
+  // ältere Spielstände kannten nur „high“ (Standard) und „low“ (von Hand gewählt)
+  gfxAuto = mode ? mode === 'auto' : v !== 'low';
+} catch (e) { /* egal */ }
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: gfxTier === 'high' || gfxTier === 'mid', powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Filmischer Look: weiche Schatten, Tone-Mapping, Spiegelungen über eine Raum-Umgebung
@@ -43,6 +52,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdfe9f0);
 // leichter Dunst, damit die 80 m lange Halle Tiefe bekommt
 scene.fog = new THREE.Fog(0xd9dfe3, 32, 88);
+const BG_HIGH = scene.background.clone();
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -67,13 +77,22 @@ scene.add(sun.target);
 // zwei schwache Fülllichter, die mit dem Spieler mitgehen, damit Gesichter und Regale nicht absaufen
 const fillA = new THREE.PointLight(0xffe6c4, 3, 12, 1.6); scene.add(fillA);
 const fillB = new THREE.PointLight(0xdbeaff, 2.5, 12, 1.6); scene.add(fillB);
-// Grafikstufen: „Hoch“ = scharfe, weite Echtzeitschatten + Umgebungsverdeckung, „Schnell“ =
-// keine Echtzeitschatten, kein AO, einfache Pixeldichte. Das gebackene Bodenlicht (Lichtkegel, Kontaktschatten) gibt es immer.
+// Grafikstufen (Taste G schaltet durch, „Auto“ senkt die Stufe selbst, wenn das Spiel ruckelt):
+// „Hoch“ = scharfe, weite Echtzeitschatten + Umgebungsverdeckung (AO),
+// „Mittel“ = kleinere Schattenkarte, kein AO, etwas geringere Sichtweite,
+// „Schnell“ = keine Echtzeitschatten, einfache Pixeldichte, Sichtweite 46 m (dahinter Dunst),
+// „Sparsam“ = wie Schnell, dazu geringere Auflösung, ohne Fülllichter, Sichtweite 32 m.
+// Hinter dem Dunst wird nichts gezeichnet (camera.far), dadurch fallen ferne Regalbereiche ganz weg.
+// lod = ab dieser Entfernung (m) zeigen Regale eine vereinfachte Pack-Reihe pro Ebene statt einzelner Stapel.
+// bump = Relief-Texturen (Fliesenfugen, Holzmaserung). Kosten auf großen Flächen (Boden, Wände, Decke) viel Pixel-Rechenzeit.
+// Das gebackene Bodenlicht (Lichtkegel, Kontaktschatten) gibt es in jeder Stufe.
 const GFX = {
-  high: { map: 4096, half: 22, snap: 2, radius: 3, pixel: 2, ao: true },
-  low: { map: 0, half: 13, snap: 3, radius: 1, pixel: 1, ao: false },
+  high: { name: 'Hoch', desc: 'scharfe Schatten, Umgebungsverdeckung', map: 4096, half: 22, snap: 2, radius: 3, pixel: 2, ao: true, fog: [32, 88], every: 4, fill: true, lod: 16, bump: true },
+  mid: { name: 'Mittel', desc: 'weiche Schatten, ohne Umgebungsverdeckung', map: 2048, half: 16, snap: 2, radius: 2, pixel: 1.25, ao: false, fog: [26, 66], every: 6, fill: true, lod: 12, bump: true },
+  low: { name: 'Schnell', desc: 'ohne Echtzeitschatten, kürzere Sichtweite', map: 0, half: 13, snap: 3, radius: 1, pixel: 1, ao: false, fog: [18, 46], every: 6, fill: true, lod: 9, bump: false },
+  min: { name: 'Sparsam', desc: 'geringere Auflösung, kurze Sichtweite', map: 0, half: 13, snap: 3, radius: 1, pixel: 0.7, ao: false, fog: [12, 32], every: 6, fill: false, lod: 6, bump: false },
 };
-let gfx = GFX.high;
+let gfx = GFX[gfxTier];
 let lastSnap = '';
 function followLights(p) {
   // in festen Schritten nachziehen, damit die Schatten nicht flimmern
@@ -86,29 +105,58 @@ function followLights(p) {
   if (key !== lastSnap) { lastSnap = key; renderer.shadowMap.needsUpdate = true; }
 }
 function applyGfx() {
-  gfx = hiQuality ? GFX.high : GFX.low;
+  gfx = GFX[gfxTier];
+  hiQuality = gfx.ao;
+  scene.fog.near = gfx.fog[0]; scene.fog.far = gfx.fog[1];
+  camera.far = gfx.fog[1] + 3;
+  camera.updateProjectionMatrix();
+  // Hinter der Sichtweite sieht man den Hintergrund: in Dunstfarbe, damit kein Rand auffällt
+  scene.background = gfxTier === 'high' ? BG_HIGH : scene.fog.color;
+  fillA.visible = fillB.visible = gfx.fill;
   const sc = sun.shadow;
   sun.castShadow = gfx.map > 0; // „Schnell“: keine Echtzeitschatten (nur gebackene Boden- und Figurenschatten)
   if (gfx.map && sc.mapSize.x !== gfx.map) { sc.mapSize.set(gfx.map, gfx.map); sc.map?.dispose(); sc.map = null; }
+  if (!gfx.map && sc.map) { sc.map.dispose(); sc.map = null; } // Speicher freigeben
   sc.camera.left = -gfx.half; sc.camera.right = gfx.half;
   sc.camera.top = gfx.half; sc.camera.bottom = -gfx.half;
   sc.camera.near = 2; sc.camera.far = 40;
   sc.camera.updateProjectionMatrix();
   sc.radius = gfx.radius;
   lastSnap = '';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, gfx.pixel));
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(gfx.pixel >= 1 ? Math.min(dpr, gfx.pixel) : Math.min(dpr, 1) * gfx.pixel);
   renderer.shadowMap.needsUpdate = true;
+  setBumps(gfx.bump);
+}
+let bumpsOn = true, worldBuilt = false;
+/** Relief-Texturen aller Materialien an- oder abschalten (Original merkt sich das Material selbst). */
+function setBumps(on) {
+  if (on === bumpsOn || !worldBuilt) return;
+  bumpsOn = on;
+  const done = new Set();
+  scene.traverse((o) => {
+    if (!o.material) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (done.has(m)) continue;
+      done.add(m);
+      if (!on && m.bumpMap) { m.userData.bumpMap = m.bumpMap; m.bumpMap = null; m.needsUpdate = true; }
+      else if (on && m.userData.bumpMap) { m.bumpMap = m.userData.bumpMap; m.userData.bumpMap = null; m.needsUpdate = true; }
+    }
+  });
 }
 
 // Nachbearbeitung: Umgebungsverdeckung (dunkle Ecken, Kontaktschatten) für einen realistischeren Look.
-// Mit [G] umschaltbar, falls der Rechner zu langsam ist.
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, 1, 1);
-gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
-gtao.blendIntensity = 0.9;
-// Schilder (Sprites) und Glas sollen keine AO-Flecken bekommen: beim Normalen-Rendern ausblenden
-{
+// Nur in der Stufe „Hoch“. Wird erst angelegt, wenn sie gebraucht wird: Die Render-Ziele (Kantenglättung,
+// Normalen, AO) kosten sonst auch in den schnellen Stufen Speicher und Zeit beim Start.
+let composer = null;
+function ensureComposer() {
+  if (composer) return composer;
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  composer.addPass(new RenderPass(scene, camera));
+  const gtao = new GTAOPass(scene, camera, 1, 1);
+  gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
+  gtao.blendIntensity = 0.9;
+  // Schilder (Sprites) und Glas sollen keine AO-Flecken bekommen: beim Normalen-Rendern ausblenden
   const orig = gtao._overrideVisibility.bind(gtao);
   gtao._overrideVisibility = function () {
     orig();
@@ -116,18 +164,23 @@ gtao.blendIntensity = 0.9;
       if ((o.isSprite || o.userData.noAO) && o.visible) { o.visible = false; this._visibilityCache.push(o); }
     });
   };
+  composer.addPass(gtao);
+  composer.addPass(new OutputPass());
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(window.innerWidth, window.innerHeight);
+  return composer;
 }
-composer.addPass(gtao);
-composer.addPass(new OutputPass());
-let hiQuality = true;
-try { hiQuality = localStorage.getItem('tcg-gfx') !== 'low'; } catch (e) { /* egal */ }
+let hiQuality = gfx.ao;
 applyGfx();
 
+let lastSize = '';
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  const key = w + 'x' + h + '@' + renderer.getPixelRatio();
+  if (key === lastSize) return; // gleiche Größe: Render-Ziele nicht neu anlegen
+  lastSize = key;
   renderer.setSize(w, h, false);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(w, h);
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -135,6 +188,8 @@ window.addEventListener('resize', resize);
 resize();
 
 const world = buildWorld(scene);
+worldBuilt = true;
+setBumps(gfx.bump);
 
 // ---------- Spielzustand ----------
 let st = ensureCollection(load() || freshState());
@@ -494,11 +549,12 @@ window.addEventListener('keydown', (e) => {
     toggleMenu();
     return;
   }
-  if (e.code === 'KeyG') {
-    hiQuality = !hiQuality;
-    try { localStorage.setItem('tcg-gfx', hiQuality ? 'high' : 'low'); } catch (err) { /* egal */ }
-    applyGfx(); resize();
-    ui.toast(hiQuality ? 'Grafik: Hoch (scharfe Schatten, Umgebungsverdeckung)' : 'Grafik: Schnell (ohne Echtzeitschatten und AO)');
+  if (e.code === 'KeyG' && !e.repeat) {
+    // Hoch → Mittel → Schnell → Sparsam → Auto (startet bei Hoch) → Hoch …
+    if (gfxAuto) { gfxAuto = false; setGfx('high'); }
+    else if (gfxTier === 'min') { gfxAuto = true; setGfx('high'); }
+    else setGfx(GFX_ORDER[GFX_ORDER.indexOf(gfxTier) + 1]);
+    ui.toast(`Grafik: ${gfxAuto ? 'Auto (' + gfx.name + ', senkt bei Ruckeln selbst)' : gfx.name + ' (' + gfx.desc + ')'}`);
   }
   if (e.code === 'KeyE' && started && !menuOpen) use();
   if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
@@ -1962,6 +2018,36 @@ window.addEventListener('beforeunload', () => { if (!resetting) doSave(); });
 setInterval(() => { if (!resetting) doSave(); }, 5000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${FLOORS[FLOOR].booster} · ${fmtInt(leftHere)} Packs`, 'good');
 
+// ---------- Grafik automatisch anpassen ----------
+// Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 40 Bildern pro Sekunde,
+// geht die Grafik eine Stufe herunter. Die Stufe wird gespeichert, der nächste Start beginnt gleich dort.
+function setGfx(tier) {
+  gfxTier = tier;
+  try { localStorage.setItem('tcg-gfx', tier); localStorage.setItem('tcg-gfx-mode', gfxAuto ? 'auto' : 'manual'); } catch (err) { /* egal */ }
+  applyGfx(); resize();
+  fpsWin.length = 0; fpsWait = 2;
+}
+const fpsWin = [];
+let fpsLast = 0, fpsWait = 3;
+function watchFps(now) {
+  const d = (now - fpsLast) / 1000;
+  fpsLast = now;
+  if (!gfxAuto || gfxTier === 'min' || document.hidden) return;
+  if (d <= 0 || d > 0.5) return; // Hänger (Tab gewechselt, Speichern, Fenster verschoben) nicht mitzählen
+  if (fpsWait > 0) { fpsWait -= d; return; } // nach Start oder Umschalten erst einschwingen lassen
+  fpsWin.push(d);
+  let sum = 0;
+  for (const x of fpsWin) sum += x;
+  if (sum < 4) return;
+  const sorted = fpsWin.slice().sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1];
+  fpsWin.length = 0;
+  if (median > 1 / 40) {
+    setGfx(GFX_ORDER[GFX_ORDER.indexOf(gfxTier) + 1]);
+    ui.toast(`Grafik automatisch auf „${gfx.name}“ gesenkt, damit das Spiel flüssig läuft (G: selbst wählen)`);
+  }
+}
+
 let last = performance.now();
 let menuTimer = 0;
 let floatTimer = 0;
@@ -2002,13 +2088,15 @@ function frame(now) {
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
 
   followLights(player.pos);
-  // Schatten neu zeichnen: sofort wenn der Bereich mitwandert, sonst alle 4 Bilder (Helfer, Packs, Stationen)
-  shadowTick = (shadowTick + 1) % 4;
+  updateStackLod(camera.position, gfx.lod);
+  // Schatten neu zeichnen: sofort wenn der Bereich mitwandert, sonst alle paar Bilder (je nach Grafikstufe)
+  shadowTick = (shadowTick + 1) % gfx.every;
   if (shadowTick === 0) renderer.shadowMap.needsUpdate = true;
-  if (hiQuality) composer.render(); else renderer.render(scene, camera);
+  if (hiQuality) ensureComposer().render(); else renderer.render(scene, camera);
+  watchFps(now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };
+window.__tcg = { belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };

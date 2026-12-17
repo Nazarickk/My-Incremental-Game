@@ -12,7 +12,11 @@
 // - Maus im Fenster geht nur ans Spiel. Tasten gehen ans Spiel, solange es aktiv ist (zuletzt ins Fenster
 //   geklickt); ein Klick in den Playtester gibt die Tasten wieder an den Playtester.
 // - Spielstände liegen im Browser unter dem Präfix des Playtesters (`ctt.tcgm.`), nichts geht an den Server.
-// - Beim Schließen wird gespeichert und alles abgebaut: Ereignisse, Timer, WebGL, Audio, DOM.
+// - Beim Schließen (F12) wird gespeichert und das Spiel nur angehalten und ausgeblendet: Erneutes Öffnen ist dann sofort da,
+//   statt Welt, Texturen und Shader neu aufzubauen. Die Helfer arbeiten in der Pause rechnerisch weiter (wie bei einem
+//   verborgenen Browser-Tab). Bleibt es länger als PARK_MS geschlossen, wird alles abgebaut (Ereignisse, Timer, WebGL,
+//   Audio, DOM), damit der Playtester den Speicher zurückbekommt.
+// - Beim ersten Öffnen erscheint das Fenster sofort mit einer Ladeanzeige; das Spiel startet ein Bild später.
 /* global __GAME_JS__, __GAME_HTML__, __GAME_CSS__ */
 (() => {
   if (globalThis.TCGMadness) return;
@@ -57,10 +61,13 @@
 .tcgm-bar button { width: 30px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
 .tcgm-bar button:hover { background: #4a3d6b; } .tcgm-bar .tcgm-x:hover { background: #d8345f; }
 .tcgm-body { position: relative; flex: 1 1 auto; height: auto; min-height: 0; contain: strict; container-type: size; overflow: hidden; }
+.tcgm-loading { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #1b1530;
+  color: #ffe066; font-size: 20px; letter-spacing: .5px; }
 .tcgm-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 10;
   background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.55) 50%, rgba(255,255,255,.55) 60%, transparent 60%, transparent 72%, rgba(255,255,255,.55) 72%, rgba(255,255,255,.55) 82%, transparent 82%); }
 `;
   const MIN_W = 480, MIN_H = 320;
+  const PARK_MS = 10 * 60 * 1000;
   function readWin() {
     let v = null;
     try { v = JSON.parse(store.getItem('win') || 'null'); } catch (e) { /* egal */ }
@@ -97,11 +104,15 @@
     const grip = D.createElement('div');
     grip.className = 'tcgm-grip';
     root.appendChild(grip);
+    const loading = D.createElement('div');
+    loading.className = 'tcgm-loading';
+    loading.textContent = 'TCG Madness lädt …';
+    root.appendChild(loading);
     D.body.appendChild(host);
     place(host, readWin());
 
     const r = {
-      host, root, body, active: true, dead: false, listeners: [], keyHandlers: [], timers: new Set(), intervals: new Set(), frames: new Set(), audio: [], win: null,
+      host, root, body, active: true, dead: false, paused: false, parkTimer: 0, held: [], listeners: [], keyHandlers: [], timers: new Set(), intervals: new Set(), frames: new Set(), audio: [], win: null,
     };
     // Ereignisse der Seite vom Spiel fernhalten, solange es offen ist.
     const stop = (e) => e.stopPropagation();
@@ -112,7 +123,7 @@
     const outside = (e) => { if (!e.composedPath().includes(host)) setActive(false); };
     W.addEventListener('pointerdown', outside, true); r.listeners.push([W, 'pointerdown', outside, true]);
     const onKey = (e) => {
-      if (r.dead || e.key === 'F12') return;
+      if (r.dead || r.paused || e.key === 'F12') return;
       if (!r.active && root.pointerLockElement == null) return;
       for (const [type, fn] of r.keyHandlers.slice()) if (type === e.type) { try { fn(e); } catch (err) { console.error(err); } }
       e.stopImmediatePropagation();
@@ -139,7 +150,8 @@
     const clearT = (id) => { r.timers.delete(id); W.clearTimeout(id); };
     const setI = (fn, ms, ...a) => { const id = W.setInterval(() => { if (!r.dead) fn(...a); }, ms); r.intervals.add(id); return id; };
     const clearI = (id) => { r.intervals.delete(id); W.clearInterval(id); };
-    const raf = (fn) => { const id = W.requestAnimationFrame((t) => { r.frames.delete(id); if (!r.dead) fn(t); }); r.frames.add(id); return id; };
+    // In der Pause werden Bildaufrufe gesammelt und beim Wiederöffnen nachgereicht (das Spiel zeichnet dann nicht).
+    const raf = (fn) => { const id = W.requestAnimationFrame((t) => { r.frames.delete(id); if (r.dead) return; if (r.paused) r.held.push(fn); else fn(t); }); r.frames.add(id); return id; };
     const caf = (id) => { r.frames.delete(id); W.cancelAnimationFrame(id); };
     const RealAC = W.AudioContext || W.webkitAudioContext;
     const AC = RealAC && function AudioContextTracked(...a) { const c = new RealAC(...a); r.audio.push(c); return c; };
@@ -151,6 +163,9 @@
       get body() { return body; },
       get head() { return root; },
       get pointerLockElement() { return root.pointerLockElement; },
+      // Angehalten zählt für das Spiel wie ein verborgener Tab: Es speichert und holt die Zeit beim Wiederöffnen auf.
+      get hidden() { return r.paused || D.hidden; },
+      get visibilityState() { return r.paused ? 'hidden' : D.visibilityState; },
       get activeElement() { return root.activeElement || D.activeElement; },
       addEventListener: (t, f, o) => listen(D, t, f, o),
       removeEventListener: (t, f, o) => unlisten(D, t, f, o),
@@ -193,16 +208,54 @@
     bar.querySelector('.tcgm-max').onclick = () => { host.classList.toggle('tcgm-maxed'); place(host, readWin()); saveWin(host); };
     bar.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) bar.querySelector('.tcgm-max').onclick(); });
 
-    W.__TCGM_RUN__ = {
-      window: r.win, document: docProxy, localStorage: store, location: loc,
-      requestAnimationFrame: raf, cancelAnimationFrame: caf, setTimeout: setT, clearTimeout: clearT, setInterval: setI, clearInterval: clearI,
-      AudioContext: AC,
+    r.boot = () => {
+      if (r.dead) return;
+      W.__TCGM_RUN__ = {
+        window: r.win, document: docProxy, localStorage: store, location: loc,
+        requestAnimationFrame: raf, cancelAnimationFrame: caf, setTimeout: setT, clearTimeout: clearT, setInterval: setI, clearInterval: clearI,
+        AudioContext: AC,
+      };
+      const s = D.createElement('script');
+      s.textContent = __GAME_JS__;
+      try { root.appendChild(s); } finally { delete W.__TCGM_RUN__; }
+      // Ladeanzeige weg, sobald das erste Bild gezeichnet ist
+      raf(() => raf(() => loading.remove()));
     };
-    const s = D.createElement('script');
-    s.textContent = __GAME_JS__;
-    try { root.appendChild(s); } finally { delete W.__TCGM_RUN__; }
     run = r;
+    // Erst das Fenster mit der Ladeanzeige zeigen, dann (nach dem nächsten Bild) das Spiel aufbauen
+    W.requestAnimationFrame(() => W.setTimeout(r.boot, 0));
   }
+
+  /** Feuert die 'visibilitychange'-Handler des Spiels (es liest dann document.hidden). */
+  function fireVisibility(r) {
+    for (const [t, type, fn] of r.listeners.slice()) if (type === 'visibilitychange' && t !== W) { try { fn(new Event('visibilitychange')); } catch (e) { console.error(e); } }
+  }
+  /** Schließen: speichern, anhalten, ausblenden. Nach PARK_MS ganz abbauen. */
+  function park() {
+    const r = run;
+    if (!r || r.paused) return;
+    r.paused = true;
+    try { if (r.root.pointerLockElement) D.exitPointerLock(); } catch (e) { /* egal */ }
+    fireVisibility(r);
+    r.audio.forEach((c) => { try { c.suspend(); } catch (e) { /* egal */ } });
+    r.host.style.display = 'none';
+    r.parkTimer = W.setTimeout(() => { if (run === r && r.paused) stopRun(false); }, PARK_MS);
+  }
+  /** Wiederöffnen nach park(): sofort sichtbar, Spiel holt die Pausenzeit auf. */
+  function unpark() {
+    const r = run;
+    if (!r || !r.paused) return;
+    W.clearTimeout(r.parkTimer);
+    r.host.style.display = '';
+    place(r.host, readRect(r.host).w ? readRect(r.host) : readWin());
+    r.paused = false;
+    r.active = true; r.host.classList.remove('tcgm-inactive');
+    r.audio.forEach((c) => { try { c.resume(); } catch (e) { /* egal */ } });
+    fireVisibility(r);
+    const held = r.held; r.held = [];
+    for (const fn of held) raf0(r, fn);
+  }
+  function raf0(r, fn) { const id = W.requestAnimationFrame((t) => { r.frames.delete(id); if (!r.dead) fn(t); }); r.frames.add(id); }
 
   /** Spiel speichern und alles abbauen. */
   function stopRun(save = true) {
@@ -211,6 +264,7 @@
     run = null;
     if (save) for (const [, type, fn] of r.listeners.filter((l) => l[1] === 'beforeunload')) { try { fn(new Event('beforeunload')); } catch (e) { console.error(e); } }
     r.dead = true;
+    W.clearTimeout(r.parkTimer);
     if (r.ro) r.ro.disconnect();
     for (const [t, type, fn, o] of r.listeners) t.removeEventListener(type, fn, o);
     r.timers.forEach((id) => W.clearTimeout(id));
@@ -224,9 +278,9 @@
   }
 
   function restart() { stopRun(true); start(); }
-  function open() { if (!run) start(); }
-  function close() { stopRun(true); }
-  function toggle() { if (run) close(); else open(); }
+  function open() { if (!run) start(); else unpark(); }
+  function close() { park(); }
+  function toggle() { if (run && !run.paused) close(); else open(); }
 
   W.addEventListener('keydown', (e) => {
     if (e.key !== 'F12' || e.repeat) return;
@@ -238,7 +292,7 @@
 
   W.TCGMadness = Object.freeze({
     open, close, toggle,
-    get isOpen() { return !!run; },
+    get isOpen() { return !!run && !run.paused; },
     /** Für Sicherungsdateien des Playtesters: alle Spielstand-Einträge als Objekt. */
     exportSave() { const o = {}; for (const k of store.keys()) o[k] = store.getItem(k); return o; },
     /** Gegenstück zu exportSave(); nur Text-Werte, nur unter dem eigenen Präfix. */
@@ -246,8 +300,8 @@
       if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
       const ent = Object.entries(o).filter(([k, v]) => typeof v === 'string' && /^[\w.-]{1,64}$/.test(k));
       if (ent.length > 16 || ent.reduce((n, [, v]) => n + v.length, 0) > 4e6) return false;
-      const wasOpen = !!run;
-      if (wasOpen) stopRun(false);
+      const wasOpen = !!run && !run.paused;
+      if (run) stopRun(false);
       for (const k of store.keys()) store.removeItem(k);
       for (const [k, v] of ent) store.setItem(k, v);
       if (wasOpen) start();

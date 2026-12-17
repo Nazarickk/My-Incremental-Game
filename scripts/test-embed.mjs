@@ -65,13 +65,29 @@ check((await g())?.floor === 1, 'Spiel steht danach im 1. Stock');
 await page.evaluate(() => { TCGMadness._game.st.money = 12345; });
 await page.keyboard.press('F12');
 await page.waitForTimeout(300);
-check(await page.evaluate(() => !TCGMadness.isOpen && !document.getElementById('tcg-madness')), 'F12 schließt und räumt auf');
+// Schließen hält das Spiel nur an (ausgeblendet, keine Bilder mehr), damit erneutes Öffnen sofort geht
+check(await page.evaluate(() => !TCGMadness.isOpen && getComputedStyle(document.getElementById('tcg-madness')).display === 'none'), 'F12 schließt (Fenster weg)');
+const fr0 = await page.evaluate(() => TCGMadness._game.renderer.info.render.frame);
+await page.waitForTimeout(600);
+check(await page.evaluate((f) => TCGMadness._game.renderer.info.render.frame === f, fr0), 'geschlossen wird nichts mehr gezeichnet');
+check(await page.evaluate(() => (JSON.parse(localStorage.getItem('ctt.tcgm.packrush-demo-v1') || '{}').money || 0) >= 12345), 'beim Schließen gespeichert');
 const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('pack') || k.includes('tcg')));
 check(keys.length > 0 && keys.every((k) => k.startsWith('ctt.tcgm.')), 'Spielstand nur unter ctt.tcgm.* (' + keys.join(', ') + ')');
-await page.keyboard.press('F12');
-await page.waitForTimeout(2500);
-const s = await g();
-check(s && s.floor === 1 && s.money >= 12345, 'Wieder öffnen lädt den Spielstand');
+// Wiederöffnen baut nichts neu auf: Der Aufruf selbst ist schnell (Bildrate hängt hier am Software-Rendering des Tests)
+const reopenMs = await page.evaluate(() => { const a = performance.now(); TCGMadness.open(); return performance.now() - a; });
+check(await page.evaluate(() => TCGMadness.isOpen && getComputedStyle(document.getElementById('tcg-madness')).display !== 'none'), 'F12 öffnet wieder');
+check(reopenMs < 300, `Wieder öffnen ohne Neuaufbau (${reopenMs.toFixed(0)} ms)`);
+const fr1 = await page.evaluate(() => TCGMadness._game.renderer.info.render.frame);
+await page.waitForFunction((f) => TCGMadness._game.renderer.info.render.frame > f, fr1, { timeout: 15000 });
+check(true, 'Spiel zeichnet nach dem Öffnen weiter');
+let s = await g();
+check(s && s.floor === 1 && s.money >= 12345, 'Wieder öffnen: gleicher Spielstand');
+// Spielstand neu einlesen baut das Spiel ganz neu auf und lädt den Stand aus dem Speicher
+const saved = await page.evaluate(() => TCGMadness.exportSave());
+check(await page.evaluate((o) => TCGMadness.importSave(o), saved), 'importSave startet neu');
+await page.waitForTimeout(3000);
+s = await g();
+check(s && s.floor === 1 && s.money >= 12345, 'Neustart lädt den Spielstand');
 check(await page.evaluate(() => JSON.stringify(TCGMadness.exportSave()).includes('packrush')), 'exportSave liefert den Spielstand');
 check(problems.length === 0, 'keine Fehler/CSP-Verstöße' + (problems.length ? ': ' + problems.slice(0, 5).join(' | ') : ''));
 await browser.close();

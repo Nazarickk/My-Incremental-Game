@@ -1,11 +1,11 @@
 // TCG Madness – First-Person-Demo (fünf Etagen, siehe floors.js)
 import * as THREE from 'three';
 import {
-  FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
+  FLOOR_PACKS, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf, byId, setBoost } from './upgrades.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, maxOf, byId, setBoost } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
@@ -203,9 +203,17 @@ let S;
 setBoost((s) => applyPerks(s, st.perm));
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
+/** Komplett leere Etagen (für die Taschenlampe). */
+const emptyFloors = () => { let n = 0; for (let f = 0; f <= st.reached; f++) if (floorLeft(st, f) === 0) n++; return n; };
+/** Lastenaufzug: gelten die Grenzen der nächsten Etage schon? Dann zählt sie für die Obergrenzen als erreicht. */
+const capReach = () => (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= S.capLead ? st.reached + 1 : st.reached);
+let emptyNow = -1, leadNow = false;
 const recompute = () => {
-  setReached(st.reached);
+  emptyNow = emptyFloors();
+  setEmptyFloors(emptyNow);
   S = derive(st.levels);
+  leadNow = capReach() > st.reached;
+  setReached(leadNow ? st.reached + 1 : st.reached);
   S.floorValue = FLOORS[FLOOR].value;
   applyTool();
   S.valueMult *= albumMult(st); // Album-Bonus wirkt auf den Schacht-Erlös
@@ -272,7 +280,8 @@ function cycleTool(dir) {
 recompute();
 // Fortschritt der aktuellen Etage (Packs übrig), nur bei Bedarf neu gezählt
 let leftHere = floorLeft(st, FLOOR);
-const neededHere = Math.ceil(FLOOR_PACKS * UNLOCK_SHARE);
+const neededHere = () => Math.ceil(FLOOR_PACKS * S.unlockShare);
+const sharePct = () => `${Math.round(S.unlockShare * 100)} %`;
 const nextName = () => floorLabel(Math.min(LAST_FLOOR, st.reached + 1));
 
 // ---------- Stationen (frei platzierbar) ----------
@@ -807,7 +816,7 @@ const CHEATS = [
     ['Andere Etagen leeren', () => {
       for (let f = 0; f <= st.reached; f++) if (f !== FLOOR) { const arr = st.floorShelves[f]; st.stats.opened += arr.reduce((a, b) => a + b, 0); arr.fill(0); }
     }],
-    ['Etagen-Menü öffnen', () => { toggleCheat(false); ui.openTab('etagen'); toggleMenu(true); }],
+    ['Stockwerke-Menü öffnen', () => { toggleCheat(false); ui.openTab('etagen'); toggleMenu(true); }],
   ]],
   ['Teleport (schaltet die Etage frei)', FLOORS.map((fl, f) => [`→ ${fl.name}${f === FLOOR ? ' (hier)' : ''}`, () => {
     if (f === FLOOR) return;
@@ -1255,7 +1264,7 @@ function promptFor(t) {
       return 'Klick: Upgrade-Menü öffnen';
     case 'door':
       if (st.reached > FLOOR || FLOOR > 0) return 'Klick: Treppenhaus – Etage wählen';
-      return `Treppe zum ${nextName()} – öffnet bei 98 % (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere)))} Packs fehlen)`;
+      return `Treppe zum ${nextName()} – öffnet bei ${sharePct()} (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere())))} Packs fehlen)`;
     case 'agent': {
       const a = t.agent;
       const cur = stationById(st.crew[a.kind][a.slot]);
@@ -2075,11 +2084,24 @@ function simulate(dt) {
   if (floorCheck <= 0) {
     floorCheck = 0.5;
     leftHere = floorLeft(st, FLOOR);
-    if (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= UNLOCK_SHARE) unlockFloor(st.reached + 1);
+    if (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= S.unlockShare) unlockFloor(st.reached + 1);
+    stairsCheck();
     if (!st.won && st.reached === LAST_FLOOR && !wonShown && storeLeft(st) === 0) storeEmpty();
   }
 }
 let floorCheck = 0;
+
+/** Taschenlampe und Lastenaufzug: neu rechnen, sobald eine Etage leer wird oder der Aufzug die nächsten Grenzen bringt. */
+function stairsCheck() {
+  const lead = capReach() > st.reached;
+  if (emptyFloors() === emptyNow && lead === leadNow) return;
+  const newEmpty = emptyFloors() > emptyNow && emptyNow >= 0, newLead = lead && !leadNow;
+  recompute();
+  ui.refreshMenu();
+  if (quiet) return;
+  if (newLead) ui.toast(`🛗 Lastenaufzug: Die Grenzen vom ${floorLabel(st.reached + 1)} gelten schon. Mehr Helfer und Einrichtung!`, 'good');
+  if (newEmpty && S.torch > 0) ui.toast(`🔦 Etage komplett leer: Kartenwert jetzt ${S.torchMult.toFixed(2).replace('.', ',')}×`, 'good');
+}
 
 /** Saugroboter: leert die Reste der unteren Etagen (außer der, auf der man steht). Karten gehen direkt in den Schacht. */
 let cleanAcc = 0;
@@ -2104,12 +2126,12 @@ function cleanLowerFloors(dt) {
 
 function unlockFloor(f) {
   st.reached = f;
-  setReached(f);
+  recompute();
   if (!st.floorShelves[f]) st.floorShelves[f] = fullShelvesOf(f);
   ui.refreshMenu();
   if (quiet) return;
   ui.sfx.unlock();
-  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs ${FLOORS[f].booster} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Etagen. Neue Upgrades sind frei!`);
+  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs ${FLOORS[f].booster} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!`);
   doSave();
 }
 const fullShelvesOf = (f) => Array.from({ length: 2 * FLOORS[f].cols * (1 + 2 * FLOORS[f].doubles) }, (_, i) => shelfCap(f, i));
@@ -2139,13 +2161,13 @@ function restartSame() {
 // Bilder der Deckbibliothek erreichbar? Sonst mit den eigenen Motiven weiterspielen.
 probeCardImages(restartSame);
 
-/** Übersicht für den Reiter „Etagen“. */
+/** Übersicht für den Reiter „Stockwerke“. */
 function floorInfo() {
   return FLOORS.map((fl, f) => ({
     f, name: fl.name, booster: fl.booster, packs: fl.packs, value: fl.value,
     open: f <= st.reached, here: f === FLOOR,
     left: f <= st.reached ? (f === FLOOR ? leftHere : floorLeft(st, f)) : fl.packs,
-  })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won }]);
+  })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won, lead: leadNow ? floorLabel(st.reached + 1) : '' }]);
 }
 
 let wonShown = false;
@@ -2153,7 +2175,7 @@ function storeEmpty() {
   wonShown = true;
   if (quiet) return;
   ui.sfx.unlock();
-  ui.banner('Der Laden ist leer!', 'Jedes Pack auf allen fünf Etagen ist geöffnet. Im Upgrade-Menü (Etagen) wartet ein letztes, kostenloses Upgrade …');
+  ui.banner('Der Laden ist leer!', 'Jedes Pack auf allen fünf Etagen ist geöffnet. Im Upgrade-Menü (Stockwerke) wartet ein letztes, kostenloses Upgrade …');
 }
 
 function touchGrass() {
@@ -2219,7 +2241,7 @@ function updateWorldVisuals(dt) {
   world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
   if (labels) {
     ch.label.set(['SCHACHT', `Wert ×${S.valueMult.toFixed(2).replace('.', ',')}`]);
-    world.door.label.set(st.reached > FLOOR || FLOOR > 0 ? 'Treppenhaus' : `${nextName()} 🔒 98 %`);
+    world.door.label.set(st.reached > FLOOR || FLOOR > 0 ? 'Treppenhaus' : `${nextName()} 🔒 ${sharePct()}`);
     world.counterSign.set(leftHere, `${fmtInt(leftHere)} Packs übrig`);
   }
 }
@@ -2338,7 +2360,7 @@ function frame(now) {
     }
   } else ui.setPrompt('');
   ray.far = S.reach;
-  ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
+  ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
 

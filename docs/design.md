@@ -76,7 +76,7 @@ Das Upgrade-Menü ist das Herz des Spiels und in Kategorien (Reiter) geteilt. Di
 | Graden | Lupe, Lichtbox, Prüfmikroskop | Schneller graden, bessere Noten, höherer Noten-Multiplikator |
 | Schacht | Breiterer Schacht, Turbo-Rutsche, Kartenpresse | Mehr Karten pro Wurf, Bonus pro Einwurf |
 | Glück | Gutes Gefühl, Glückssocken, Sechster Sinn | Höhere Chance auf Mythic, Foil, Special Art |
-| Stockwerke | Taschenlampe, Lastenaufzug, Generalschlüssel | Nächstes Stockwerk früher frei, Boni für leere Stockwerke |
+| Stockwerke | Generalschlüssel, Lastenaufzug, Taschenlampe | Treppe öffnet früher, Grenzen der nächsten Etage früher, Wert-Bonus je leerem Stockwerk (eigener Reiter mit der Etagen-Übersicht) |
 | Automatisierung | siehe nächster Abschnitt | Stationen laufen ohne Klick |
 
 Meilenstein-Upgrades setzen Akzente: zum Beispiel ab 1.000 geöffneten Packs „Alle Commons ×2“, bei komplettem Set „Dieses Set ×3“ oder bei leerem Stockwerk „Alles ×5“. Sie geben dem Menü Tiefe, ohne neue Systeme zu brauchen.

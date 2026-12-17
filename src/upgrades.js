@@ -23,6 +23,8 @@ export const CATEGORIES = [
   { id: 'schacht', name: 'Schacht', icon: '💰' },
   { id: 'glueck', name: 'Glück', icon: '🍀' },
   { id: 'auto', name: 'Helfer', icon: '🤖' },
+  // Reiter „Stockwerke“: Etagen-Upgrades oben, darunter die Übersicht aller Etagen (ui.js renderFloors)
+  { id: 'etagen', name: 'Stockwerke', icon: '🏢' },
 ];
 
 const pct = (v, d = 1) => `${(v * 100).toFixed(d)} %`;
@@ -189,6 +191,19 @@ export const UPGRADES = [
     desc: (s) => `Helfer schaffen ${x(s.fleet, 0)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.fleet, 0)}` },
   { id: 'helferki', cat: 'auto', name: 'Helfer-KI', base: 5e12, factor: 3.5, max: 10, req: { up: ['roboflotte', 3], floor: 4 },
     desc: (s) => `Helfer-Tempo und Menge ${x(s.ai, 0)}`, next: (s, n) => `→ ${x(n.ai, 0)}` },
+
+  // ---------- Stockwerke ----------
+  // Generalschlüssel: die Treppe zur nächsten Etage öffnet früher (98 % → bis 90 %).
+  { id: 'generalschluessel', cat: 'etagen', name: 'Generalschlüssel', base: 3000, factor: 3.5, max: 8, req: { opened: 1000 },
+    desc: (s) => `Treppe zur nächsten Etage öffnet bei ${pct(s.unlockShare, 0)}`, next: (s, n) => `→ ${pct(n.unlockShare, 0)}` },
+  // Lastenaufzug: Helfer und Einrichtung kommen früher nach oben, die Obergrenzen der nächsten Etage gelten schon vorher.
+  { id: 'lastenaufzug', cat: 'etagen', name: 'Lastenaufzug', base: 20000, factor: 12, max: 3, req: { opened: 20000 },
+    desc: (s) => (s.capLead < 1 ? `Grenzen der nächsten Etage gelten schon ab ${pct(s.capLead, 0)} dieser Etage` : 'Bringt Helfer und Einrichtung früher nach oben: die Grenzen der nächsten Etage gelten schon vor der Treppe'),
+    next: (s, n) => `→ ab ${pct(n.capLead, 0)}` },
+  // Taschenlampe: in komplett leeren Etagen findet man vergessene Kartenkisten: Wert-Bonus je leerer Etage.
+  { id: 'taschenlampe', cat: 'etagen', name: 'Taschenlampe', base: 2e6, factor: 3, max: 10, req: { floor: 1 },
+    desc: (s) => `+${pct(s.torch, 0)} Kartenwert je komplett leerer Etage (${s.emptyFloors} leer: ${x(s.torchMult)})`,
+    next: (s, n) => `→ +${pct(n.torch, 0)} je Etage` },
 ];
 
 const FLOOR_NAMES = ['Erdgeschoss', '1. Stock', '2. Stock', '3. Stock', 'Dachboden'];
@@ -201,6 +216,9 @@ export const FLOOR_PRICE = 8;
 let reachedNow = 0;
 /** Höchste erreichte Etage setzen (main.js, nach jedem Freischalten). Bestimmt die aktuellen Obergrenzen. */
 export function setReached(r) { reachedNow = Math.max(0, r | 0); }
+let emptyNow = 0;
+/** Anzahl komplett leerer Etagen setzen (main.js). Bestimmt den Bonus der Taschenlampe. */
+export function setEmptyFloors(n) { emptyNow = Math.max(0, n | 0); }
 /** Endgültiges Maximum (alle Etagen offen). */
 export const fullMax = (u) => (u.key ? 1 : u.max);
 /** Maximum, wenn Etage r die höchste erreichte ist. */
@@ -297,6 +315,7 @@ function baseDerive(levels) {
   const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
   const mech = !!L('arm');
   const press = 3 ** L('presse'), titan = 4 ** L('titanhand');
+  const torch = 0.25 * L('taschenlampe'), torchMult = 1 + torch * emptyNow;
   return {
     // Einsammeln
     grab,
@@ -335,7 +354,7 @@ function baseDerive(levels) {
     tenMult: 1.5 + 0.25 * L('gemmint'),
     gradeStep: 0.05 + 0.03 * L('notenskala'),
     // Schacht
-    valueMult: (1 + 0.1 * L('schacht')) * (1 + 0.5 * L('boerse')),
+    valueMult: (1 + 0.1 * L('schacht')) * (1 + 0.5 * L('boerse')) * torchMult,
     exchange: 1 + 0.5 * L('boerse'),
     bulk: 0.015 * L('grosseinwurf'),
     rareMult: 1 + 0.1 * L('sammler'),
@@ -364,6 +383,10 @@ function baseDerive(levels) {
     cleaner: !!L('saugroboter'),
     cleanRate: L('saugroboter') ? 200 * (1 + 0.6 * L('saugflotte')) * ms(L('saugflotte'), 10) * 5 ** Math.max(0, L('saugflotte') - 20) : 0,
     offlineHours: L('nachtschicht') ? 12 : 2,
+    // Stockwerke
+    unlockShare: 0.98 - 0.01 * L('generalschluessel'),
+    capLead: [1, 0.75, 0.5, 0.25][Math.min(3, L('lastenaufzug'))], // ab diesem Anteil gelten die Grenzen der nächsten Etage
+    torch, torchMult, emptyFloors: emptyNow,
   };
 }
 

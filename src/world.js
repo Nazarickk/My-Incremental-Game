@@ -150,6 +150,17 @@ const STACK_CELL = 6;
 const ROW_W = (COLS - 1) * 0.118 + PACK_W; // Breite einer Regalebene voller Packs
 const ATLAS_COLS = 6, ATLAS_TILE = 256;
 let STACK_MESHES = null;
+let STACK_MATS = null;
+
+/** Nach setPackLook (packs.js): Regal-Atlanten mit den neu bedruckten Vorderseiten neu zeichnen. */
+export function refreshPackAtlases() {
+  if (!STACK_MATS) return;
+  const { mat, lMat } = STACK_MATS;
+  const old = [mat.map, lMat.map];
+  mat.map = stackAtlas().tex;
+  lMat.map = lodAtlas();
+  old.forEach((t) => t.dispose());
+}
 
 // Bereiche in einer Kachel des Atlas (Pixel, Ursprung oben links): Vorderseite, Rückseite, Seitenstreifen, Oberseite
 const TILE_PARTS = { front: [4, 4, 120, 196], back: [132, 4, 120, 196], side: [4, 208, 248, 24], top: [4, 238, 248, 14] };
@@ -274,6 +285,7 @@ function buildStacks(scene, shelves) {
   const mat = stackMaterial(stackAtlas());
   const lGeo = lodGeometry();
   const lMat = lodMaterial(lodAtlas());
+  STACK_MATS = { mat, lMat };
   const cells = new Map();
   const rand = rng(50);
   for (const sh of shelves) {
@@ -288,7 +300,7 @@ function buildStacks(scene, shelves) {
     for (let l = LEVELS - 1; l >= 0; l--) for (let c = 0; c < COLS; c++) {
       const mi = set * VARIANTS + (Math.floor(rand() * 7) % VARIANTS);
       cell.tiles.push(mi);
-      sh.stacks.push({ cell, i: cell.n++, x: (c - (COLS - 1) / 2) * 0.118, y: 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, n: -1, yaw: (rand() - 0.5) * 0.08, tilt: -0.03 - rand() * 0.03 });
+      sh.stacks.push({ cell, mi, i: cell.n++, x: (c - (COLS - 1) / 2) * 0.118, y: 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, n: -1, yaw: (rand() - 0.5) * 0.08, tilt: -0.03 - rand() * 0.03 });
     }
   }
   STACK_MESHES = [];
@@ -365,6 +377,27 @@ function lodMatrix(shelf, l, c0) {
   cell.lod.instanceMatrix.needsUpdate = true;
   cell.lodAttr.setX(k, Math.min(c0, COLS - 1) / COLS);
   cell.lodAttr.needsUpdate = true;
+}
+/**
+ * Welche Packs nimmt man, wenn der Bestand eines Regals von before auf after sinkt?
+ * Liefert die Material-Indizes (wie packMaterial) der Stapel, die dabei angefasst werden,
+ * in der Reihenfolge, in der sie genommen werden (höchstens max, gleichmäßig ausgewählt).
+ * So zeigt die Hand genau die Set-Motive, die vorher im Regal standen.
+ */
+export function shelfPackTiles(shelf, before, after, max = 8) {
+  if (!shelf || !shelf.stacks.length || !(shelf.cap > 0)) return [];
+  const slot = (rem) => Math.max(0, Math.min(999, Math.floor((1 - rem / shelf.cap) * 1000)));
+  const k0 = Math.floor(slot(before) / ROWS);
+  const k1 = Math.max(k0, Math.floor(Math.max(slot(before), slot(after) - 1) / ROWS));
+  const last = shelf.stacks.length - 1;
+  const span = Math.min(last, k1) - Math.min(last, k0) + 1;
+  const n = Math.min(max, span);
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const s = shelf.stacks[Math.min(last, k0 + Math.floor(((j + 0.5) * span) / n))];
+    out.push(s.mi);
+  }
+  return out;
 }
 /** Sichtbare Packs im Regal = verbleibende Packs (oben links vorne wird zuerst genommen). */
 export function setShelfCount(shelf, remaining) {

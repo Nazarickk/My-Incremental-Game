@@ -27,7 +27,7 @@ export const GRADES = [
 ];
 
 /** Name des Boosters einer Etage, ohne Anführungszeichen-Zusatz (z. B. „Draft-Booster“). */
-const baseName = (f) => FLOORS[f].booster.replace(/\s*„.*“$/, '');
+export const baseName = (f) => FLOORS[f].booster.replace(/\s*„.*“$/, '');
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Gewählte Sorte der Etage f (mit Standardwerten). */

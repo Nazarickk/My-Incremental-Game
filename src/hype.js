@@ -10,6 +10,7 @@ import { cardName, fmtMoney, RARITY } from './state.js';
 import { CARDS, cardEl, cardBackUrl } from './cards.js';
 import { addFx, raysNode } from './cardfx.js';
 import { tone, noise } from './ui.js';
+import { duck, excite } from './audio.js';
 
 export const TIERS = [
   { name: '', color: '#ffffff', glow: 'rgba(255,255,255,.6)' },
@@ -48,6 +49,8 @@ const snd = {
   bells: (n, d = 0.07) => { for (let i = 0; i < n; i++) tone(i % 2 ? 1568 : 2093, 0.12, 'square', 0.03, i * d); },
 };
 function fanfare(t) {
+  // Musik macht Platz für die Fanfare und wird danach eine Weile lebhafter
+  if (t >= 1) { duck(t >= 4 ? 0.15 : 0.35, 0.8 + t * 0.5); excite(0.3 + t * 0.15); }
   if (t === 1) [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.06, i * 0.06));
   if (t === 2) { snd.boom(0.16); [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.25, 'square', 0.04, i * 0.06)); }
   if (t === 3) { snd.boom(0.22); snd.chord(330, 'sawtooth', 0.035, 1.1); [659, 784, 988, 1319, 1568, 1976].forEach((f, i) => tone(f, 0.3, 'square', 0.035, 0.15 + i * 0.06)); }
@@ -278,6 +281,7 @@ export function reveal(cards, { fresh = new Set(), s = {}, fast = false, record 
 let comboTimer = null;
 export function combo(n) {
   init();
+  if (n >= 5) excite(Math.min(1, n / 40));
   if (n < 3) { comboEl.classList.remove('on'); return; }
   comboEl.textContent = `🔥 ${n}er-Serie`;
   comboEl.style.color = n >= 50 ? '#ff2d55' : n >= 20 ? '#ff7a1a' : n >= 10 ? '#ffcf40' : '#fff';

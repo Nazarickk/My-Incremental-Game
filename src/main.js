@@ -23,6 +23,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
 import * as hype from './hype.js';
+import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages } from './cards.js';
 import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
@@ -519,6 +520,9 @@ function startGame() {
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
   requestLock(true);
+  audio.setFloorMusic(FLOOR);
+  audio.setShredderPos(world.chute.mouth);
+  audio.startAudio();
 }
 
 let dragDist = 0;
@@ -585,6 +589,10 @@ window.addEventListener('keydown', (e) => {
     else if (gfxTier === 'min') { gfxAuto = true; setGfx('high'); }
     else setGfx(GFX_ORDER[GFX_ORDER.indexOf(gfxTier) + 1]);
     ui.toast(`Grafik: ${gfxAuto ? 'Auto (' + gfx.name + ', senkt bei Ruckeln selbst)' : gfx.name + ' (' + gfx.desc + ')'}`);
+  }
+  if (e.code === 'KeyM' && !e.repeat) {
+    const m = audio.toggleMute();
+    ui.toast(m ? '🔇 Ton aus (M)' : '🔊 Ton an (M) · Lautstärke im Upgrade-Menü unter „Ton“');
   }
   if (e.code === 'KeyE' && started && !menuOpen) use();
   if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
@@ -1235,6 +1243,8 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
     if (pipeTimer > 0) return;
     pipeTimer = 0.6;
   }
+  // Reißwolf: vom Spieler laut, über Förderbänder leiser (und gedrosselt)
+  audio.shred(n, byPlayer ? 1 : 0.55);
   ui.sfx.coin();
   world.chute.open = 1;
   const [x, y] = screenOf(world.chute.group, 3.2);
@@ -1678,7 +1688,7 @@ function think(a, dt) {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed * S.openerSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet) ui.sfx.rip(); }
+        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet) ui.sfx.ripAt(own); }
         return;
       }
       if (!atHome(a)) return;
@@ -1696,7 +1706,7 @@ function think(a, dt) {
         if (a.work <= 0) {
           a.working = false;
           gradeBatch(own, a.batch);
-          if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; ui.sfx.stamp(); }
+          if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; ui.sfx.stampAt(own); }
         }
         return;
       }
@@ -2090,6 +2100,7 @@ function frame(now) {
   last = now;
   const moving = started ? movePlayer(dt) : (camera.position.set(player.pos.x, 1.6, player.pos.z), camera.rotation.set(player.pitch, player.yaw + Math.sin(now / 4000) * 0.25, 0, 'YXZ'), false);
   simulate(dt);
+  if (started) audio.setListener(player.pos.x, player.pos.z, player.yaw);
   particles.update(dt);
   updateWorldVisuals(dt);
   updateViewmodel(dt, moving);
@@ -2142,4 +2153,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };
+window.__tcg = { audio, sfx: ui.sfx, belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };

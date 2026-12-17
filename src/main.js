@@ -7,7 +7,7 @@ import {
 } from './state.js';
 import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf } from './upgrades.js';
 import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
-import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
+import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
 import { makeHand } from './hand.js';
@@ -373,6 +373,18 @@ function rehomeScrapped() {
     }
     if (n > 0) { const k = st.shelves.findIndex((_, j) => !scrapSet.has(j)); if (k >= 0) st.shelves[k] += n; }
   }
+}
+/**
+ * Stationen gelten auf allen Etagen. Steht eine zwischen Regalen, die hier (andere Etage) noch nicht verschrottet sind,
+ * kommt sie beim Betreten der Etage ins Lager.
+ */
+function evictFromShelfZone() {
+  const out = st.stations.filter((s) => stationRect(s, 1.0).minZ < SHELF_ZONE_FRONT && placementProblem(s, st.stations, s.id, st.removed || [], shelfMask));
+  if (!out.length) return;
+  quiet = true;
+  for (const s of out) removeStation(s);
+  quiet = false;
+  setTimeout(() => ui.toast(`${out.length === 1 ? '1 Station stand' : `${out.length} Stationen standen`} hier zwischen Regalen und ${out.length === 1 ? 'liegt' : 'liegen'} jetzt im Lager (Bau-Modus: 1/2/3)`), 1500);
 }
 /** Blockiert eine Station an dieser Stelle den Weg zu Regalen mit Packs oder zur Treppe? */
 function blocksShelves(cand) {
@@ -2122,6 +2134,7 @@ function catchUp(seconds) {
 applyRemoved();
 syncScrapped();
 rebuildViews();
+evictFromShelfZone();
 quiet = true;
 ensureStations();
 syncAgents();

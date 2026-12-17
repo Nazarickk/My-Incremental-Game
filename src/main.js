@@ -28,6 +28,8 @@ import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages } from './cards.js';
+import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
+import * as achUi from './achui.js';
 import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
@@ -658,6 +660,16 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (cheatOpen) return;
+  // Erfolge [J]
+  if (achOpen) {
+    if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); toggleAch(false); }
+    return;
+  }
+  if (e.code === 'KeyJ' && !e.repeat && started && !albumOpen && !shiftOpen && !build.active) {
+    e.preventDefault();
+    toggleAch(true);
+    return;
+  }
   // Schichtende-Menü [P]
   if (shiftOpen) {
     if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); toggleShift(false); }
@@ -831,6 +843,8 @@ const CHEATS = [
       recompute(); ensureStations(); syncAgents();
     }],
     ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
+    ['Alle Erfolge (außer Gras anfassen)', () => { const g = ensureAch(st).got; for (const a of ACHIEVEMENTS) if (!a.final && !g[a.id]) g[a.id] = Date.now(); achUi.refresh(); }],
+    ['Erfolge zurücksetzen', () => { st.ach = { got: {}, c: {} }; if (st.won) st.ach.got.grass = Date.now(); achUi.refresh(); }],
     ['+25 Erfahrung', () => { st.perm.xp += 25; recompute(); }],
     ['+1.000 Erfahrung', () => { st.perm.xp += 1000; recompute(); }],
     ['Dauerhafte Upgrades zurücksetzen', () => { st.perm.levels = {}; st.perm.spent = 0; recompute(); }],
@@ -899,7 +913,7 @@ coll.initCollection({
 });
 
 function toggleMenu(force) {
-  if (albumOpen || cheatOpen || shiftOpen) return;
+  if (albumOpen || cheatOpen || shiftOpen || achOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -928,6 +942,51 @@ function askReset() {
   ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
   ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
 }
+// ---------- Erfolge (achievements.js, Menü [J]) ----------
+// Keine Spielboni (das machen die Meilensteine), nur Sammelziele. Letzter Erfolg: „Gras anfassen“.
+let achOpen = false;
+let achInWin = false; // aus dem Abschluss-Bildschirm geöffnet: beim Schließen dorthin zurück
+function toggleAch(force) {
+  if (albumOpen || cheatOpen) return;
+  const want = force ?? !achOpen;
+  const win = document.getElementById('win');
+  if (want && win.classList.contains('show')) { achInWin = true; win.classList.remove('show'); }
+  if (want && menuOpen && !achOpen) { // aus dem Upgrade-Menü heraus geöffnet
+    if (shiftOpen) toggleShift(false);
+    document.getElementById('menu').classList.remove('show');
+  }
+  achOpen = want;
+  menuOpen = want || achInWin;
+  document.getElementById('ach').classList.toggle('show', want);
+  if (want) { achUi.refresh(); achUi.render(st); if (locked) document.exitPointerLock(); }
+  else if (achInWin) { achInWin = false; document.getElementById('win').classList.add('show'); }
+  else if (started) requestLock();
+}
+const achExtra = () => ({ left: st.reached === LAST_FLOOR ? storeLeft(st) : 1 });
+let achTimer = 1;
+function achTick(dt) {
+  achTimer -= dt;
+  if (achTimer > 0) return;
+  achTimer = 1;
+  checkAchNow();
+}
+/** Erfolge prüfen und neu erreichte melden. „Gras anfassen“ zeigt der Abschluss-Bildschirm selbst. */
+function checkAchNow() {
+  if (S.ownVacuum && S.ownMech) achEvent(st, 'tools', 1, 'max');
+  const fresh = checkAch(st, achExtra());
+  if (!fresh.length) return;
+  doSave();
+  if (achOpen) achUi.render(st);
+  const show = fresh.filter((a) => !a.final);
+  if (quiet || !show.length) return;
+  ui.sfx.unlock();
+  const a = show[show.length - 1];
+  ui.toast(`🏅 Erfolg: ${a.icon} ${a.name}${show.length > 1 ? ` (+${show.length - 1} weitere)` : ''} · ${achDone(st)} / ${ACHIEVEMENTS.length} · Erfolge: J`, 'good', 5000);
+}
+achUi.initAchMenu({ close: () => toggleAch(false), getState: () => st, extra: achExtra });
+document.getElementById('menu-ach').onclick = () => toggleAch(true);
+document.getElementById('win-ach').onclick = () => toggleAch(true);
+
 // ---------- Schichtende (Prestige, shift.js) ----------
 let shiftOpen = false;
 function toggleShift(force) {
@@ -1352,6 +1411,7 @@ function interact(fromHold = false) {
         ui.sfx.stamp();
         views.get(s.id).stamp.userData.hit = 0.25;
         const [x, y] = screenOf(views.get(s.id).group, 1.5);
+        if (res.ten) achEvent(st, 'psa10');
         if (res.ten) ui.floatText(`PSA 10! ${'×' + S.tenMult.toFixed(2).replace('.', ',')}`, x, y - 30, 'big');
         ui.floatText(`Ø Note ${res.avg.toFixed(1)}`, x, y, 'grade');
         return true;
@@ -1434,6 +1494,7 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
   const v = value * S.valueMult * bulkMult(n, S);
   st.money += v;
   st.stats.earned += v;
+  if (byPlayer) achEvent(st, 'throw', v, 'max');
   if (quiet) return;
   if (viaPipe) { // Rohrpost: leise, gedrosselt
     if (pipeTimer > 0) return;
@@ -1532,6 +1593,15 @@ function finishOpen(table, n = 1) {
     into.n += Math.round(all.length * (scale - 1)); into.v += all.reduce((a, c) => a + c.v, 0) * (scale - 1);
   }
   st.stats.opened += n;
+  // Erfolge: besondere Momente zählen (nur echt geöffnete Packs, nicht die Hochrechnung)
+  if (god) achEvent(st, 'god');
+  if (byPlayer) {
+    if (pityHit) achEvent(st, 'pity');
+    for (const cards of opened) { const t = hype.tierOf(cards, S); if (t >= 3) achEvent(st, `tier${t}`); }
+    if (st.money < 1 && all.some((c) => c.r === 'M' || c.r === 'S')) achEvent(st, 'broke');
+    const h = new Date().getHours();
+    if (h < 4) achEvent(st, 'night');
+  }
   // Gesehen-Zähler (st.album): neue Karten merken. Ins Album legst du sie selbst über das Inventar.
   if (!st.album) st.album = {};
   const fresh = new Set();
@@ -1550,6 +1620,7 @@ function finishOpen(table, n = 1) {
     comboN = now - comboAt < 2500 ? comboN + n : n;
     comboAt = now;
     hype.combo(comboN);
+    achEvent(st, 'combo', comboN, 'max');
     const top = shown.reduce((a, b) => (b.v > a.v ? b : a));
     const record = st.stats.opened > 20 && top.v > (st.stats.bestPull || 0) && (top.r === 'M' || top.r === 'S');
     if (top.v > (st.stats.bestPull || 0)) st.stats.bestPull = top.v;
@@ -2159,12 +2230,13 @@ function storeEmpty() {
 function touchGrass() {
   if (st.won || storeLeft(st) > 0) return;
   st.won = true;
+  checkAchNow(); // Abschluss-Erfolg „Gras anfassen“ (speichert)
   doSave();
   ui.sfx.unlock();
   toggleMenu(false);
   menuOpen = true; // Steuerung pausiert, solange der Abschluss-Bildschirm offen ist
   if (locked) document.exitPointerLock();
-  ui.showWin({ opened: st.stats.opened, earned: st.stats.earned }, () => { menuOpen = false; if (started) requestLock(true); });
+  ui.showWin({ opened: st.stats.opened, earned: st.stats.earned, ach: achDone(st), achAll: ACHIEVEMENTS.length }, () => { menuOpen = false; if (started) requestLock(true); });
 }
 
 let labelTimer = 0;
@@ -2339,8 +2411,9 @@ function frame(now) {
   } else ui.setPrompt('');
   ray.far = S.reach;
   ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
-  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
+  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (achOpen) achUi.render(st); else if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
+  achTick(dt);
 
   // Freies Umsehen: Zeiger am linken/rechten Rand dreht die Sicht weiter
   if (dragMode && started && !menuOpen && freeX >= 0) {

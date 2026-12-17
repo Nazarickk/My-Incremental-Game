@@ -282,6 +282,7 @@ function renderFloors(st) {
 /** Abschluss: „Gras anfassen“ gekauft. */
 export function showWin(stats, onClose) {
   $('win-stats').textContent = `${fmtInt(stats.opened)} Packs geöffnet · ${fmtMoney(stats.earned)} verdient`;
+  if (stats.achAll) $('win-ach-count').textContent = `Erfolge: ${fmtInt(stats.ach)} von ${fmtInt(stats.achAll)}.`;
   $('win').classList.add('show');
   $('win-close').onclick = () => { $('win').classList.remove('show'); onClose(); };
 }

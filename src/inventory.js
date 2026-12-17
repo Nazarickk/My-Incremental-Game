@@ -40,14 +40,31 @@ export function ensureCollection(st) {
   return st;
 }
 
-/** Album-Bonus als Faktor (1 = kein Bonus). */
+// Set-Bonus („Dieses Set ×3“ aus docs/design.md): Liegt jede Karte des aktiven Sets im Album
+// (normale Plätze, Foil oder nicht; Special Arts zählen nicht dazu), verdreifacht sich der Schacht-Erlös.
+// Nur das aktive Set zählt, denn nur seine Karten kommen aus den Packs. Ein komplettes Album bleibt beim Set
+// gespeichert (st.sets) und wirkt wieder, sobald man zu diesem Set zurückwechselt.
+export const SET_BONUS = 3;
+
+/** Wie weit ist das aktive Set? { have, total, done } */
+export function setProgress(st) {
+  const b = st.binder || {};
+  let have = 0;
+  for (const c of CARDS) if (b[c.id]) have++;
+  return { have, total: CARDS.length, done: CARDS.length > 0 && have >= CARDS.length };
+}
+
+/** Faktor des Set-Bonus (1 = Set noch nicht komplett). */
+export const setMult = (st) => (setProgress(st).done ? SET_BONUS : 1);
+
+/** Album-Bonus als Faktor (1 = kein Bonus), Set-Bonus eingerechnet. */
 export function albumMult(st) {
   let b = 0;
   for (const [slot, e] of Object.entries(st.binder || {})) {
     const r = slot[0] === 's' ? 'S' : CARDS[+slot] && CARDS[+slot].r;
     if (r) b += ALBUM_BONUS[r] * (e.foil ? 2 : 1);
   }
-  return 1 + b;
+  return (1 + b) * setMult(st);
 }
 
 /** Bonus, den eine Karte im Album bringen würde (als Anteil). */

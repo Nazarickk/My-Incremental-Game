@@ -3,7 +3,7 @@
 import { CARDS, RARITY_NAMES, COL_NAMES, OWN, SET, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
-import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe } from './inventory.js';
+import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, SET_BONUS } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
@@ -91,7 +91,15 @@ function renderAlbum() {
   const specials = CARDS.filter((c) => binder[`s${c.id}`]).length;
   const specialTotal = CARDS.filter((c) => c.r === 'R' || c.r === 'M').length;
   $('album-count').textContent = `${found} / ${CARDS.length} Karten · ${specials} / ${specialTotal} Special Arts`;
-  $('album-bonus').textContent = `Album-Bonus ${pct(albumMult(st) - 1)} Schacht-Erlös`;
+  const sp = setProgress(st);
+  const cardPart = albumMult(st) / (sp.done ? SET_BONUS : 1) - 1;
+  $('album-bonus').textContent = `Album-Bonus ${pct(cardPart)} Schacht-Erlös`;
+  const sb = $('album-setbonus');
+  sb.classList.toggle('done', sp.done);
+  sb.textContent = sp.done ? `🏆 Set komplett: Schacht-Erlös ×${SET_BONUS}` : `Set-Bonus ×${SET_BONUS}: noch ${sp.total - sp.have === 1 ? "1 Karte" : `${fmtInt(sp.total - sp.have)} Karten`}`;
+  sb.title = sp.done
+    ? `Jede Karte von „${SET.name}“ liegt im Album. Der Schacht-Erlös ist dafür verdreifacht (zusätzlich zum Album-Bonus).`
+    : `Lege jede Karte von „${SET.name}“ ins Album (${fmtInt(sp.have)} / ${fmtInt(sp.total)}, Special Arts zählen nicht), dann verdreifacht sich der Schacht-Erlös.`;
   const ready = inventoryList(st).filter((e) => albumWants(st, e.key)).length;
   $('album-to-inv').textContent = ready ? `Inventar (I) · ${ready} fürs Album` : 'Inventar (I)';
   $('album-to-inv').classList.toggle('glow', ready > 0);

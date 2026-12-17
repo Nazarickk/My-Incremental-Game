@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {
   FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
-  upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
+  upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
 import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf, byId, setBoost } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
@@ -27,8 +27,8 @@ import * as ui from './ui.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
-import { probeCardImages } from './cards.js';
-import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
+import { probeCardImages, SET, CARDS } from './cards.js';
+import { ensureCollection, albumMult, setProgress, SET_BONUS, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
@@ -825,6 +825,17 @@ const CHEATS = [
     ['Doppeltreffer', () => { toggleCheat(false); setTimeout(() => { forceTier = 'multi'; finishOpen(null, 1); forceTier = null; }, 350); }],
     ['25 Packs auf einmal', () => { toggleCheat(false); setTimeout(() => finishOpen(null, 25), 350); }],
   ])],
+  ['Album (Set-Bonus)', [
+    ['Album bis auf 1 Karte füllen (letzte liegt im Inventar)', () => {
+      const missing = CARDS.filter((c) => !st.binder[c.id]);
+      if (!missing.length) return;
+      const last = missing.pop();
+      for (const c of missing) st.binder[c.id] = { foil: false, v: cardPrice(c.id, c.r), t: Date.now() };
+      addToInventory(st, [{ id: last.id, r: last.r, foil: false, v: cardPrice(last.id, last.r) }]);
+      setWasDone = false; recompute();
+    }],
+    ['Album leeren', () => { st.binder = {}; setWasDone = false; recompute(); }],
+  ]],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {
       for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
@@ -888,10 +899,19 @@ function toggleAlbum(which = false) {
     if (locked) document.exitPointerLock();
   } else if (started) requestLock();
 }
+let setWasDone = setProgress(st).done; // Set-Bonus: Meldung nur beim Komplettieren
 coll.initCollection({
   ctx: () => ({ st, S }),
   restart: () => restartSame(),
-  placed: () => { recompute(); ui.sfx.drop(); doSave(); },
+  placed: () => {
+    recompute(); ui.sfx.drop(); doSave();
+    const done = setProgress(st).done;
+    if (done && !setWasDone) {
+      ui.toast(`🏆 Set komplett! Jede Karte von „${SET.name}“ liegt im Album: Schacht-Erlös ×${SET_BONUS}`, 'good', 8000);
+      ui.banner('🏆 Set komplett!', `Schacht-Erlös ×${SET_BONUS}`);
+    }
+    setWasDone = done;
+  },
   switchTo: (w) => toggleAlbum(w),
   closeAlbum: () => toggleAlbum(false),
   closeInv: () => toggleAlbum(false),

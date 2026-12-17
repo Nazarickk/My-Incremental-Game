@@ -68,7 +68,17 @@ Abgestimmt auf ein Erdgeschoss mit etwa 500.000 Packs. Eine Simulation (kauft im
 | 3. Stock | 500 Mio. | 1.204 | ×60 | Meisterhände, Turbinen-Sauger, Titan-Hand, Roboter Mk II |
 | Dachboden | 5 Mrd. | 1.470 | ×250 | Götterhände, Schwarzes-Loch-Sauger, Helfer-KI |
 
-Jede Etage ist eine größere Halle (mehr Regalspalten nach außen, mehr Reihen nach hinten); der vordere Bereich mit Schacht und Stationen ist überall gleich, deshalb nimmt man Stationen und Helfer mit. Die nächste Etage öffnet bei 98 % der höchsten. Gewechselt wird über die Treppe hinten im Laden oder im Upgrade-Menü, Reiter „Etagen“ (das Spiel lädt dabei die neue Halle). Sind alle fünf Etagen leer, erscheint dort das kostenlose letzte Upgrade „Gras anfassen“: Abschluss-Achievement, Spiel gewonnen. Die Balance der oberen Etagen ist eine erste Schätzung.
+Jede Etage ist eine größere Halle (mehr Regalspalten nach außen, mehr Reihen nach hinten); der vordere Bereich mit Schacht und Stationen ist überall gleich, deshalb nimmt man Stationen und Helfer mit. Die nächste Etage öffnet bei 98 % der höchsten (mit dem Generalschlüssel früher). Gewechselt wird über die Treppe hinten im Laden oder im Upgrade-Menü, Reiter „Stockwerke“ (das Spiel lädt dabei die neue Halle). Sind alle fünf Etagen leer, erscheint dort das kostenlose letzte Upgrade „Gras anfassen“: Abschluss-Achievement, Spiel gewonnen. Die Balance der oberen Etagen ist eine erste Schätzung.
+
+## Reiter „Stockwerke“
+
+Oben die Etagen-Upgrades, darunter die Übersicht aller Etagen mit „Hingehen“ (früher eigener Reiter „Etagen“).
+
+| Upgrade | Stufen | Kosten ab | Frei ab | Wirkung |
+| --- | --- | --- | --- | --- |
+| Generalschlüssel | 8 | 4.800 $ (×3,5 je Stufe) | 1.000 Packs geöffnet | Treppe zur nächsten Etage öffnet 1 % früher je Stufe: 98 % → 90 %. Den Rest räumt später der Saugroboter. |
+| Lastenaufzug | 3 | 32.000 $ (×12 je Stufe) | 20.000 Packs geöffnet | Die Obergrenzen (Helfer, Einrichtung) der nächsten Etage gelten schon ab 75 / 50 / 25 % der höchsten Etage, also vor der Treppe. Die Preise dieser Stufen bleiben wie gehabt. |
+| Taschenlampe | 10 | 3,2 Mio. $ (×3 je Stufe) | 1. Stock erreicht | In komplett leeren Etagen findet man vergessene Kartenkisten: +25 % Kartenwert je Stufe und leerer Etage (z. B. Stufe 4 und zwei leere Etagen: ×3). |
 
 ## Obergrenzen je Etage (Helfer und Einrichtung)
 

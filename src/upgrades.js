@@ -268,8 +268,17 @@ export function nextMilestone(u, lvl) {
 
 const ms = (lvl, every) => 2 ** Math.floor(lvl / every);
 
-/** Aus den gekauften Stufen alle Spielwerte berechnen. */
+// Dauerhafte Boni (Erfahrung und Dauerhafte Upgrades aus shift.js), von main.js gesetzt
+let boost = null;
+export function setBoost(fn) { boost = fn; }
+
+/** Aus den gekauften Stufen alle Spielwerte berechnen (inklusive dauerhafter Boni). */
 export function derive(levels) {
+  const s = baseDerive(levels);
+  return boost ? boost(s) : s;
+}
+
+function baseDerive(levels) {
   const L = (id) => levels[id] || 0;
   const hands = L('beidhaendig') ? 2 + L('extrahand') : 1;
   // Handarbeit-Upgrades der oberen Etagen

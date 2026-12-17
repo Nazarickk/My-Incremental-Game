@@ -3,7 +3,7 @@
 import { CARDS, RARITY_NAMES, COL_NAMES, OWN, SET, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
-import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable } from './inventory.js';
+import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
@@ -147,6 +147,7 @@ function renderInv() {
   const { st, S } = getCtx();
   for (const b of $('inv-tabs').children) b.classList.toggle('on', b.dataset.tab === invTab);
   $('inv-keep').checked = !!st.keepNew;
+  $('inv-keep').parentElement.style.display = hasMappe(st) ? '' : 'none'; // Option erst mit dem Upgrade „Sammelmappe“
   const list = inventoryList(st);
   const bulk = bulkOf(st);
   const rel = releasable(st);

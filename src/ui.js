@@ -107,7 +107,7 @@ export function toast(text, kind = '', ms = 2200) {
 
 export function banner(title, sub) {
   const el = $('banner');
-  el.innerHTML = `<b>${title}</b><span>${sub}</span>`;
+  el.innerHTML = `<b>${touchText(title)}</b><span>${touchText(sub)}</span>`;
   el.className = 'show';
   setTimeout(() => { el.className = ''; }, 5000);
 }

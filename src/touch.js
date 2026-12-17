@@ -95,6 +95,7 @@ const HELP = 'Joystick unten links: laufen (ganz außen = rennen) · Rechts wisc
 
 // Prompt- und Toast-Texte: Tasten-Hinweise in Knopf-Hinweise übersetzen
 const WORDS = [
+  [/Rucksack \[I\]/g, 'Rucksack'], [/ · Erfolge: J\b/g, ''], [/Dauerhafte Upgrades: P\b/g, 'Dauerhafte Upgrades: ☰'],
   [/Rechtsklick \/ R/g, '💥'], [/Rechtsklick abbrechen/g, '✖ abbrechen'], [/Rechtsklick/g, '💥'],
   [/\bKlick:/g, 'Tippen:'], [/\bKlick\b/g, 'Tippen'],
   [/Mausrad oder Taste \d/g, 'Werkzeugleiste'], [/Mausrad(?: \/ 1[–-]3)?/g, 'Werkzeugleiste'],
@@ -127,6 +128,19 @@ export function initTouch(api) {
   for (const el of document.querySelectorAll('#start p')) el.innerHTML = el.innerHTML.replace('reiß sie mit Rechtsklick in der Hand auf', 'reiß sie mit 💥 in der Hand auf');
   const help = document.getElementById('help');
   if (help) help.innerHTML = HELP;
+  // Tastenhinweise in Knöpfen („Weiter (K)“, „Inventar (I) · …“) gibt es am Handy nicht: entfernen, auch wenn Menüs neu zeichnen
+  const KEYS = /\s?[([](?:[A-Z]|Esc|Tab|Entf)[)\]]/g;
+  const strip = (n) => {
+    const bs = n.nodeType === 1 ? (n.matches('button, .pill') ? [n] : n.querySelectorAll('button, .pill')) : [];
+    for (const b of bs) for (const t of b.childNodes) if (t.nodeType === 3 && KEYS.test(t.data)) { KEYS.lastIndex = 0; t.data = t.data.replace(KEYS, ''); }
+  };
+  strip(document.body);
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === 'characterData') { const el = m.target.parentElement; if (el && el.matches('button, .pill')) strip(el); }
+      else for (const n of m.addedNodes) if (n.nodeType === 1) strip(n); else if (n.parentElement && n.parentElement.matches('button, .pill')) strip(n.parentElement);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
   const root = document.createElement('div');
   root.id = 'tc';

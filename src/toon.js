@@ -122,9 +122,13 @@ export class Label {
     ctx.fill();
     ctx.stroke();
     const rows = text.split('\n');
-    const fs = Math.floor((H * this.opts.size) / Math.max(1, rows.length * 0.75));
+    let fs = Math.floor((H * this.opts.size) / Math.max(1, rows.length * 0.75));
+    const font = (n) => `800 ${n}px "Trebuchet MS", "Comic Sans MS", system-ui, sans-serif`;
+    // Schrift verkleinern, bis die längste Zeile ins Schild passt
+    const maxW = W - 12 - 2 * r * 0.6;
+    ctx.font = font(fs);
+    while (fs > 10 && Math.max(...rows.map((row) => ctx.measureText(row).width)) > maxW) ctx.font = font(--fs);
     ctx.fillStyle = this.opts.fg;
-    ctx.font = `800 ${fs}px "Trebuchet MS", "Comic Sans MS", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     rows.forEach((row, i) => {

@@ -794,7 +794,10 @@ export function buildWorld(scene) {
       g.addColorStop(0, '#ffe680'); g.addColorStop(1, '#f2b632');
       ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(18, 18, W - 36, H - 36, 22); ctx.fill();
       ctx.fillStyle = '#241a30'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '900 92px "Trebuchet MS", sans-serif';
+      // Schrift schrumpft, bis der Text ins Schild passt (obere Etagen haben Milliarden Packs)
+      let fs = 92;
+      const maxW = W - 36 - 2 * 40;
+      do { ctx.font = `900 ${fs}px "Trebuchet MS", sans-serif`; } while (ctx.measureText(text).width > maxW && --fs > 24);
       ctx.fillText(text, W / 2, H / 2 + 4);
       counter.tex.needsUpdate = true;
     },

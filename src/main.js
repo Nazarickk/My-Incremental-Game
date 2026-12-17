@@ -8,7 +8,8 @@ import {
 import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
-import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles } from './world.js';
+import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
+import { setPackLook } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
@@ -28,7 +29,7 @@ import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages, COL_NAMES, SET, CARDS } from './cards.js';
-import { BOOSTER_COLORS, GRADES, boosterOf, gradeOpen, boosterName, applyBooster } from './boosters.js';
+import { BOOSTER_COLORS, GRADES, COLOR_HEX, COLOR_ICON, boosterOf, gradeOpen, boosterName, applyBooster, baseName } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
 import * as achUi from './achui.js';
@@ -205,6 +206,7 @@ let st = ensureCollection(load() || freshState());
 let S;
 // Erfahrung und Dauerhafte Upgrades (Schichtende) wirken auf alle Spielwerte, auch in der Menü-Vorschau
 setBoost((s) => applyPerks(s, st.perm));
+applyPackLook(); // Booster-Sorte dieser Etage auf die Packungen
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
 /** Komplett leere Etagen (für die Taschenlampe). */
@@ -2383,12 +2385,20 @@ function boosterInfo() {
     opened: st.stats.opened || 0,
   };
 }
+/** Gewählte Booster-Sorte der Etage auf alle Packungen drucken (Regale, Hand, Tische, Roboter). */
+function applyPackLook() {
+  const sel = boosterOf(st, FLOOR);
+  const col = sel.col === 'alle' ? null : sel.col;
+  const changed = setPackLook({ label: baseName(FLOOR).toUpperCase(), grade: sel.grade, col, colHex: col ? COLOR_HEX[col] : null, colIcon: col ? COLOR_ICON[col] : '' });
+  if (changed) refreshPackAtlases();
+}
 function setBooster(sel) {
   const cur = boosterOf(st, FLOOR);
   const next = { col: sel.col ?? cur.col, grade: sel.grade ?? cur.grade };
   if (!BOOSTER_COLORS.includes(next.col) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
   st.booster = { ...(st.booster || {}), [FLOOR]: next };
   recompute();
+  applyPackLook();
   ui.sfx.grab();
   ui.toast(`Ab jetzt: ${boosterName(FLOOR, next, COL_NAMES)}`, 'good');
   doSave();
@@ -2621,4 +2631,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { audio, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

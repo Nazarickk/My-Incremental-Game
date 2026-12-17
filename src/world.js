@@ -150,6 +150,17 @@ const STACK_CELL = 6;
 const ROW_W = (COLS - 1) * 0.118 + PACK_W; // Breite einer Regalebene voller Packs
 const ATLAS_COLS = 6, ATLAS_TILE = 256;
 let STACK_MESHES = null;
+let STACK_MATS = null;
+
+/** Nach setPackLook (packs.js): Regal-Atlanten mit den neu bedruckten Vorderseiten neu zeichnen. */
+export function refreshPackAtlases() {
+  if (!STACK_MATS) return;
+  const { mat, lMat } = STACK_MATS;
+  const old = [mat.map, lMat.map];
+  mat.map = stackAtlas().tex;
+  lMat.map = lodAtlas();
+  old.forEach((t) => t.dispose());
+}
 
 // Bereiche in einer Kachel des Atlas (Pixel, Ursprung oben links): Vorderseite, Rückseite, Seitenstreifen, Oberseite
 const TILE_PARTS = { front: [4, 4, 120, 196], back: [132, 4, 120, 196], side: [4, 208, 248, 24], top: [4, 238, 248, 14] };
@@ -274,6 +285,7 @@ function buildStacks(scene, shelves) {
   const mat = stackMaterial(stackAtlas());
   const lGeo = lodGeometry();
   const lMat = lodMaterial(lodAtlas());
+  STACK_MATS = { mat, lMat };
   const cells = new Map();
   const rand = rng(50);
   for (const sh of shelves) {

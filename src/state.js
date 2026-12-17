@@ -304,6 +304,8 @@ function migrate(data) {
   if (h.kind === 'raw') addCards(st.pocket, h.cards || []);
   if (h.kind !== 'packs' && h.kind !== 'graded') st.hands = { kind: null, n: 0, value: 0 };
   delete st.hands.cards;
+  // Aussehen der gegriffenen Packs (main.js addLook): nur gültige [Material, Anzahl]-Paare behalten
+  if (st.hands.look && !(Array.isArray(st.hands.look) && st.hands.look.every((e) => Array.isArray(e) && e.length === 2 && e[0] >= 0 && e[1] > 0))) delete st.hands.look;
   st.inProgress = (st.inProgress || []).map((e) => (typeof e === 'number' ? { t: e, n: 1 } : e));
   for (const s of st.stations) {
     if (s.type === 'table') {

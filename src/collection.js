@@ -159,10 +159,10 @@ function renderInv() {
   const list = inventoryList(st);
   const bulk = bulkOf(st);
   const rel = releasable(st);
-  $('inv-count').textContent = `${fmtInt(st.pocket.n)} Karten · Listenpreis ${fmtMoney(st.pocket.v)}`;
+  $('inv-count').textContent = `🎒 Rucksack ${fmtInt(rel.n)} / ${fmtInt(S.bagCap)} Karten${rel.held ? ` (+${fmtInt(rel.held)} fürs Album)` : ''} · Listenpreis ${fmtMoney(st.pocket.v)}`;
   $('inv-sell').textContent = st.pocket.n
     ? `Schacht nimmt ${fmtInt(rel.n)} Karten für ca. ${fmtMoney(rel.v * S.valueMult)}${rel.held ? ` · ${fmtInt(rel.held)} bleiben fürs Album zurück` : ''}`
-    : 'Tasche leer. Öffne Packs in der Hand (Rechtsklick / R).';
+    : 'Rucksack leer. Öffne Packs in der Hand (Rechtsklick / R).';
   const tab = INV_TABS.find((t) => t.id === invTab);
   const shown = list.filter((e) => tab.f(e, st));
   const grid = $('inv-grid');

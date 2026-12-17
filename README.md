@@ -22,7 +22,7 @@ Alle Karten ansehen: `dist/karten.html` (Kartengalerie mit Filtern nach Farbe, T
 - Bau-Modus: Stationen frei aufstellen, verschieben, drehen und wieder abbauen (ins Lager). Deko am Eingang (Terminal, Theke, Vitrine, Kartons, Pflanzen) lässt sich entfernen. Leere Booster-Regale lassen sich gegen eine kleine Gebühr verschrotten (Entf / X, Umschalt + Entf: alle leeren Regale der Reihe); ihr Platz wird frei für Stationen und Förderbänder. Weitere Stationen gibt es im Menü unter „Einrichtung“.
 - Helfer gehören zu einer Station und werden im Menü unter „Personal“ oder per Klick auf den Helfer zugewiesen. Sie finden ihren Weg selbst.
 - Upgrade-Menü mit 7 Kategorien, über 40 Upgrades, Gamechangern (Staubsauger, Öffner-Arm, Autoklick-Handschuh, Rohrpost …) und Meilensteinen ([docs/upgrades.md](docs/upgrades.md)).
-- Karten aus der Deckbibliothek des Commander Playtesters (mi3kk1/MTG-playtester, Branch `Eicler_Multiplayer`): alle 1.221 Karten aus dessen 21 Decks, ohne Standardländer (src/decklib.js, erzeugt von `scripts/import-decks.mjs`). Die Seltenheit stammt aus den Forge-Editionsdaten, auf denen auch der Playtester aufbaut (häufigste Seltenheit der normalen Drucke); nur 5 Karten ohne Eintrag sind geschätzt. Kartenbilder werden wie im Playtester von Scryfall verlinkt, nicht kopiert; ohne Internet zeigt die Karte einen schlichten Ersatz mit Name, Typ und Seltenheit. Special Art = das Artwork der Rare/Mythic über die ganze Karte mit Namensband. Foils bekommen eine Regenbogen-Folie über dem Kartenbild.
+- Karten aus echten Magic-Sets seit 2020 (52 Sets, 13.017 Karten, src/mtgdata.js, erzeugt von `scripts/import-sets.mjs` aus MTGJSON). Jedes Set ist ein eigener Booster, jede Karte gehört nur ihrem ersten Set seit 2020. Seltenheit und Häufigkeit im Booster (Pull-Weights) stammen aus den echten Booster-Daten, der Mythic-Anteil im Rare-Platz je Set ebenso. Die Sets sind nach Erscheinungsdatum auf die fünf Etagen verteilt. Kartenbilder werden von Scryfall verlinkt, nicht kopiert; ohne Internet zeigt jede Karte eines unserer eigenen Motive (Set „Erwachen“) mit ihrem echten Namen. Packungen: Fotos der echten Booster aus dem MTG-Fandom-Wiki, fest eingebaut (src/boosterart.js, `scripts/import-boosters.mjs`); Sets ohne Foto bekommen Set-Name, Set-Symbol (Scryfall) und das Artwork einer begehrten Karte mit Künstlerangabe. Inoffizielles Fanprojekt, Magic: The Gathering © Wizards of the Coast. Special Art = die echte Alternativ-Version der Karte (Borderless, Showcase …). Foils bekommen eine Regenbogen-Folie über dem Kartenbild.
 - Effekte im Spiel und in der Galerie (src/cardfx.js): Goldglanz (Rare), Glutpulsieren und Funken (Mythic), Holo-Schimmer (Special Art), Strahlenkranz hinter großen Treffern, vergrößerte Karte kippt mit der Maus.
 - Aufreißen mit Spannung (src/hype.js): Die Packs werden angehoben und zittern immer stärker, die 15 Karten werden verdeckt ausgeteilt und einzeln umgedreht. Die beste Karte bleibt verdeckt und lädt sich Farbstufe für Farbstufe auf (manchmal zuckt sie eine Stufe höher und fällt zurück), dann dreht sie sich mit einem Highlight je Stufe um: Guter Zug (Gold), Mythic (Orange), Episch (Violett, Münzregen), Legendär (Special Art, Holo), Jackpot (Götterpack, zwei Special Arts oder Special Art einer Mythic). Dazu Lichtblitz aus der Hand, Kamerastoß, Funkenfontäne, Fanfare, hochrollender Geldzähler und „Neuer Rekord“.
 - Glücksdruck: Ein Balken füllt sich mit jedem Pack ohne Mythic; nach 30 Packs ist die nächste Mythic garantiert. Packs kurz hintereinander zählen als Serie (🔥), das Reißgeräusch wird dabei immer höher.
@@ -31,7 +31,7 @@ Alle Karten ansehen: `dist/karten.html` (Kartengalerie mit Filtern nach Farbe, T
 - Bei 98 % öffnet sich die Tür zum 1. Stock (Ende der Demo).
 - Lebendiger Laden (src/ambience.js): Staub schwebt im Licht, Sonnenstrahlen fallen durch die Fenster, draußen fahren Autos und laufen Passanten vorbei, Werbebanner schwingen über dem Mittelgang, eine Leuchte flackert, die Wanduhr zeigt die echte Uhrzeit, Warnleuchten am Schacht drehen sich beim Einwerfen, aufgerissene Hüllen bleiben am Boden liegen. Eine Ladenkatze streift umher, schläft und lässt sich streicheln (Klick). Dazu Details: Lüftungsrohre und Sprinkler an der Decke, Wandpfeiler mit Feuerlöschern, Notausgang-Schild, Kartons auf den Regalen, Werbe-Endkappen mit Set-Plakaten an jedem Reihenende, Gebrauchsspuren am Boden. Wartende Helfer schauen sich um. Jeder Effekt kostet höchstens einen Draw-Call; Staub gibt es nur in den Stufen Hoch und Mittel.
 - Leisten und Menüs passen sich der Fenster- und Bildschirmgröße an (src/uiscale.js): auf großen Bildschirmen größer (1440p, 4K), in kleinen Fenstern kleiner; auf Handy-Größe füllen die Menüs den Bildschirm und die Reiter lassen sich seitlich wischen.
-- Speicherstand im Browser, Fortschritt läuft weiter, während der Tab im Hintergrund ist (anfangs 2 Stunden, per Upgrade bis 24 Stunden: Stempeluhr, Nachtschicht, Doppelschicht).
+- Speicherstand im Browser. Kein Offline-Ertrag: Ist der Tab im Hintergrund oder das Spiel zu, ruht der Laden.
 
 ## Entwickeln
 
@@ -41,14 +41,10 @@ npm run build   # baut dist/index.html und dist/karten.html
 npm run dev     # baut bei jeder Änderung neu
 ```
 
-Karten neu aus der Deckbibliothek holen (nach neuen Decks im Playtester):
+Magic-Sets und Booster-Fotos neu holen: GitHub Action „Magic-Sets importieren“ unter Actions starten (läuft auch von selbst, wenn sich die Import-Skripte ändern). Sie schreibt src/mtgdata.js, src/boosterart.js, docs/mtg-sets.md und docs/booster-bilder.md zurück in den Branch. Lokal geht es genauso:
 
 ```bash
-git clone -b Eicler_Multiplayer https://github.com/mi3kk1/MTG-playtester ../mtg-playtester
-git clone --depth 1 --filter=blob:none --sparse https://github.com/Card-Forge/forge ../forge
-git -C ../forge sparse-checkout set forge-gui/res/editions
-node scripts/import-decks.mjs ../mtg-playtester ../forge/forge-gui/res/editions
-npm run build
+node scripts/import-sets.mjs && node scripts/import-boosters.mjs && npm run build
 ```
 
 Alte Spielstände mit Karten aus dem früheren Set werden beim Laden umgestellt: Inventar und Album-Karten werden zu Bulk in der Kartentasche (Wert bleibt).

@@ -11,7 +11,7 @@ const COST_COL = { F: 'glut', W: 'flut', H: 'hain', L: 'licht', S: 'schatten' };
 export const COL_NAMES = { glut: 'Glut', flut: 'Flut', hain: 'Hain', licht: 'Licht', schatten: 'Schatten', neutral: 'Farblos' };
 export const COL_INDEX = { glut: 0, flut: 1, hain: 2, licht: 3, schatten: 4, neutral: 5 };
 export const RARITY_NAMES = { C: 'Common', U: 'Uncommon', R: 'Rare', M: 'Mythic', S: 'Special Art' };
-const TYPE_NAMES = { K: 'Kreatur', A: 'Artefakt', AK: 'Artefakt-Kreatur', S: 'Sofortzauber', H: 'Hexerei', L: 'Land' };
+const TYPE_NAMES = { K: 'Kreatur', A: 'Artefakt', AK: 'Artefakt-Kreatur', S: 'Sofortzauber', H: 'Hexerei', L: 'Land', V: 'Verzauberung', P: 'Planeswalker', B: 'Schlacht' };
 
 const cr = (k, o = {}) => ({ kind: 'creature', k, ...o });
 const it = (k, o = {}) => ({ kind: 'item', k, ...o });
@@ -230,7 +230,7 @@ const fit = (t, size, max) => (textW(t, size) > max ? ` textLength="${max}" leng
 function typeLine(card) {
   let t = TYPE_NAMES[card.type];
   if (card.basic) t = 'Standardland';
-  if (card.leg) t = `Legendäre${card.type === 'K' ? ' Kreatur' : card.type === 'AK' ? ' Artefakt-Kreatur' : 's Artefakt'}`;
+  if (card.leg) t = { K: 'Legendäre Kreatur', AK: 'Legendäre Artefakt-Kreatur', A: 'Legendäres Artefakt', L: 'Legendäres Land', P: 'Legendärer Planeswalker', V: 'Legendäre Verzauberung', B: 'Legendäre Schlacht' }[card.type] || `Legendäre ${t}`;
   return card.sub ? `${t} – ${card.sub}` : t;
 }
 
@@ -304,7 +304,7 @@ export function cardSvg(card, special = false) {
   }
   // Fußzeile
   const no = String(card.no).padStart(3, '0');
-  s += `<text x="31" y="333" font-size="7.5" font-weight="700" fill="#fff" opacity=".9">${no} · ${SET.code}</text>`;
+  s += `<text x="31" y="333" font-size="7.5" font-weight="700" fill="#fff" opacity=".9">${no} · ${card.setCode || SET.code}</text>`;
   s += borderTop(rc);
   s += rarityPlate(rc, card.pt ? 121 : 125);
   s += `</svg>`;

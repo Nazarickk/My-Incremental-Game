@@ -1,0 +1,49 @@
+// Echte Magic-Sets seit 2020 (Daten aus src/mtgdata.js, erzeugt von scripts/import-sets.mjs).
+// Jedes Set ist ein eigener Booster. Die Sets sind nach Erscheinungsdatum auf die fünf Etagen verteilt:
+// das Erdgeschoss hat die ältesten, der Dachboden die neuesten.
+import { MTG_SETS, MTG_TYPES, MTG_CARDS } from './mtgdata.js';
+import { FLOOR, FLOORS } from './floors.js';
+
+const COL = { W: 'licht', U: 'flut', B: 'schatten', R: 'glut', G: 'hain' };
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+/** Base64url (22 Zeichen) zurück in eine Scryfall-ID mit Strichen. */
+function sid(b) {
+  if (!b) return '';
+  let bits = 0, acc = 0, hex = '';
+  for (const ch of b) {
+    acc = (acc << 6) | B64.indexOf(ch); bits += 6;
+    while (bits >= 8) { bits -= 8; hex += ((acc >> bits) & 255).toString(16).padStart(2, '0'); }
+  }
+  hex = hex.slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+const KIND = { play: 'Play-Booster', draft: 'Draft-Booster', default: 'Booster', set: 'Set-Booster' };
+
+/** Alle Sets: { i, code, name, date, year, vb, paths, pM, art: [{ sid, artist }], cols, kind, floor, cards: [ids] } */
+export const MSETS = MTG_SETS.map(([code, name, date, vb, paths, pM, art, cols, kind], i) => ({
+  i, code, name, date, year: +date.slice(0, 4), vb, paths, pM,
+  art: art.map(([s, artist]) => ({ sid: sid(s), artist })),
+  cols: [...cols].map((k) => COL[k]), kind: KIND[kind] || 'Booster',
+  floor: Math.min(FLOORS.length - 1, Math.floor((i * FLOORS.length) / MTG_SETS.length)), cards: [],
+}));
+
+/** Alle Karten: [{ id, set, no, name, sid, r, cols, type, w, rank, alt }] (id = Index, stabil solange der Import nur Sets anhängt). */
+export const MCARDS = [];
+MTG_CARDS.forEach((text, si) => {
+  if (!text) return;
+  let no = 0;
+  for (const line of text.split('\n')) {
+    const [name, s, r, cols, t, w, rank, alt] = line.split('\t');
+    const id = MCARDS.length;
+    MCARDS.push({ id, set: si, no: ++no, name, sid: sid(s), r, cols: [...cols].map((k) => COL[k]), type: MTG_TYPES[+t] || '', w: +w || 1, rank: +rank || 0, alt: sid(alt) });
+    MSETS[si].cards.push(id);
+  }
+});
+
+/** Sets einer Etage (Indizes in MSETS). */
+export const setsOfFloor = (f) => MSETS.filter((s) => s.floor === f).map((s) => s.i);
+/** Sets der aktuellen Etage. */
+export const FLOOR_SETS = setsOfFloor(FLOOR);
+
+export const MTG_ID = 'mtg-v1'; // Karten-IDs bleiben gleich, solange ein Neu-Import nur neue Sets hinten anhängt

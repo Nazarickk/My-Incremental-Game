@@ -27,7 +27,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch |
 | Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4), Unikate zurückhalten (fürs Album fehlende Karten bleiben beim Verkaufen je einmal zurück, im Inventar an/aus; ohne Upgrade wird alles verkauft) |
 | Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare, mehr Bonus-Treffer), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
-| Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 1. Stock Stempeluhr, ab 2. Stock Schulung, ab 3. Stock Roboter Mk II und Doppelschicht, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
+| Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 2. Stock Schulung, ab 3. Stock Roboter Mk II, Dachboden Helfer-KI | – |
 
 **Rucksack:** Selbst geöffnete Karten und Karten von der Tisch-Ablage landen im Rucksack. Er fasst anfangs 200 Karten (gut 13 Packs); ist er voll, reißt du nichts mehr auf und nimmst nichts mehr von der Ablage, bis du am Schacht (oder Grading-Tisch) verkaufst. Packs, die gerade aufgerissen werden, zählen schon mit, auch die mechanische Hand reißt nur so viele auf, wie hineinpassen. Karten, die „Unikate zurückhalten“ fürs Album aufhebt, zählen nicht. Rucksack ×1,35 je Stufe (40 Stufen), Trekkingrucksack ×2 je Stufe, Bodenloser Rucksack ×4 je Stufe; Meisterhände, Götterhände und Ladenlegende wirken mit. Nach dem Schichtende ist der Rucksack wieder klein (Upgrades weg).
 
@@ -54,7 +54,7 @@ Gemessen mit 200.000 simulierten Packs (Stufen wie in `src/hype.js`):
 - Ein Pack bringt so im Schnitt ~10,40 $ statt früher ~6,30 $. Alle Upgrade- und Einrichtungskosten sind deshalb ×1,6 (`COST_SCALE` in `src/upgrades.js`), das Tempo bleibt gleich.
 - Selbst geöffnete Karten landen im **Inventar** [I], nach Preis sortiert. Ins **Album** [K] kommen sie nur, wenn du sie einzeln einlegst.
 - Jede eingelegte Karte gibt dauerhaft Bonus auf den Schacht-Erlös: Common +0,2 %, Uncommon +0,5 %, Rare +1 %, Mythic +3 %, Special Art +2 %, Foil doppelt. Komplettes Album ≈ +135 %.
-- **Set-Bonus:** Liegt jede Karte des aktiven Sets im Album (normale Plätze, Foil egal, Special Arts zählen nicht), wird der Schacht-Erlös zusätzlich **×3**. Gilt nur für das Set, dessen Karten gerade aus den Packs kommen (Deckbibliothek oder Erwachen); jedes Set merkt sich sein Album. Fortschritt steht oben im Album. Dev-Cheat „Album bis auf 1 Karte füllen“ zum Testen.
+- **Set-Bonus:** Jedes Magic-Set hat seine eigene Album-Seite. Liegt jede Karte eines Sets im Album (normale Plätze, Foil egal, Special Arts zählen nicht), steigt der Schacht-Erlös um **+20 %**, für jedes komplette Set zusammengezählt (52 Sets = ×11,4). Album-Bonus je Karte: ein komplettes Set bringt +10 % (normale Plätze) und +3 % (alle Special Arts), egal wie groß das Set ist. Erfolge: erstes komplettes Set, 10 Sets, alle Sets einer Etage, 500 und 2.500 verschiedene Karten. Dev-Cheat „Erstes Set der Etage bis auf 1 Karte füllen“ zum Testen.
 - Schacht und Grading-Tisch halten auf Wunsch je eine Kopie jeder Karte zurück, die im Album noch fehlt. NPC-Öffner legen dir fehlende Karten ebenfalls beiseite.
 
 ## Balance
@@ -66,9 +66,9 @@ Abgestimmt auf ein Erdgeschoss mit etwa 500.000 Packs. Eine Simulation (kauft im
 | Etage | Packs | Regale | Kartenwert | Neu freigeschaltet |
 | --- | --- | --- | --- | --- |
 | Erdgeschoss | 500.000 | 500 | ×1 | Fokus Handarbeit: Hände, Staubsauger, mechanische Hand, Grading, Schacht, Glück; dazu wenige Helfer (Obergrenzen) |
-| 1. Stock | 5 Mio. | 744 | ×4 | höhere Helfer-Grenzen, Laufschuhe, Kartenfächer, Automatik-Hand, Industriesauger, Saugroboter (leert untere Etagen), Förderbänder und Sammelstation, Stapelriss, Auktionshaus, Götterpack, Glückssträhne, Autoklick-Handschuh, Stempeluhr |
-| 2. Stock | 50 Mio. | 962 | ×15 | Schnellgriff, Fingerspitzengefühl, Reihen-Düse, Hydraulikpresse, Online-Börse, Schulung, Nachtschicht |
-| 3. Stock | 500 Mio. | 1.204 | ×60 | Meisterhände, Turbinen-Sauger, Titan-Hand, Roboter Mk II, Doppelschicht |
+| 1. Stock | 5 Mio. | 744 | ×4 | höhere Helfer-Grenzen, Laufschuhe, Kartenfächer, Automatik-Hand, Industriesauger, Saugroboter (leert untere Etagen), Förderbänder und Sammelstation, Stapelriss, Auktionshaus, Götterpack, Glückssträhne, Autoklick-Handschuh |
+| 2. Stock | 50 Mio. | 962 | ×15 | Schnellgriff, Fingerspitzengefühl, Reihen-Düse, Hydraulikpresse, Online-Börse, Schulung |
+| 3. Stock | 500 Mio. | 1.204 | ×60 | Meisterhände, Turbinen-Sauger, Titan-Hand, Roboter Mk II |
 | Dachboden | 5 Mrd. | 1.470 | ×250 | Götterhände, Schwarzes-Loch-Sauger, Helfer-KI |
 
 Jede Etage ist eine größere Halle (mehr Regalspalten nach außen, mehr Reihen nach hinten); der vordere Bereich mit Schacht und Stationen ist überall gleich, deshalb nimmt man Stationen und Helfer mit. Die nächste Etage öffnet bei 98 % der höchsten (mit dem Generalschlüssel früher). Gewechselt wird über die Treppe hinten im Laden oder im Upgrade-Menü, Reiter „Stockwerke“ (das Spiel lädt dabei die neue Halle). Sind alle fünf Etagen leer, erscheint dort das kostenlose letzte Upgrade „Gras anfassen“: Abschluss-Achievement, Spiel gewonnen. Die Balance der oberen Etagen ist eine erste Schätzung.

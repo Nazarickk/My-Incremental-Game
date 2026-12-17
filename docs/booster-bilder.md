@@ -1,0 +1,256 @@
+# Booster-Bilder
+
+Erzeugt von `scripts/import-boosters.mjs`. 31 von 52 Sets mit Bild, src/boosterart.js 604 KB, 196 Dateien in der Wiki-Kategorie.
+
+- THB Theros Beyond Death: **THB Collector Boosters.png** (Kandidaten: THB Collector Boosters.png | THB Theme Boosters.jpg)
+- IKO Ikoria: Lair of Behemoths: kein Bild
+- M21 Core Set 2021: **M21 Welcome Booster.png** (Kandidaten: M21 Welcome Booster.png | M21 Welcome Booster advertisement card 1.jpg | M21 Welcome Booster advertisement cards.jpg | M21 Welcome Booster Helper card.png)
+- 2XM Double Masters: kein Bild (Kandidaten: 2XM Booster sleeve.jpg)
+- ZNR Zendikar Rising: **ZNR Welcome Booster.png** (Kandidaten: ZNR Welcome Booster.png | ZNR Green Theme Booster.png | ZNR Set Booster.png | ZNR Welcome Booster advertisement card 1.jpg | ZNR Welcome Booster advertisement card 2.jpg | ZNR Welcome Booster advertisement card 3.jpg)
+- CMR Commander Legends: **CMR draft booster.png** (Kandidaten: CMR draft booster.png)
+- KHM Kaldheim: **KHM Collector Booster.jpg** (Kandidaten: KHM Collector Booster.jpg | KHM Set Boosters.jpg)
+- TSR Time Spiral Remastered: **TSR Draft Pack.png** (Kandidaten: TSR Draft Pack.png)
+- STX Strixhaven: School of Mages: kein Bild
+- MH2 Modern Horizons 2: **MH2 Booster.png** (Kandidaten: MH2 Booster.png | MH2 Collector Booster.png)
+- AFR Adventures in the Forgotten Realms: **AFR Welcome Booster.jpg** (Kandidaten: AFR Welcome Booster.jpg | AFR Collector Booster.png | AFR Set Booster.png)
+- MID Innistrad: Midnight Hunt: **MID Welcome Booster.jpg** (Kandidaten: MID Welcome Booster.jpg)
+- VOW Innistrad: Crimson Vow: **VOW Welcome booster.png** (Kandidaten: VOW Welcome booster.png)
+- NEO Kamigawa: Neon Dynasty: **NEO Welcome Booster.jpg** (Kandidaten: NEO Welcome Booster.jpg)
+- SNC Streets of New Capenna: **SNC Welcome Booster.png** (Kandidaten: SNC Welcome Booster.png | SNC Collector Booster Sample Pack.jpg)
+- CLB Commander Legends: Battle for Baldur's Gate: **CLB Set Booster.png** (Kandidaten: CLB Set Booster.png)
+- 2X2 Double Masters 2022: **2X2 Draft Booster.png** (Kandidaten: 2X2 Draft Booster.png)
+- DMU Dominaria United: **DMU Welcome Booster.png** (Kandidaten: DMU Welcome Booster.png | DMU Jumpstart Booster.png | DMU booster box.png)
+- BRO The Brothers' War: kein Bild (Kandidaten: BRO booster box.png)
+- DMR Dominaria Remastered: kein Bild (Kandidaten: DMR Booster box.png)
+- ONE Phyrexia: All Will Be One: **ONE Welcome Booster.png** (Kandidaten: ONE Welcome Booster.png | ONE Prerelease Booster.png)
+- MOM March of the Machine: **MOM Welcome Booster.png** (Kandidaten: MOM Welcome Booster.png | MOM Promo Pack.png | MOM Jumpstart booster.png)
+- MAT March of the Machine: The Aftermath: **MAT Epilogue Booster.png** (Kandidaten: MAT Epilogue Booster.png)
+- LTR The Lord of the Rings: Tales of Middle-earth: kein Bild (Kandidaten: LTR Booster tin.png | LTR Jumpstart booster 2.png | LTR Jumpstart booster.png | LTR Set Booster tins.jpg)
+- CMM Commander Masters: **CMM set booster.jpg** (Kandidaten: CMM set booster.jpg)
+- WOE Wilds of Eldraine: **WOE Collector Booster.png** (Kandidaten: WOE Collector Booster.png)
+- LCI The Lost Caverns of Ixalan: **LCI Collector Booster.png** (Kandidaten: LCI Collector Booster.png | LCI Prerelease Booster.png | LCI Box Topper.png)
+- RVR Ravnica Remastered: **RVR Collector Booster.png** (Kandidaten: RVR Collector Booster.png)
+- MKM Murders at Karlov Manor: **MKM Play Booster.png** (Kandidaten: MKM Play Booster.png | MKM Collector Booster.png)
+- CLU Ravnica: Clue Edition: **CLU Ravnica Clue Edition booster.png** (Kandidaten: CLU Ravnica Clue Edition booster.png)
+- OTJ Outlaws of Thunder Junction: **OTJ Play Booster.png** (Kandidaten: OTJ Play Booster.png | OTJ Collector Booster Box.jpg)
+  - Laden fehlgeschlagen: HTTP 503
+- MH3 Modern Horizons 3: kein Bild
+- ACR Assassin's Creed: **ACR Beyond Booster.png** (Kandidaten: ACR Beyond Booster.png | ACR Collector Booster.png)
+- BLB Bloomburrow: **BLB Play Booster.png** (Kandidaten: BLB Play Booster.png | BLB Value Booster.png)
+- MB2 Mystery Booster 2: **MB2 Booster.png** (Kandidaten: MB2 Booster.png)
+- DSK Duskmourn: House of Horror: kein Bild
+- FDN Foundations: **FDN Premium Booster.png** (Kandidaten: FDN Premium Booster.png)
+- INR Innistrad Remastered: **INR Collector Booster.png** (Kandidaten: INR Collector Booster.png)
+- DFT Aetherdrift: **DFT Collector Booster.png** (Kandidaten: DFT Collector Booster.png | DFT Promo Booster foil.png | DFT Promo Booster.png | DFT Box Topper pack.png)
+- TDM Tarkir: Dragonstorm: kein Bild
+- FIN Final Fantasy: kein Bild
+- EOE Edge of Eternities: kein Bild
+- SPM Marvel's Spider-Man: kein Bild
+- TLA Avatar: The Last Airbender: kein Bild
+- ECL Lorwyn Eclipsed: kein Bild
+- TMT Teenage Mutant Ninja Turtles: kein Bild
+- SOS Secrets of Strixhaven: **SOS Play Booster 2.png** (Kandidaten: SOS Play Booster 2.png | SOS Play Booster 3.png | SOS Collector Booster.png)
+- MSH Marvel Super Heroes: kein Bild
+- HOB The Hobbit: kein Bild
+- FRA Reality Fracture: kein Bild
+- MBC Mystery Booster Commander Edition: kein Bild
+- TRK Star Trek: kein Bild
+
+## Alle Dateien
+
+- 2X2 Draft Booster.png
+- 2XM Booster sleeve.jpg
+- 4ED booster.jpg
+- 6ED booster.jpg
+- 7ED Sampler.jpg
+- 8ED Sampler.jpg
+- 9ED Demogame booster.jpg
+- 9ED Sampler.jpg
+- A22 boosters.jpg
+- ACR Beyond Booster.png
+- ACR Collector Booster.png
+- AFR Collector Booster.png
+- AFR Set Booster.png
+- AFR Welcome Booster.jpg
+- ALL booster.jpg
+- ARB 6 card booster.jpeg
+- AVR 6 card booster.jpg
+- Alara all foil booster.jpg
+- Alchemy Kamigawa booster.jpg
+- Alpha booster.jpg
+- Antiquities booster.jpg
+- Arabian Nights booster.jpg
+- Arena Golden Pack.png
+- BBD Booster pack.jpg
+- BLB Play Booster.png
+- BLB Value Booster.png
+- BRO booster box.png
+- CHR Booster.jpg
+- CLB Set Booster.png
+- CLU Ravnica Clue Edition booster.png
+- CMM set booster.jpg
+- CMR draft booster.png
+- CN2 Booster pack.png
+- CN2 Draft pack.png
+- CNS Booster pack.jpg
+- CON Gravity feed.jpg
+- CONbooster6.jpg
+- Cube booster.jpg
+- DFT Box Topper pack.png
+- DFT Collector Booster.png
+- DFT Promo Booster foil.png
+- DFT Promo Booster.png
+- DGM 6 card booster.jpg
+- DKA 6 card booster.jpg
+- DMR Booster box.png
+- DMU Jumpstart Booster.png
+- DMU Welcome Booster.png
+- DMU booster box.png
+- DOM White Theme Booster.jpg
+- DOM booster Jaya.png
+- ELD Collector Booster.png
+- ELD Collector Booster2.jpg
+- ELD booster.png
+- EMA booster.png
+- FDN Premium Booster.png
+- FND Collector Booster.png
+- FND Play Booster.png
+- Factionpacks.jpg
+- Fallen Empires booster.jpg
+- GRN Theme boosters.png
+- GTC Booster 1.jpg
+- GTC Booster 2.jpg
+- GTC Booster 3.jpg
+- GTC Booster 4.jpg
+- GTC Booster 5.jpg
+- HML booster.jpg
+- HOU booster.png
+- ICE booster.jpg
+- INN 6 card booster.jpg
+- INR Collector Booster.png
+- J25 Jumpstart Booster.png
+- Jumpstart 2022.jpg
+- Jumpstart Booster.png
+- KHM Collector Booster.jpg
+- KHM Set Boosters.jpg
+- LCI Box Topper.png
+- LCI Collector Booster.png
+- LCI Prerelease Booster.png
+- LCU Booster.png
+- LCU Prize Pack.png
+- LTC Collector Booster special.png
+- LTR Booster tin.png
+- LTR Jumpstart booster 2.png
+- LTR Jumpstart booster.png
+- LTR Set Booster tins.jpg
+- Legacy Cube booster.png
+- Legends booster.jpg
+- M10 6-card booster.jpg
+- M11 6-card booster.jpg
+- M12 6-card booster.jpg
+- M13 6-card booster.jpg
+- M13 PS3 Sampler.jpg
+- M13 Steam Sampler.jpg
+- M13 Xbox Sampler.jpg
+- M13 booster sleeve.jpg
+- M14 Android sampler.jpg
+- M14 IPad sampler.jpg
+- M14 Steam sampler.jpg
+- M14 Xbox sampler.jpg
+- M20 booster pack.jpg
+- M21 Welcome Booster Helper card.png
+- M21 Welcome Booster advertisement card 1.jpg
+- M21 Welcome Booster advertisement cards.jpg
+- M21 Welcome Booster.png
+- MAT Epilogue Booster.png
+- MB2 Booster.png
+- MH2 Booster.png
+- MH2 Collector Booster.png
+- MID Welcome Booster.jpg
+- MIR booster.jpg
+- MKM Collector Booster.png
+- MKM Play Booster.png
+- MM booster.jpg
+- MM2 paperboard booster.jpg
+- MM2 paperboard booster2.jpg
+- MM3 boosters.png
+- MMQ booster.jpg
+- MOM Jumpstart booster.png
+- MOM Promo Pack.png
+- MOM Welcome Booster.png
+- MOPR Booster MTGO.png
+- MTG Gatecrash 6-card Booster Pack.png
+- MTGO Cube Boosters.png
+- MTGO booster.jpg
+- Magic2011Booster.jpg
+- Me booster.jpg
+- Mystery Booster WPN.png
+- Mystery Booster.png
+- NEO Welcome Booster.jpg
+- NPH 6 card booster.jpg
+- ONE Prerelease Booster.png
+- ONE Welcome Booster.png
+- ONEJumpstartPhy1.png
+- OTJ Collector Booster Box.jpg
+- OTJ Play Booster.png
+- P3K booster.jpg
+- PCH Blister pack.jpg
+- PIP Collector Booster.png
+- PO2 Sampler Dutch.jpeg
+- PO2 Sampler.jpg
+- PO2 booster.jpg
+- POR Sampler.jpg
+- POR booster.jpg
+- Paper Booster.jpg
+- Premium promo pack.png
+- Promo pack.png
+- REN Booster French.jpg
+- REN Booster German.jpg
+- RIN Booster.jpg
+- RNA Collector booster.jpg
+- RNA Theme boosters.png
+- RNA booster.png
+- RTR 6 card booster.jpg
+- RTR Booster 1.jpg
+- RTR Booster 2.jpg
+- RTR Booster 3.jpg
+- RTR Booster 4.jpg
+- RTR Booster 5.jpg
+- RVR Collector Booster.png
+- Ravnica Allegiance Collector Booster Pack.jpg
+- Revised booster.jpg
+- SNC Collector Booster Sample Pack.jpg
+- SNC Welcome Booster.png
+- SOS Collector Booster.png
+- SOS Play Booster 2.png
+- SOS Play Booster 3.png
+- Secret Lair 295 booster.jpg
+- Standard Showdown.png
+- THB Collector Boosters.png
+- THB Theme Boosters.jpg
+- TMP booster 1.jpeg
+- TMP booster 2.jpg
+- TPR booster pack.jpg
+- TSR Draft Pack.png
+- The Dark booster.jpg
+- Theros boosters.jpg
+- UGL Booster pack.jpg
+- UMA Booster pack.png
+- UNF Booster.png
+- UNH booster.jpg
+- Ugin's Fate.png
+- Ultimate Box Topper.jpg
+- Unlimited booster.jpg
+- VIS booster.jpg
+- VOW Welcome booster.png
+- Vintage Cube booster MTGO.png
+- WOE Collector Booster.png
+- XLN treasure chest booster.png
+- ZDR Expedition Box Topper.png
+- ZEN 6-card booster.jpg
+- ZNR Green Theme Booster.png
+- ZNR Set Booster.png
+- ZNR Welcome Booster advertisement card 1.jpg
+- ZNR Welcome Booster advertisement card 2.jpg
+- ZNR Welcome Booster advertisement card 3.jpg
+- ZNR Welcome Booster.png

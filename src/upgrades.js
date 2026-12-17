@@ -193,13 +193,6 @@ export const UPGRADES = [
     desc: (s) => `Helfer-Tempo ${x(s.npcSpeed)}`, next: (s, n) => `→ ${x(n.npcSpeed)}` },
   { id: 'schulung', cat: 'auto', name: 'Schulung', base: 5e7, factor: 2.2, max: 12, req: { floor: 2 },
     desc: (s) => `Helfer schaffen ${x(s.npcCap, 1)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.npcCap, 1)}` },
-  // Offline-Ertrag: 2 h → Stempeluhr bis 6 h → Nachtschicht 12 h → Doppelschicht bis 24 h
-  { id: 'stempeluhr', cat: 'auto', name: 'Stempeluhr', base: 2e5, factor: 2.5, max: 4, req: { up: ['roboter', 1], floor: 1 },
-    desc: (s) => `Helfer arbeiten weiter, während du weg bist: bis ${s.offlineHours} Stunden`, next: (s, n) => `→ ${n.offlineHours} h` },
-  { id: 'nachtschicht', cat: 'auto', key: true, name: 'Nachtschicht', base: 1e8, req: { up: ['roboter', 4], floor: 2 },
-    desc: () => 'Helfer arbeiten weiter, während du weg bist: bis 12 Stunden.', next: () => '' },
-  { id: 'doppelschicht', cat: 'auto', name: 'Doppelschicht', base: 1e10, factor: 3, max: 4, req: { up: ['nachtschicht', 1], floor: 3 },
-    desc: (s) => `Helfer arbeiten weiter, während du weg bist: bis ${s.offlineHours} Stunden`, next: (s, n) => `→ ${n.offlineHours} h` },
   { id: 'roboflotte', cat: 'auto', name: 'Roboter Mk II', base: 2e10, factor: 3, max: 10, req: { up: ['roboter', 1], floor: 3 },
     desc: (s) => `Helfer schaffen ${x(s.fleet, 0)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.fleet, 0)}` },
   { id: 'helferki', cat: 'auto', name: 'Helfer-KI', base: 5e12, factor: 3.5, max: 10, req: { up: ['roboflotte', 3], floor: 4 },
@@ -429,7 +422,6 @@ function baseDerive(levels) {
     // Saugroboter für die unteren Etagen
     cleaner: !!L('saugroboter'),
     cleanRate: L('saugroboter') ? 200 * (1 + 0.6 * L('saugflotte')) * ms(L('saugflotte'), 10) * 5 ** Math.max(0, L('saugflotte') - 20) : 0,
-    offlineHours: (L('nachtschicht') ? 12 : 2 + L('stempeluhr')) + 3 * L('doppelschicht'),
     // Stockwerke
     unlockShare: 0.98 - 0.01 * L('generalschluessel'),
     capLead: [1, 0.75, 0.5, 0.25][Math.min(3, L('lastenaufzug'))], // ab diesem Anteil gelten die Grenzen der nächsten Etage

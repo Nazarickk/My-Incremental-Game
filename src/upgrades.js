@@ -23,6 +23,7 @@ export const CATEGORIES = [
   { id: 'schacht', name: 'Schacht', icon: '💰' },
   { id: 'glueck', name: 'Glück', icon: '🍀' },
   { id: 'auto', name: 'Helfer', icon: '🤖' },
+  { id: 'meile', name: 'Meilensteine', icon: '🏆' },
 ];
 
 const pct = (v, d = 1) => `${(v * 100).toFixed(d)} %`;
@@ -191,6 +192,34 @@ export const UPGRADES = [
     desc: (s) => `Helfer-Tempo und Menge ${x(s.ai, 0)}`, next: (s, n) => `→ ${x(n.ai, 0)}` },
 ];
 
+// ---------- Meilenstein-Upgrades ----------
+// Werden erst durch einen Meilenstein freigeschaltet (milestones.js, req.mile) und dann ganz normal gekauft.
+const MILE_UPGRADES = [
+  { id: 'commonkenner', cat: 'meile', name: 'Common-Kenner', base: 2000, factor: 2, max: 10, req: { mile: 'packs1k' },
+    desc: (s) => `Commons ${x(s.commonMult, 1)} wert`, next: (s, n) => `→ ${x(n.commonMult, 1)}` },
+  { id: 'mythicjaeger', cat: 'meile', name: 'Mythic-Jäger', base: 600, factor: 2.1, max: 10, req: { mile: 'mythic1' },
+    desc: (s) => `Mythics ${x(s.mythicMult, 2)} wert`, next: (s, n) => `→ ${x(n.mythicMult, 2)}` },
+  { id: 'holosammler', cat: 'meile', name: 'Holo-Sammler', base: 3000, factor: 2.2, max: 10, req: { mile: 'special1' },
+    desc: (s) => `Special Art ${x(s.holo, 1)} so oft`, next: (s, n) => `→ ${x(n.holo, 1)}` },
+  { id: 'uncommonkenner', cat: 'meile', name: 'Uncommon-Kenner', base: 20000, factor: 2, max: 10, req: { mile: 'packs10k' },
+    desc: (s) => `Uncommons ${x(s.uncommonMult, 1)} wert`, next: (s, n) => `→ ${x(n.uncommonMult, 1)}` },
+  { id: 'sammlerstolz', cat: 'meile', name: 'Sammlerstolz', base: 15000, factor: 2.4, max: 6, req: { mile: 'album50' },
+    desc: (s) => `Album-Bonus ${x(s.albumBoost, 1)}`, next: (s, n) => `→ ${x(n.albumBoost, 1)}` },
+  { id: 'glueckskette', cat: 'meile', name: 'Glücksdruck-Ventil', base: 30000, factor: 2.2, max: 10, req: { mile: 'mythic100' },
+    desc: (s) => `Mythic sicher nach spätestens ${s.pity} Packs ohne`, next: (s, n) => `→ ${n.pity} Packs` },
+  { id: 'rarekenner', cat: 'meile', name: 'Rare-Kenner', base: 250000, factor: 2.1, max: 10, req: { mile: 'packs100k' },
+    desc: (s) => `Rares ${x(s.rareOnly, 1)} wert`, next: (s, n) => `→ ${x(n.rareOnly, 1)}` },
+  { id: 'goldschacht', cat: 'meile', name: 'Goldener Schacht', base: 100000, factor: 1.9, max: 15, req: { mile: 'earned1m' },
+    desc: (s) => `Schacht-Erlös ${x(s.goldChute, 1)}`, next: (s, n) => `→ ${x(n.goldChute, 1)}` },
+  { id: 'ausverkauft', cat: 'meile', name: 'Ausverkauft-Schild', base: 2e6, factor: 2.3, max: 10, req: { mile: 'floor0' },
+    desc: (s) => `Alle Karten ${x(s.soldOut, 1)} wert`, next: (s, n) => `→ ${x(n.soldOut, 1)}` },
+  { id: 'fliessband', cat: 'meile', name: 'Fließbandgriff', base: 5e6, factor: 2, max: 15, req: { mile: 'packs1m' },
+    desc: (s) => `Aufreißen und mechanische Hand ${x(s.flow, 2)} schneller`, next: (s, n) => `→ ${x(n.flow, 2)}` },
+  { id: 'ladenlegende', cat: 'meile', name: 'Ladenlegende', base: 5e9, factor: 2.6, max: 10, req: { mile: 'packs100m' },
+    desc: (s) => `Alles ${x(s.legend, 1)}: Kartenwert, Greifen, Öffnen, Helfer`, next: (s, n) => `→ ${x(n.legend, 1)}` },
+];
+UPGRADES.push(...MILE_UPGRADES);
+
 const FLOOR_NAMES = ['Erdgeschoss', '1. Stock', '2. Stock', '3. Stock', 'Dachboden'];
 
 export const byId = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -240,10 +269,11 @@ export function bulkCost(u, lvl, money, want) {
   return { n, cost };
 }
 
-/** Freigeschaltet? `ctx` = { opened, levels, reached } */
+/** Freigeschaltet? `ctx` = { opened, levels, reached, miles } */
 export function isUnlocked(u, ctx) {
   const r = u.req;
   if (!r) return true;
+  if (r.mile && !(ctx.miles && ctx.miles[r.mile])) return false;
   if (r.floor && (ctx.reached || 0) < r.floor) return false;
   if (r.opened && ctx.opened < r.opened) return false;
   if (r.up && (ctx.levels[r.up[0]] || 0) < r.up[1]) return false;
@@ -256,6 +286,7 @@ export function reqText(u) {
   if (r.up) parts.push(`${byId[r.up[0]].name}${maxOf(byId[r.up[0]]) > 1 ? ` Stufe ${r.up[1]}` : ''}`);
   if (r.opened) parts.push(`${n0(r.opened)} Packs geöffnet`);
   if (r.floor) parts.push(`${FLOOR_NAMES[r.floor]} erreicht`);
+  if (r.mile) parts.push('Meilenstein');
   return parts.join(' + ');
 }
 
@@ -297,7 +328,7 @@ function baseDerive(levels) {
   const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
   const mech = !!L('arm');
   const press = 3 ** L('presse'), titan = 4 ** L('titanhand');
-  return {
+  return mileDerive(L, {
     // Einsammeln
     grab,
     // Handgröße: so viele Packs passen in die Hand; der Sauger hat einen eigenen, größeren Beutel
@@ -364,8 +395,36 @@ function baseDerive(levels) {
     cleaner: !!L('saugroboter'),
     cleanRate: L('saugroboter') ? 200 * (1 + 0.6 * L('saugflotte')) * ms(L('saugflotte'), 10) * 5 ** Math.max(0, L('saugflotte') - 20) : 0,
     offlineHours: L('nachtschicht') ? 12 : 2,
-  };
+  });
 }
+
+/** Wirkung der Meilenstein-Upgrades auf die Spielwerte. Kartenwerte je Seltenheit rechnet state.js makeCard. */
+function mileDerive(L, s) {
+  s.commonMult = 1 + 0.5 * L('commonkenner');
+  s.uncommonMult = 1 + 0.5 * L('uncommonkenner');
+  s.rareOnly = 1 + 0.3 * L('rarekenner');
+  s.mythicMult = 1 + 0.25 * L('mythicjaeger');
+  s.holo = 1 + 0.2 * L('holosammler');
+  s.special *= s.holo;
+  s.albumBoost = 1 + 0.5 * L('sammlerstolz');
+  s.pity = 30 - 2 * L('glueckskette');
+  s.goldChute = 1 + 0.2 * L('goldschacht');
+  s.soldOut = 1 + 0.5 * L('ausverkauft');
+  s.flow = 1 / 0.9 ** L('fliessband');
+  s.legend = 1.5 ** L('ladenlegende');
+  s.valueMult *= s.goldChute * s.soldOut * s.legend;
+  if (s.flow > 1) {
+    s.openTime = Math.max(0.03, s.openTime / s.flow);
+    s.mechTime = Math.max(0.08, s.mechTime / s.flow);
+  }
+  if (s.legend > 1) {
+    for (const k of ['grab', 'handCap', 'vacuumCap', 'carry', 'vacuumRate', 'parallel', 'mechCap', 'gradePerClick', 'npcSpeed']) s[k] *= s.legend;
+  }
+  return s;
+}
+
+/** Freischalt-Kontext für isUnlocked aus dem Spielstand. */
+export const unlockCtx = (st) => ({ opened: st.stats.opened, levels: st.levels, reached: st.reached || 0, miles: st.miles || {} });
 
 /** Werte während einer Glückssträhne: doppeltes Glück. */
 export function luckyStats(s) {

@@ -47,7 +47,8 @@ export function albumMult(st) {
     const r = slot[0] === 's' ? 'S' : CARDS[+slot] && CARDS[+slot].r;
     if (r) b += ALBUM_BONUS[r] * (e.foil ? 2 : 1);
   }
-  return 1 + b;
+  // Meilenstein-Upgrade „Sammlerstolz“: +50 % Album-Bonus je Stufe (gleiche Formel wie albumBoost in upgrades.js)
+  return 1 + b * (1 + 0.5 * ((st.levels && st.levels.sammlerstolz) || 0));
 }
 
 /** Bonus, den eine Karte im Album bringen würde (als Anteil). */

@@ -112,6 +112,8 @@ function makeCard(r, s, foil = false) {
   const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
   if (foil) card.v *= 3;
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
+  // Meilenstein-Upgrades je Seltenheit (Common-, Uncommon-, Rare-Kenner, Mythic-Jäger)
+  card.v *= (r === 'C' ? s.commonMult : r === 'U' ? s.uncommonMult : r === 'R' ? s.rareOnly : r === 'M' ? s.mythicMult : 1) || 1;
   if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
   if (r === 'M' || r === 'S') card.v *= s.chaseMult || 1;
   return card;
@@ -231,6 +233,7 @@ export function newState() {
     nextBelt: 0,
     cardSet: CARD_SET, // welches Kartenset die Karten-IDs meinen
     perm: newPerm(), // Erfahrung und Dauerhafte Upgrades (shift.js), bleiben beim Schichtende
+    miles: {}, // erreichte Meilensteine (milestones.js): ID → Zeitpunkt, bleiben für immer
   };
 }
 

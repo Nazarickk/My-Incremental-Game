@@ -28,6 +28,7 @@ import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages } from './cards.js';
+import { checkMiles, MILESTONES } from './milestones.js';
 import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
@@ -831,6 +832,8 @@ const CHEATS = [
       recompute(); ensureStations(); syncAgents();
     }],
     ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
+    ['Alle Meilensteine erreichen', () => { for (const m of MILESTONES) if (!st.miles[m.id]) st.miles[m.id] = Date.now(); ui.refreshMenu(); }],
+    ['Meilensteine zurücksetzen', () => { st.miles = {}; ui.refreshMenu(); }],
     ['+25 Erfahrung', () => { st.perm.xp += 25; recompute(); }],
     ['+1.000 Erfahrung', () => { st.perm.xp += 1000; recompute(); }],
     ['Dauerhafte Upgrades zurücksetzen', () => { st.perm.levels = {}; st.perm.spent = 0; recompute(); }],
@@ -960,6 +963,26 @@ function shiftHintTick(dt) {
     ui.toast(`🌙 Schichtende lohnt sich: +${fmtInt(g)} Erfahrung – P drücken`, 'good', 6000);
   }
 }
+// ---------- Meilensteine (milestones.js) ----------
+// Jede Sekunde prüfen; ein neuer Meilenstein schaltet ein Upgrade im Reiter „Meilensteine“ frei.
+let milesTimer = 1;
+function milesTick(dt) {
+  milesTimer -= dt;
+  if (milesTimer > 0) return;
+  milesTimer = 1;
+  announceMiles(checkMiles(st));
+}
+function announceMiles(fresh) {
+  if (!fresh.length) return;
+  ui.refreshMenu();
+  doSave();
+  if (quiet) return;
+  const m = fresh[fresh.length - 1];
+  const up = byId[m.up];
+  ui.sfx.unlock();
+  ui.banner(`🏆 Meilenstein: ${m.name}`, `Neues Upgrade frei: ${up ? up.name : ''}${fresh.length > 1 ? ` (+${fresh.length - 1} weitere)` : ''} · Upgrades [U] → Meilensteine`);
+}
+
 /** Schicht beenden: Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu. Geöffnete Packs und Etagen bleiben. */
 function endShift() {
   const gain = xpGain(st);
@@ -1453,7 +1476,8 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
 }
 
 // Glücksdruck-Grenze: so viele Packs ohne Mythic, dann kommt eine sicher (Erwartung sonst ~8 Packs)
-const PITY = 30;
+// Grundwert 30, das Meilenstein-Upgrade „Glücksdruck-Ventil“ senkt ihn (S.pity)
+const pityAt = () => S.pity || 30;
 let comboN = 0, comboAt = 0;
 let forceTier = null; // nur Dev-Cheat
 const TIER_HEX = [0xffffff, 0xffcf40, 0xff7a1a, 0xc23bff, 0xff5df0, 0xffe066];
@@ -1490,8 +1514,8 @@ function finishOpen(table, n = 1) {
   for (let i = 0; i < Math.min(packs, SAMPLE); i++) {
     const lucky = st.streak > 0;
     if (lucky) st.streak--;
-    // Glücksdruck: nach PITY Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
-    const forced = byPlayer && (st.dry || 0) >= PITY;
+    // Glücksdruck: nach pityAt() Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
+    const forced = byPlayer && (st.dry || 0) >= pityAt();
     const base = lucky ? luckyStats(S) : S;
     let cards = openPack(forced ? { ...base, mythic: 1 } : base);
     if (forceTier === 'multi' && i === 0) {
@@ -1558,7 +1582,7 @@ function finishOpen(table, n = 1) {
       fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
       onBig: (tier) => bigMoment(tier),
     });
-    hype.pity(st.dry || 0, PITY, st.stats.opened > 3);
+    hype.pity(st.dry || 0, pityAt(), st.stats.opened > 3);
     const msgs = pityHit ? ['Glücksdruck entladen: Mythic garantiert!'] : [];
     let good = pityHit;
     if (extraHits) {
@@ -2341,6 +2365,7 @@ function frame(now) {
   ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
+  milesTick(dt);
 
   // Freies Umsehen: Zeiger am linken/rechten Rand dreht die Sicht weiter
   if (dragMode && started && !menuOpen && freeX >= 0) {

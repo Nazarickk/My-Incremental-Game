@@ -6,13 +6,21 @@
 //
 // Spielstand: st.ach = { got: { ID → Zeitpunkt }, c: { Zähler für Ereignisse }, r: { ID → ausgezahlte Belohnung } }.
 // Erfolge bleiben beim Schichtende; nur „Spielstand zurücksetzen“ löscht sie.
-import { CARDS } from './cards.js';
+import { CARDS, MSETS } from './cards.js';
+import { setProgress, setAlbumProgress } from './inventory.js';
 import { FLOORS } from './floors.js';
 import { PERKS } from './shift.js';
 
 const crewSize = (st) => Object.values(st.crew || {}).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
 const binderSize = (st) => Object.keys(st.binder || {}).length;
 /** Album-Plätze: jede Karte einmal, Rares und Mythics zusätzlich als Special Art. */
+const albumCards = (st) => Object.keys(st.binder || {}).filter((k) => k[0] !== 's').length;
+// Eine Etage gilt als gesammelt, wenn jedes ihrer Sets komplett im Album liegt
+function floorSetsDone(st) {
+  const done = new Set(MSETS.filter((s) => setAlbumProgress(st, s.i).done).map((s) => s.i));
+  for (let f = 0; f <= 4; f++) { const l = MSETS.filter((s) => s.floor === f); if (l.length && l.every((s) => done.has(s.i))) return true; }
+  return false;
+}
 const albumSlots = () => CARDS.reduce((a, c) => a + (c.r === 'R' || c.r === 'M' ? 2 : 1), 0);
 const cnt = (k) => (st) => (st.ach && st.ach.c[k]) || 0;
 
@@ -69,6 +77,11 @@ export const ACHIEVEMENTS = [
   // Sammeln
   { id: 'album1', g: 'album', icon: '📖', name: 'Erste Seite', desc: 'Die erste Karte ins Sammelalbum gelegt', goal: 1, of: binderSize },
   { id: 'foil', g: 'album', icon: '🌟', name: 'Glanzstück', desc: 'Eine Foil-Karte ins Album gelegt', goal: 1, of: (st) => (Object.values(st.binder || {}).some((e) => e && e.foil) ? 1 : 0) },
+  { id: 'cards500', g: 'album', icon: '🗂️', name: 'Sammlung wächst', desc: '500 verschiedene Karten im Album', goal: 500, of: albumCards },
+  { id: 'cards2500', g: 'album', t: 2, icon: '🗃️', name: 'Archivar', desc: '2.500 verschiedene Karten im Album', goal: 2500, of: albumCards },
+  { id: 'set1', g: 'album', t: 2, icon: '🏅', name: 'Erstes komplettes Set', desc: 'Jede Karte eines Magic-Sets im Album', goal: 1, of: (st) => setProgress(st).sets },
+  { id: 'setfloor', g: 'album', t: 2, icon: '🏢', name: 'Etage gesammelt', desc: 'Alle Sets einer Etage komplett im Album', goal: 1, of: (st) => (floorSetsDone(st) ? 1 : 0) },
+  { id: 'set10', g: 'album', t: 3, icon: '🏆', name: 'Zehn Sets', desc: '10 Magic-Sets komplett im Album', goal: 10, of: (st) => setProgress(st).sets },
   { id: 'albumfull', g: 'album', t: 3, icon: '📚', name: 'Komplettes Album', desc: 'Jeden Album-Platz gefüllt, auch alle Special Arts', goal: albumSlots(), of: binderSize },
   // Schichtende
   { id: 'shift1', g: 'shift', icon: '🌙', name: 'Feierabend', desc: 'Die erste Schicht beendet', goal: 1, of: (st) => (st.perm && st.perm.shifts) || 0 },

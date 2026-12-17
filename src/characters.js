@@ -3,6 +3,7 @@
 // trotzdem freundlicher Cartoon-Stil.
 import * as THREE from 'three';
 import { toon, part, metal, plastic, roundBox } from './toon.js';
+import { skinRig } from './bake.js';
 
 const SKINS = [0xf6d1b5, 0xe8b48f, 0xc48a62, 0x8d5a3b, 0xf9dcc6, 0x6b4229];
 const HAIR = [0x3b2a20, 0xc9a04a, 0x9c3f27, 0x1f1b1a, 0x6c4a8f, 0x5b4636, 0xd9d4cc];
@@ -183,7 +184,8 @@ export function makePerson(opts = {}) {
 
   g.userData.rig = { legL, legR, armL, armR, head, body, carry, bodyY: 0.92, headY: 1.71 };
   g.userData.t = Math.random() * 10;
-  return castShadows(g);
+  castShadows(g);
+  return skinRig(g, [g, legL, legR, body, armL, armL.userData.fore, armR, armR.userData.fore, head], [carry]);
 }
 
 /** Regal-Roboter: Lager-Roboter mit Rädern, Greifarmen und Display-Gesicht. */
@@ -231,7 +233,8 @@ export function makeRobot() {
   const carry = new THREE.Group(); carry.position.set(0, 0.82, 0.05); g.add(carry);
   g.userData.rig = { body, bulb, armL, armR, carry, robot: true };
   g.userData.t = Math.random() * 10;
-  return castShadows(g);
+  castShadows(g);
+  return skinRig(g, [g, body, armL, armR], [carry, bulb]);
 }
 
 /** Animation: Laufen (moving) oder Arbeiten (working). */
@@ -254,7 +257,7 @@ export function animate(fig, dt, moving, working) {
     rig.armR.rotation.x = -0.75 - Math.sin(t) * 0.35;
     rig.armL.userData.fore.rotation.x = -0.7 + Math.sin(t * 1.3) * 0.25;
     rig.armR.userData.fore.rotation.x = -0.7 - Math.sin(t * 1.3) * 0.25;
-  } else if (rig.carry.children.length) {
+  } else if (rig.carrying || rig.carry.children.length) {
     rig.armL.rotation.x = -1.1;
     rig.armR.rotation.x = -1.1;
     rig.armL.userData.fore.rotation.x = rig.armR.userData.fore.rotation.x = -0.35;
@@ -266,4 +269,8 @@ export function animate(fig, dt, moving, working) {
   rig.body.position.y = rig.bodyY + (moving ? Math.abs(Math.sin(t)) * 0.04 : Math.sin(t * 0.5) * 0.01);
   rig.head.position.y = rig.headY + (moving ? Math.abs(Math.sin(t)) * 0.05 : Math.sin(t * 0.5) * 0.015);
   rig.head.rotation.z = working ? Math.sin(t * 0.5) * 0.08 : 0;
+  // Wartende Helfer schauen sich um (jeder in seinem eigenen Takt), beim Arbeiten blicken sie auf den Tisch
+  const seed = fig.userData.seed ?? (fig.userData.seed = Math.random() * 100);
+  const lookY = !moving && !working ? Math.sin(t * 0.37 + seed) * 0.55 * Math.max(0, Math.sin(t * 0.11 + seed * 2)) : 0;
+  rig.head.rotation.y += (lookY - rig.head.rotation.y) * Math.min(1, dt * 4);
 }

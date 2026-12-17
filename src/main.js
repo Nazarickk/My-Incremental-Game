@@ -8,16 +8,18 @@ import {
 import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
-import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
-import { setPackLook } from './packs.js';
+import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
+import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
+import { SHADOW_LAYER } from './bake.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
 import { makeHand } from './hand.js';
 import { makeVacuum, makeMechHand } from './tools.js';
 import { createBuildMode } from './build.js';
 import { createBelts } from './belts.js';
 import { makePerson, makeRobot, animate } from './characters.js';
+import { createAmbience } from './ambience.js';
 import { toon, part, roundBox } from './toon.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -25,15 +27,17 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
+import { initUiScale } from './uiscale.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
-import { probeCardImages, COL_NAMES, SET, CARDS } from './cards.js';
-import { BOOSTER_COLORS, GRADES, COLOR_HEX, COLOR_ICON, boosterOf, gradeOpen, boosterName, applyBooster, baseName } from './boosters.js';
+import { probeCardImages, SET, CARDS, MSETS } from './cards.js';
+import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
+import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
 import * as achUi from './achui.js';
-import { ensureCollection, albumMult, setProgress, SET_BONUS, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
+import { ensureCollection, albumMult, setProgress, setMult, SET_STEP, setAlbumProgress, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
@@ -80,6 +84,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d8, 3.0);
 const SUN_OFFSET = new THREE.Vector3(5, 12, 10);
 sun.castShadow = true;
+sun.shadow.camera.layers.enable(SHADOW_LAYER); // Schatten-Stellvertreter (bake.js) sieht nur die Sonne
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.03;
 scene.add(sun);
@@ -114,6 +119,7 @@ function followLights(p) {
   const key = sx + ',' + sz;
   if (key !== lastSnap) { lastSnap = key; renderer.shadowMap.needsUpdate = true; }
 }
+let amb = null; // Ambiente (ambience.js), entsteht nach der Welt
 function applyGfx() {
   gfx = GFX[gfxTier];
   hiQuality = gfx.ao;
@@ -137,6 +143,7 @@ function applyGfx() {
   renderer.setPixelRatio(gfx.pixel >= 1 ? Math.min(dpr, gfx.pixel) : Math.min(dpr, 1) * gfx.pixel);
   renderer.shadowMap.needsUpdate = true;
   setBumps(gfx.bump);
+  if (amb) amb.setTier(gfxTier);
 }
 let bumpsOn = true, worldBuilt = false;
 /** Relief-Texturen aller Materialien an- oder abschalten (Original merkt sich das Material selbst). */
@@ -196,6 +203,7 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+initUiScale();
 
 const world = buildWorld(scene);
 worldBuilt = true;
@@ -293,6 +301,10 @@ const nextName = () => floorLabel(Math.min(LAST_FLOOR, st.reached + 1));
 
 // ---------- Stationen (frei platzierbar) ----------
 const nav = new NavGrid();
+// Leben im Laden (ambience.js): Staub, Sonnenstrahlen, Straße, Banner, Ladenkatze, Verpackungsreste
+amb = createAmbience({ scene, world, nav });
+amb.setTier(gfxTier);
+world.hits.push(amb.catHit);
 const views = new Map(); // Stations-ID -> Modell
 let belts = null; // Förderbänder (belts.js), wird weiter unten angelegt
 let colliders = [];
@@ -864,21 +876,22 @@ const CHEATS = [
     ['25 Packs auf einmal', () => { toggleCheat(false); setTimeout(() => finishOpen(null, 25), 350); }],
   ])],
   ['Album (Set-Bonus)', [
-    ['Album bis auf 1 Karte füllen (letzte liegt im Inventar)', () => {
-      const missing = CARDS.filter((c) => !st.binder[c.id]);
+    ['Erstes Set der Etage bis auf 1 Karte füllen (letzte liegt im Inventar)', () => {
+      const missing = MSETS[FLOOR_SETS[0]].cards.map((id) => CARDS[id]).filter((c) => !st.binder[c.id]);
       if (!missing.length) return;
       const last = missing.pop();
       for (const c of missing) st.binder[c.id] = { foil: false, v: cardPrice(c.id, c.r), t: Date.now() };
       addToInventory(st, [{ id: last.id, r: last.r, foil: false, v: cardPrice(last.id, last.r) }]);
-      setWasDone = false; recompute();
+      setsWasDone = setProgress(st).sets; recompute();
     }],
-    ['Album leeren', () => { st.binder = {}; setWasDone = false; recompute(); }],
+    ['Album leeren', () => { st.binder = {}; setsWasDone = 0; recompute(); }],
   ]],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {
       for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
       recompute(); ensureStations(); syncAgents();
     }],
+    ['Volle Automatisierung aufbauen (alle Stationen + Bänder)', () => fullAutomation()],
     ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
     ['Alle Meilensteine erreichen', () => { for (const m of MILESTONES) if (!st.miles[m.id]) st.miles[m.id] = Date.now(); ui.refreshMenu(); }],
     ['Meilensteine zurücksetzen', () => { st.miles = {}; ui.refreshMenu(); }],
@@ -892,6 +905,43 @@ const CHEATS = [
     ['1 Std. vorspulen', () => fastForward(3600)],
   ]],
 ];
+/** Test: alles maximal ausbauen, alle Stationen aufstellen und mit Bändern verbinden (für Performance-Tests im Endspiel). */
+function fullAutomation() {
+  for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
+  recompute(); ensureStations();
+  for (const f of FURNITURE) {
+    const want = maxOf(f), lvl = st.levels[f.id] || 0;
+    if (want > lvl) { st.levels[f.id] = want; st.storage[f.type] = (st.storage[f.type] || 0) + want - lvl; }
+  }
+  for (const type of ['collector', 'table', 'grading']) {
+    while (st.storage[type] > 0) {
+      const spot = freeSpot(type);
+      if (!spot) break;
+      st.storage[type]--;
+      const s = newStation(st.nextId++, type, spot.x, spot.z, spot.rot);
+      st.stations.push(s); addView(s);
+    }
+  }
+  layoutChanged(); syncAgents(); fillNewStation();
+  const free = (b) => !b;
+  const tryBelt = (from, to) => { const p = belts.plan(from, to); if (p.problem) return false; belts.build(p); return true; };
+  const col = st.stations.filter((s) => s.type === 'collector'), tab = tables(), gr = gradings();
+  // Sammelstationen → Tische (jeder Tisch bekommt einen Zulauf)
+  for (const t of tab) {
+    if (belts.inBelts(t.id).length) continue;
+    for (const c of col) { const outs = belts.freeOuts(c.id); if (outs.some((k) => tryBelt({ kind: 'out', sid: c.id, port: k }, { kind: 'in', sid: t.id, port: 0 }))) break; }
+  }
+  // Tische → Grading (reihum), Grading → Schacht, übrige Tische → Schacht
+  tab.forEach((t, i) => {
+    if (!belts.freeOuts(t.id).length) return;
+    const g = gr[i % Math.max(1, gr.length)];
+    if (g && S.grading) for (const port of [0, 1]) if (!belts.inBelts(g.id).some((b) => b.to.port === port) && tryBelt({ kind: 'out', sid: t.id, port: 0 }, { kind: 'in', sid: g.id, port })) return;
+  });
+  const chuteFor = (sid) => { for (const p of belts.ports) if (free(belts.portBelt(p.i)) && tryBelt({ kind: 'out', sid, port: 0 }, { kind: 'chute', port: p.i })) return; };
+  for (const g of gr) if (belts.freeOuts(g.id).length) chuteFor(g.id);
+  for (const t of tab) if (belts.freeOuts(t.id).length) chuteFor(t.id);
+  st.money += 1e12;
+}
 function renderCheat() {
   const box = document.getElementById('cheat-list');
   box.innerHTML = '';
@@ -941,18 +991,20 @@ function toggleAlbum(which = false) {
     if (locked) document.exitPointerLock();
   } else if (started) requestLock();
 }
-let setWasDone = setProgress(st).done; // Set-Bonus: Meldung nur beim Komplettieren
+let setsWasDone = setProgress(st).sets; // Set-Bonus: Meldung nur beim Komplettieren eines Sets
 coll.initCollection({
   ctx: () => ({ st, S }),
   restart: () => restartSame(),
-  placed: () => {
+  placed: (key) => {
     recompute(); ui.sfx.drop(); doSave();
-    const done = setProgress(st).done;
-    if (done && !setWasDone) {
-      ui.toast(`🏆 Set komplett! Jede Karte von „${SET.name}“ liegt im Album: Schacht-Erlös ×${SET_BONUS}`, 'good', 8000);
-      ui.banner('🏆 Set komplett!', `Schacht-Erlös ×${SET_BONUS}`);
+    const sets = setProgress(st).sets;
+    if (sets > setsWasDone) {
+      const c = CARDS[parseInt(String(key).replace(/^s/, ''), 10)];
+      const name = c ? MSETS[c.set].name : 'Ein Set';
+      ui.toast(`🏆 Set komplett! Jede Karte von „${name}“ liegt im Album: Schacht-Erlös +${Math.round(SET_STEP * 100)} % (jetzt ×${String(Math.round(setMult(st) * 10) / 10).replace('.', ',')})`, 'good', 8000);
+      ui.banner('🏆 Set komplett!', `${name} · ${sets} von ${MSETS.length} Sets`);
     }
-    setWasDone = done;
+    setsWasDone = sets;
   },
   switchTo: (w) => toggleAlbum(w),
   closeAlbum: () => toggleAlbum(false),
@@ -1440,6 +1492,8 @@ function promptFor(t) {
     }
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
+    case 'cat':
+      return amb.catState === 'sleep' ? 'Ladenkatze (schläft) · Klick: streicheln' : 'Ladenkatze · Klick: streicheln';
     case 'door':
       if (st.reached > FLOOR || FLOOR > 0) return 'Klick: Treppenhaus – Etage wählen';
       return `Treppe zum ${nextName()} – öffnet bei ${sharePct()} (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere())))} Packs fehlen)`;
@@ -1452,6 +1506,11 @@ function promptFor(t) {
   }
 }
 
+/** Aufgerissene Hülle fällt auf den Boden (nur Optik, wird nicht gespeichert). */
+function dropWrapper(x, z, h) {
+  const look = h && Array.isArray(h.look) && h.look.length ? h.look[h.look.length - 1][0] : Math.floor(Math.random() * 30);
+  amb.litter(x + (Math.random() - 0.5) * 0.7, z + (Math.random() - 0.5) * 0.7, Math.floor(look / 3));
+}
 /** Packs in der Hand aufreißen: so viele, wie Hände/Messer/Greifarme gleichzeitig schaffen. */
 function ripInHand(fromHold = false) {
   const h = st.hands;
@@ -1464,19 +1523,22 @@ function ripInHand(fromHold = false) {
   if (S.mech && !st.inProgress.some((e) => e.mech)) {
     const n = Math.min(S.mechCap, h.n, room);
     room -= n;
+    const set = heldSet(h);
     h.n -= n; dropLook(h, n);
-    st.inProgress.push({ t: S.mechTime, n, mech: true });
+    st.inProgress.push({ t: S.mechTime, n, mech: true, set });
     ripped = true;
   }
   let slots = S.parallel - st.inProgress.filter((e) => !e.mech).length;
   while (slots-- > 0 && h.n > 0 && room > 0) {
     const n = Math.min(S.packsPerRip, h.n, room);
     room -= n;
+    const set = heldSet(h);
     h.n -= n; dropLook(h, n);
-    st.inProgress.push({ t: S.openTime, n });
+    st.inProgress.push({ t: S.openTime, n, set });
     ripped = true;
   }
   if (!ripped) return false;
+  dropWrapper(player.pos.x - Math.sin(player.yaw) * 0.6, player.pos.z - Math.cos(player.yaw) * 0.6, h);
   if (!h.n) clearHands();
   if (!quiet) ui.sfx.rip(comboN);
   return true;
@@ -1499,6 +1561,12 @@ function addLook(h, tiles, n) {
     const [a, b] = h.look.splice(0, 2);
     h.look.unshift([a[1] >= b[1] ? a[0] : b[0], a[1] + b[1]]);
   }
+}
+/** Magic-Set des obersten Packs in der Hand (Index in MSETS) oder null, wenn unbekannt. */
+function heldSet(h) {
+  if (!Array.isArray(h.look) || !h.look.length) return null;
+  const si = Math.floor(h.look[h.look.length - 1][0] / VARIANTS) % FLOOR_SETS.length;
+  return FLOOR_SETS[si] ?? null;
 }
 /** n Packs oben vom Stapel in der Hand nehmen (die zuletzt gegriffenen werden zuerst aufgerissen). */
 function dropLook(h, n) {
@@ -1617,6 +1685,12 @@ function interact(fromHold = false) {
     case 'terminal':
       if (!fromHold) toggleMenu(true);
       return false;
+    case 'cat':
+      if (fromHold) return false;
+      if (amb.petCat()) ui.sfx.meow();
+      ui.sfx.purr();
+      for (let i = 0; i < 3; i++) setTimeout(() => ui.floatText('❤', window.innerWidth / 2 + (Math.random() - 0.5) * 60, window.innerHeight / 2 - 30 - i * 14, 'pack'), i * 180);
+      return false;
     case 'door':
       if (fromHold) return false;
       if (st.reached > FLOOR || FLOOR > 0) { ui.openTab('etagen'); toggleMenu(true); } else ui.toast(promptFor(t));
@@ -1717,8 +1791,10 @@ function bigMoment(tier) {
 }
 
 /** `n` Packs fertig geöffnet. Spieler-Karten (table = null) gehen in die Kartentasche, NPC-Karten in die Tisch-Ablage. */
-function finishOpen(table, n = 1) {
+function finishOpen(table, n = 1, packSet = null) {
   const byPlayer = !table;
+  // Set des Packs: aus der Hand bekannt (Regal, von dem es kam), bei Öffnern am Tisch zufällig eins der Etage
+  const withSet = (o) => (packSet != null && FLOOR_SETS.includes(packSet) ? { ...o, packSet } : o);
   let shown = null;
   const all = [];
   let god = false;
@@ -1736,13 +1812,13 @@ function finishOpen(table, n = 1) {
     // Glücksdruck: nach pityAt() Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
     const forced = byPlayer && (st.dry || 0) >= pityAt();
     const base = lucky ? luckyStats(S) : S;
-    let cards = openPack(forced ? { ...base, mythic: 1 } : base);
+    let cards = openPack(withSet(forced ? { ...base, mythic: 1 } : base));
     if (forceTier === 'multi' && i === 0) {
       const hits = (c) => c.filter((x) => x.r === 'R' || x.r === 'M' || x.r === 'S').length;
-      for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack({ ...S, bonusHit: 0.3 });
+      for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack(withSet({ ...S, bonusHit: 0.3 }));
     } else if (forceTier != null && i === 0) {
       const boost = [{ foil: 0, special: 0, mythic: 0, extraRare: 0, bonusHit: 0, godPack: 0 }, { foil: 0.5, extraRare: 0.5 }, { mythic: 1 }, { mythic: 1, foil: 0.9 }, { special: 1 }, { godPack: 1, special: 0.2 }][forceTier];
-      for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack({ ...S, ...boost });
+      for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack(withSet({ ...S, ...boost }));
     }
     if (byPlayer) {
       if (cards.some((c) => c.r === 'M' || c.r === 'S')) { if (forced) pityHit = true; st.dry = 0; } else st.dry = (st.dry || 0) + 1;
@@ -1795,7 +1871,8 @@ function finishOpen(table, n = 1) {
   }
   if (quiet) return;
   if (packs > n && byPlayer) ui.floatText(`+${packs - n} Bonus-Pack!`, window.innerWidth / 2, window.innerHeight / 2 - 80, 'pack');
-  if (god && !byPlayer) { ui.banner('GÖTTERPACK!', 'Jede Karte in diesem Pack ist Rare oder besser.'); ui.sfx.mythic(); }
+  // Helfer-Öffnungen: Rückmeldungen gedrosselt, sonst kommen bei voller Automatisierung Dutzende Banner, Töne und Partikel pro Sekunde
+  if (god && !byPlayer) { if (gate('godBanner', 20)) { ui.banner('GÖTTERPACK!', 'Jede Karte in diesem Pack ist Rare oder besser.'); ui.sfx.mythic(); } }
   else if (god) ui.toast('GÖTTERPACK! Jede Karte ist Rare oder besser.', 'good');
   if (byPlayer) {
     // Combo: Packs kurz hintereinander
@@ -1823,12 +1900,12 @@ function finishOpen(table, n = 1) {
     const other = [...fresh].filter((c) => !shown.includes(c));
     if (other.length) msgs.push(`Neue Karte: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''} · ins Album über Inventar [I]`);
     if (msgs.length) ui.toast(msgs.join(' · '), good ? 'good' : '');
-  } else if (diverted.length) ui.toast(`Helfer legen neue Karte beiseite: ${cardName(diverted.slice().sort((a, b) => b.v - a.v)[0])}${diverted.length > 1 ? ` (+${diverted.length - 1})` : ''} · Inventar [I]`);
-  else {
+  } else if (diverted.length) { if (gate('diverted', 2)) ui.toast(`Helfer legen neue Karte beiseite: ${cardName(diverted.slice().sort((a, b) => b.v - a.v)[0])}${diverted.length > 1 ? ` (+${diverted.length - 1})` : ''} · Inventar [I]`); }
+  else if (gate('fx' + table.id, 0.15)) {
     const p = stationPoint(table, [0.2, 0.2], 1.3);
     for (const c of all.slice(0, 8)) burstCard(p, COLORS[c.c].hex);
     const best = all.reduce((a, b) => (b.v > a.v ? b : a));
-    if (best.r === 'M' || best.r === 'S') {
+    if ((best.r === 'M' || best.r === 'S') && gate('rare' + table.id, 0.6)) {
       const [x, y] = screenOf(views.get(table.id).group, 1.5);
       ui.floatText(best.r === 'S' ? 'SPECIAL ART!' : 'Mythic!', x, y, 'big');
       ui.sfx.rare();
@@ -1836,38 +1913,51 @@ function finishOpen(table, n = 1) {
   }
 }
 
+/** Höchstens einmal pro sec Sekunden (je Schlüssel): für Töne und Effekte, die sehr oft ausgelöst werden können. */
+const gateAt = new Map();
+function gate(key, sec) {
+  const now = performance.now();
+  if ((gateAt.get(key) || 0) > now) return false;
+  gateAt.set(key, now + sec * 1000);
+  return true;
+}
+
 // ---------- Partikel ----------
 const particles = makeParticleSystem();
 function makeParticleSystem() {
-  const geo = new THREE.PlaneGeometry(0.1, 0.14);
+  // Alle Partikel (Karten, Münzen) in einem InstancedMesh: ein Draw-Call statt einer pro Partikel
+  const MAX = 300;
+  const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.1, 0.14), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), MAX);
+  im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+  im.count = 0; im.frustumCulled = false; im.raycast = () => {};
+  scene.add(im);
   const pool = [];
-  const mats = new Map();
-  const mat = (hex) => {
-    if (!mats.has(hex)) mats.set(hex, new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide }));
-    return mats.get(hex);
-  };
+  const col = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
   return {
     spawn(pos, hex, vel, life = 1, size = 1) {
-      let p = pool.find((q) => !q.alive);
-      if (!p) {
-        if (pool.length >= 300) return;
-        p = { m: new THREE.Mesh(geo, mat(hex)), v: new THREE.Vector3(), alive: false };
-        scene.add(p.m); pool.push(p);
-      }
-      p.m.material = mat(hex);
-      p.m.position.copy(pos); p.v.copy(vel);
-      p.life = life; p.age = 0; p.size = size; p.alive = true; p.m.visible = true;
+      if (pool.length >= MAX) return;
+      pool.push({ p: pos.clone(), v: vel.clone(), hex, life, age: 0, size, rx: 0, ry: 0 });
     },
     update(dt) {
-      for (const p of pool) {
-        if (!p.alive) continue;
+      let k = 0;
+      for (let i = 0; i < pool.length; i++) {
+        const p = pool[i];
         p.age += dt;
-        if (p.age > p.life) { p.alive = false; p.m.visible = false; continue; }
+        if (p.age > p.life) continue;
         p.v.y -= 5 * dt;
-        p.m.position.addScaledVector(p.v, dt);
-        p.m.rotation.x += dt * 6; p.m.rotation.y += dt * 4;
-        p.m.scale.setScalar(p.size * Math.min(1, (1 - p.age / p.life) * 2));
+        p.p.addScaledVector(p.v, dt);
+        p.rx += dt * 6; p.ry += dt * 4;
+        q.setFromEuler(e.set(p.rx, p.ry, 0));
+        m4.compose(p.p, q, sc.setScalar(p.size * Math.min(1, (1 - p.age / p.life) * 2)));
+        im.setMatrixAt(k, m4);
+        im.setColorAt(k, col.setHex(p.hex));
+        pool[k++] = p;
       }
+      pool.length = k;
+      if (!k && !im.count) return;
+      im.count = k;
+      im.instanceMatrix.needsUpdate = true;
+      im.instanceColor.needsUpdate = true;
     },
   };
 }
@@ -1890,19 +1980,52 @@ const SEATED = { opener: true, grader: true };
 const agentHitGeo = new THREE.BoxGeometry(0.8, 1.9, 0.8);
 const agentHitMat = new THREE.MeshBasicMaterial();
 
+// Getragene Packs aller Helfer: ein gemeinsames InstancedMesh (siehe updateCarried), getragene Karten: ein Quader je Helfer
+const CARRY_MAX = 600;
+const carried = makePackInstances(CARRY_MAX);
+scene.add(carried);
+const cardBlockGeo = new THREE.BoxGeometry(0.12, 1, 0.17);
+const cardBlockMat = { raw: toon(0xfffdf5), graded: toon(0xd8ffd0) };
 function setCarry(agent, kind, n, look = agent.look) {
-  const c = agent.fig.userData.rig.carry;
+  const rig = agent.fig.userData.rig;
+  const c = rig.carry;
   while (c.children.length) c.remove(c.children[0]);
+  agent.carryTiles = null;
+  rig.carrying = false;
   if (!n) return;
+  rig.carrying = true;
   if (kind === 'packs') {
-    for (let i = 0; i < Math.min(6, n); i++) {
-      const p = new THREE.Mesh(packGeo, look && look.length ? packMaterial(look[i % look.length]) : packMaterial(i));
-      p.rotation.x = -Math.PI / 2; p.position.y = i * 0.037; c.add(p);
-    }
+    const k = Math.min(6, n);
+    agent.carryTiles = [];
+    for (let i = 0; i < k; i++) agent.carryTiles.push(look && look.length ? look[i % look.length] : i);
   } else {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, Math.min(0.2, 0.01 + n * 0.002), 0.17), toon(kind === 'graded' ? 0xd8ffd0 : 0xfffdf5));
+    const b = new THREE.Mesh(cardBlockGeo, kind === 'graded' ? cardBlockMat.graded : cardBlockMat.raw);
+    b.scale.y = Math.min(0.2, 0.01 + n * 0.002);
+    b.castShadow = true;
     c.add(b);
   }
+}
+const _cm = new THREE.Matrix4(), _cl = new THREE.Matrix4(), _crx = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+/** Getragene Packs an die Hände der Helfer setzen (einmal pro Bild). */
+function updateCarried() {
+  const tile = carried.geometry.attributes.aTile;
+  const nTiles = packMaterialCount();
+  let k = 0;
+  for (const a of agents) {
+    const t = a.carryTiles;
+    if (!t || !a.fig.visible) continue;
+    const c = a.fig.userData.rig.carry;
+    c.updateWorldMatrix(true, false);
+    for (let i = 0; i < t.length && k < CARRY_MAX; i++, k++) {
+      _cl.makeTranslation(0, i * 0.037, 0).multiply(_crx);
+      carried.setMatrixAt(k, _cm.multiplyMatrices(c.matrixWorld, _cl));
+      tile.setX(k, t[i] % nTiles);
+    }
+  }
+  if (k === 0 && carried.count === 0) return;
+  carried.count = k;
+  carried.instanceMatrix.needsUpdate = true;
+  tile.needsUpdate = true;
 }
 
 const assigned = (kind, sid) => agents.filter((b) => b.kind === kind && st.crew[kind][b.slot] === sid);
@@ -2072,17 +2195,18 @@ function faceTowards(fig, x, z) {
 
 function step(a, dt) {
   const speed = (a.kind === 'robot' ? 2.6 * S.robotSpeed : 2.0) * S.npcSpeed;
-  if (a.path.length) {
-    const p = a.path[0];
+  if (!a.path.length) return false;
+  // Übrige Strecke läuft am nächsten Wegpunkt weiter (sonst schafft ein schneller Helfer höchstens einen Wegpunkt pro Bild)
+  let mv = speed * dt, p = null;
+  while (a.path.length && mv > 0) {
+    p = a.path[0];
     tmpV.set(p.x - a.fig.position.x, 0, p.z - a.fig.position.z);
     const d = tmpV.length();
-    const mv = speed * dt;
-    if (d <= mv) { a.fig.position.x = p.x; a.fig.position.z = p.z; a.path.shift(); if (!a.path.length) a.goalFn = null; }
-    else { a.fig.position.addScaledVector(tmpV, mv / d); }
-    if (!quiet) faceTowards(a.fig, p.x, p.z);
-    return true;
+    if (d <= mv) { a.fig.position.x = p.x; a.fig.position.z = p.z; a.path.shift(); mv -= d; if (!a.path.length) a.goalFn = null; }
+    else { a.fig.position.addScaledVector(tmpV, mv / d); mv = 0; }
   }
-  return false;
+  if (!quiet && p) faceTowards(a.fig, p.x, p.z);
+  return true;
 }
 
 /** Ist der Helfer an seinem Stammplatz? Sonst hinlaufen. */
@@ -2139,7 +2263,7 @@ function think(a, dt) {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed * S.openerSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet) ui.sfx.ripAt(own); }
+        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) { ui.sfx.ripAt(own); if (gate('wrap' + own.id, 0.6)) dropWrapper(own.x + (Math.random() - 0.5) * 2.4, own.z + (Math.random() - 0.5) * 2.4); } }
         return;
       }
       if (!atHome(a)) return;
@@ -2157,7 +2281,7 @@ function think(a, dt) {
         if (a.work <= 0) {
           a.working = false;
           gradeBatch(own, a.batch);
-          if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; ui.sfx.stampAt(own); }
+          if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; if (gate('stamp' + own.id, 0.12)) ui.sfx.stampAt(own); }
         }
         return;
       }
@@ -2318,7 +2442,7 @@ function simulate(dt) {
   for (let i = st.inProgress.length - 1; i >= 0; i--) {
     const e = st.inProgress[i];
     e.t -= dt;
-    if (e.t <= 0) { st.inProgress.splice(i, 1); finishOpen(null, e.n); }
+    if (e.t <= 0) { st.inProgress.splice(i, 1); finishOpen(null, e.n, e.set); }
   }
   // Automatik-Hand: reißt Packs in der Hand selbst auf
   if (S.autoOpen && st.hands.kind === 'packs' && !st.inProgress.some((e) => e.mech)) ripInHand(true);
@@ -2328,7 +2452,7 @@ function simulate(dt) {
   cleanLowerFloors(dt);
   floorCheck -= dt;
   if (floorCheck <= 0) {
-    floorCheck = 0.5;
+    floorCheck = quiet ? 2 : 0.5; // beim Aufholen seltener prüfen (zählt alle Regale aller Etagen)
     leftHere = floorLeft(st, FLOOR);
     if (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= S.unlockShare) unlockFloor(st.reached + 1);
     stairsCheck();
@@ -2377,7 +2501,7 @@ function unlockFloor(f) {
   ui.refreshMenu();
   if (quiet) return;
   ui.sfx.unlock();
-  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs ${FLOORS[f].booster} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!`);
+  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs aus ${floorSetsLabel(f)} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!`);
   doSave();
 }
 const fullShelvesOf = (f) => Array.from({ length: 2 * FLOORS[f].cols * (1 + 2 * FLOORS[f].doubles) }, (_, i) => shelfCap(f, i));
@@ -2408,40 +2532,58 @@ function restartSame() {
 probeCardImages(restartSame);
 
 // ---------- Booster-Sorten (boosters.js) ----------
-/** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Farben und Qualitätsstufen. */
+/** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Sets und Qualitätsstufen. */
 function boosterInfo() {
   const sel = boosterOf(st, FLOOR);
   return {
-    floor: FLOORS[FLOOR].name, sel, name: boosterName(FLOOR, sel, COL_NAMES),
-    colors: BOOSTER_COLORS.map((c) => ({ id: c, name: c === 'alle' ? 'Gemischt' : COL_NAMES[c === 'farblos' ? 'neutral' : c] })),
-    grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: boosterName(FLOOR, { col: sel.col, grade: g.id }, COL_NAMES).split(' · ')[0] })),
+    floor: FLOORS[FLOOR].name, sel, name: boosterName(FLOOR, sel),
+    sets: boosterSets(FLOOR).map((code) => {
+      if (code === 'alle') return { id: code, name: 'Gemischt', sub: 'jedes Regal sein Set', hex: '#c9b6ff' };
+      const m = MSETS.find((x) => x.code === code);
+      const p = setAlbumProgress(st, m.i);
+      return { id: code, name: m.name, sub: `${m.year} · ${p.have}/${p.total} im Album`, hex: setHex(code), done: p.done };
+    }),
+    grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: GRADES[g.id].name })),
     opened: st.stats.opened || 0,
   };
 }
+// Artwork der Packungen kommt nach und nach von Scryfall: gesammelt neu zeichnen und die Regal-Atlanten nachziehen
+let artTimer = 0;
+onPackArt(() => {
+  clearTimeout(artTimer);
+  artTimer = setTimeout(() => { redrawPacks(); refreshPackAtlases(); }, 400);
+});
 /** Gewählte Booster-Sorte der Etage auf alle Packungen drucken (Regale, Hand, Tische, Roboter). */
 function applyPackLook() {
   const sel = boosterOf(st, FLOOR);
-  const col = sel.col === 'alle' ? null : sel.col;
-  const changed = setPackLook({ label: baseName(FLOOR).toUpperCase(), grade: sel.grade, col, colHex: col ? COLOR_HEX[col] : null, colIcon: col ? COLOR_ICON[col] : '' });
+  const si = sel.set === 'alle' ? null : FLOOR_SETS.findIndex((i) => MSETS[i].code === sel.set);
+  const changed = setPackLook({ grade: sel.grade, set: si != null && si >= 0 ? si : null });
   if (changed) refreshPackAtlases();
 }
 function setBooster(sel) {
   const cur = boosterOf(st, FLOOR);
-  const next = { col: sel.col ?? cur.col, grade: sel.grade ?? cur.grade };
-  if (!BOOSTER_COLORS.includes(next.col) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
+  const next = { set: sel.set ?? cur.set, grade: sel.grade ?? cur.grade };
+  if (!boosterSets(FLOOR).includes(next.set) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
   st.booster = { ...(st.booster || {}), [FLOOR]: next };
   recompute();
   applyPackLook();
   ui.sfx.grab();
-  ui.toast(`Ab jetzt: ${boosterName(FLOOR, next, COL_NAMES)}`, 'good');
+  ui.toast(`Ab jetzt: ${boosterName(FLOOR, next)}`, 'good');
   doSave();
   ui.renderMenu(st);
 }
 
+/** Kurzbeschreibung der Sets einer Etage, z. B. „10 Magic-Sets 2020–2021“. */
+function floorSetsLabel(f) {
+  const l = setsOfFloor(f).map((i) => MSETS[i]);
+  if (!l.length) return FLOORS[f].booster;
+  const y0 = l[0].year, y1 = l[l.length - 1].year;
+  return `${l.length} Magic-Sets ${y0 === y1 ? y0 : `${y0}–${y1}`}`;
+}
 /** Übersicht für den Reiter „Stockwerke“. */
 function floorInfo() {
   return FLOORS.map((fl, f) => ({
-    f, name: fl.name, booster: fl.booster, packs: fl.packs, value: fl.value,
+    f, name: fl.name, booster: floorSetsLabel(f), packs: fl.packs, value: fl.value,
     open: f <= st.reached, here: f === FLOOR,
     left: f <= st.reached ? (f === FLOOR ? leftHere : floorLeft(st, f)) : fl.packs,
   })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won, lead: leadNow ? floorLabel(st.reached + 1) : '' }]);
@@ -2474,7 +2616,7 @@ function updateWorldVisuals(dt) {
   const t = performance.now() / 1000;
   labelTimer -= dt;
   const labels = labelTimer <= 0;
-  if (labels) labelTimer = 0.2;
+  if (labels) labelTimer = 0.4; // Schilder neu malen kostet (Canvas + Textur hochladen), 2,5-mal pro Sekunde reicht
   for (const s of st.stations) {
     const v = views.get(s.id);
     if (!v) continue;
@@ -2524,23 +2666,6 @@ function updateWorldVisuals(dt) {
   }
 }
 
-// ---------- Aufholen (Hintergrund / Offline) ----------
-function catchUp(seconds) {
-  if (seconds < 2) return;
-  const capped = Math.min(seconds, S.offlineHours * 3600);
-  const before = { money: st.money, opened: st.stats.opened };
-  quiet = true;
-  // Höchstens so viele Schritte wie für 12 Stunden, damit 24 Stunden das Laden nicht doppelt so lang machen
-  const stepDt = Math.max(0.25, capped / 172800);
-  for (let t = 0; t < capped; t += stepDt) simulate(stepDt);
-  quiet = false;
-  for (const a of agents) setCarry(a, a.kind === 'robot' ? 'packs' : 'raw', a.kind === 'grader' ? a.carryCards.n : a.carry);
-  vacuumAcc = 0;
-  const dm = st.money - before.money, dp = st.stats.opened - before.opened;
-  const cut = seconds > capped + 60 ? ` (nur die ersten ${fmtInt(S.offlineHours)} Stunden zählen)` : '';
-  if (dm > 0.01 || dp > 0) ui.toast(`Während du weg warst: +${fmtMoney(dm)}, ${fmtInt(dp)} Packs geöffnet${cut}`, 'good');
-}
-
 // ---------- Start ----------
 applyRemoved();
 syncScrapped();
@@ -2553,18 +2678,14 @@ quiet = false;
 // Helfer stehen nach dem Laden direkt an ihrem Platz
 for (const a of agents) { const h = homeOf(a); a.path = []; a.goalFn = null; a.fig.position.set(h.x, 0, h.z); }
 world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
-if (st.t && agents.length) catchUp((Date.now() - st.t) / 1000);
 delete st.t;
 if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
 
-let hiddenAt = null;
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = performance.now(); doSave(); }
-  else if (hiddenAt != null) { catchUp((performance.now() - hiddenAt) / 1000); hiddenAt = null; }
-});
+// Kein Offline-Ertrag (Marius): im Hintergrund oder geschlossen ruht der Laden
+document.addEventListener('visibilitychange', () => { if (document.hidden) doSave(); });
 window.addEventListener('beforeunload', () => { if (!resetting) doSave(); });
 setInterval(() => { if (!resetting) doSave(); }, 5000);
-if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${FLOORS[FLOOR].booster} · ${fmtInt(leftHere)} Packs`, 'good');
+if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${floorSetsLabel(FLOOR)} · ${fmtInt(leftHere)} Packs`, 'good');
 
 // ---------- Grafik automatisch anpassen ----------
 // Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 45 Bildern pro Sekunde oder ruckelt es,
@@ -2602,6 +2723,7 @@ let last = performance.now();
 let menuTimer = 0;
 let floatTimer = 0;
 let shadowTick = 0;
+let hudTimer = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -2611,6 +2733,8 @@ function frame(now) {
   if (started) audio.setListener(player.pos.x, player.pos.z, player.yaw);
   particles.update(dt);
   updateWorldVisuals(dt);
+  amb.update(dt, camera.position, player.pos, renderer.getPixelRatio());
+  updateCarried();
   updateViewmodel(dt, moving);
 
   if (started && !menuOpen) {
@@ -2641,7 +2765,9 @@ function frame(now) {
     }
   } else ui.setPrompt('');
   ray.far = S.reach;
-  ui.updateHud(st, S, { bag: bagUsed(), left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
+  // HUD-Texte 10-mal pro Sekunde reichen (Geld ändert sich sonst jedes Bild und zwingt den Browser zum Neusetzen)
+  hudTimer -= dt;
+  if (hudTimer <= 0) { hudTimer = 0.1; ui.updateHud(st, S, { bag: bagUsed(), left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null }); }
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (achOpen) achUi.render(st); else if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
   milesTick(dt);
@@ -2664,4 +2790,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

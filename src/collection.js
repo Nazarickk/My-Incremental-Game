@@ -1,9 +1,10 @@
 // Oberfläche für Inventar [I] und Sammelalbum [K].
 // Logik (Einlegen, Zurückhalten, Bonus) liegt in inventory.js.
-import { CARDS, RARITY_NAMES, COL_NAMES, OWN, SET, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
+import { CARDS, MSETS, RARITY_NAMES, COL_NAMES, OWN, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
+import { FLOOR_SETS } from './mtgsets.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
-import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, SET_BONUS } from './inventory.js';
+import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
@@ -27,34 +28,54 @@ function place(key, sfx) {
 }
 
 // ---------- Sammelalbum ----------
+// Pro Magic-Set eine Album-Seite. Das Album wächst mit: Es zeigt die Sets deiner Etage und jedes Set,
+// aus dem du schon eine Karte gezogen hast. Jede Karte hat genau einen Platz (plus Special Art).
 const ALBUM_TABS = [
   { id: 'alle', name: 'Alle', f: () => true },
+  { id: 'fehlt', name: 'Fehlt noch', missing: true, f: () => true },
   { id: 'licht', name: COL_NAMES.licht, f: (c) => c.cols.length === 1 && c.cols[0] === 'licht' },
   { id: 'flut', name: COL_NAMES.flut, f: (c) => c.cols.length === 1 && c.cols[0] === 'flut' },
   { id: 'schatten', name: COL_NAMES.schatten, f: (c) => c.cols.length === 1 && c.cols[0] === 'schatten' },
   { id: 'glut', name: COL_NAMES.glut, f: (c) => c.cols.length === 1 && c.cols[0] === 'glut' },
   { id: 'hain', name: COL_NAMES.hain, f: (c) => c.cols.length === 1 && c.cols[0] === 'hain' },
   { id: 'multi', name: 'Mehrfarbig & Farblos', f: (c) => c.cols.length !== 1 },
-  ...(OWN ? [] : [{ id: 'cmdr', name: 'Commander', f: (c) => c.cmdr }]),
   { id: 'special', name: 'Special Art', special: true, f: (c) => c.r === 'R' || c.r === 'M' },
 ];
 let albumTab = 'alle';
+let albumSet = null; // Index in MSETS
 let sfxRef = null;
+
+/** Sets, die das Album zeigt: Sets dieser Etage und alle, aus denen schon eine Karte gesehen oder eingelegt wurde. */
+function visibleSets(st) {
+  const vis = new Set(FLOOR_SETS);
+  for (const src of [st.album || {}, st.binder || {}]) {
+    for (const k of Object.keys(src)) {
+      const c = CARDS[parseInt(k[0] === 's' ? k.slice(1) : k, 10)];
+      if (c) vis.add(c.set);
+    }
+  }
+  return [...vis].sort((a, b) => a - b);
+}
 
 /** ctx: () => { st, S }, placed: nach dem Einlegen (Bonus neu rechnen, speichern), switchTo: 'album' | 'inv' */
 export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sfx, restart }) {
   getCtx = ctx; onPlaced = placed; onSwitch = switchTo; sfxRef = sfx;
   $('album-close').onclick = closeAlbum;
-  $('album-title').textContent = `Sammelalbum – ${SET.name}`;
   const sw = $('album-set');
-  sw.textContent = OWN ? 'Motive: eigene · zu Deckbibliothek wechseln' : 'Motive: Deckbibliothek · zu eigenen wechseln';
-  sw.onclick = () => { // Set wechseln: Spiel mit gleichem Spielstand neu starten
-    try { localStorage.setItem(CARDSET_KEY, OWN ? 'decks' : 'eigene'); } catch (e) { /* egal */ }
+  sw.textContent = OWN ? 'Bilder: eigene Motive · zu Kartenbildern wechseln' : 'Bilder: Scryfall · zu eigenen Motiven wechseln';
+  sw.title = 'Kartenbilder kommen von Scryfall und brauchen Internet. Ohne Netz zeigt jede Karte eines unserer eigenen Motive. Die Sammlung bleibt dieselbe.';
+  sw.onclick = () => { // Bilder wechseln: Spiel mit gleichem Spielstand neu starten
+    try { localStorage.setItem(CARDSET_KEY, OWN ? 'scryfall' : 'eigene'); } catch (e) { /* egal */ }
     restart();
   };
   $('album-to-inv').onclick = () => onSwitch('inv');
   $('album-zoom').onclick = () => $('album-zoom').classList.remove('show');
   const tabs = $('album-tabs');
+  const pick = document.createElement('select');
+  pick.id = 'album-pick';
+  pick.title = 'Album-Seite: ein Magic-Set';
+  pick.onchange = () => { albumSet = +pick.value; renderAlbum(); };
+  tabs.appendChild(pick);
   for (const t of ALBUM_TABS) {
     const b = document.createElement('button');
     b.textContent = t.name; b.dataset.tab = t.id;
@@ -82,39 +103,60 @@ function bestInvKey(st, slot) {
   return null;
 }
 
+const mult = (v) => `×${String(Math.round(v * 10) / 10).replace('.', ',')}`;
+
 function renderAlbum() {
   const { st } = getCtx();
   const binder = st.binder;
   const tab = ALBUM_TABS.find((t) => t.id === albumTab);
-  for (const b of $('album-tabs').children) b.classList.toggle('on', b.dataset.tab === albumTab);
-  const found = CARDS.filter((c) => binder[c.id]).length;
-  const specials = CARDS.filter((c) => binder[`s${c.id}`]).length;
-  const specialTotal = CARDS.filter((c) => c.r === 'R' || c.r === 'M').length;
-  $('album-count').textContent = `${found} / ${CARDS.length} Karten · ${specials} / ${specialTotal} Special Arts`;
-  const sp = setProgress(st);
-  const cardPart = albumMult(st) / (sp.done ? SET_BONUS : 1) - 1;
+  for (const b of $('album-tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === albumTab);
+  // Set-Auswahl: sichtbare Sets mit Fortschritt; Sets mit Karten fürs Album im Inventar sind markiert
+  const vis = visibleSets(st);
+  if (albumSet == null || !vis.includes(albumSet)) albumSet = FLOOR_SETS[0] ?? vis[0] ?? 0;
+  const readySets = new Set(inventoryList(st).filter((e) => albumWants(st, e.key)).map((e) => CARDS[e.id].set));
+  const pick = $('album-pick');
+  pick.innerHTML = '';
+  for (const si of vis) {
+    const m = MSETS[si];
+    const p = setAlbumProgress(st, si);
+    const o = document.createElement('option');
+    o.value = si;
+    o.textContent = `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}`;
+    if (si === albumSet) o.selected = true;
+    pick.appendChild(o);
+  }
+  const m = MSETS[albumSet];
+  $('album-title').textContent = `Sammelalbum – ${m.name}`;
+  const sp = setAlbumProgress(st, albumSet);
+  const all = setProgress(st);
+  $('album-count').textContent = `${sp.have} / ${sp.total} Karten · ${sp.specials} / ${sp.specialTotal} Special Arts`;
+  $('album-count').title = `Ganzes Album: ${all.have} / ${all.total} Karten aus ${MSETS.length} Sets (${vis.length} entdeckt)`;
+  const cardPart = albumMult(st) / setMult(st) - 1;
   $('album-bonus').textContent = `Album-Bonus ${pct(cardPart)} Schacht-Erlös`;
   const sb = $('album-setbonus');
   sb.classList.toggle('done', sp.done);
-  sb.textContent = sp.done ? `🏆 Set komplett: Schacht-Erlös ×${SET_BONUS}` : `Set-Bonus ×${SET_BONUS}: noch ${sp.total - sp.have === 1 ? "1 Karte" : `${fmtInt(sp.total - sp.have)} Karten`}`;
-  sb.title = sp.done
-    ? `Jede Karte von „${SET.name}“ liegt im Album. Der Schacht-Erlös ist dafür verdreifacht (zusätzlich zum Album-Bonus).`
-    : `Lege jede Karte von „${SET.name}“ ins Album (${fmtInt(sp.have)} / ${fmtInt(sp.total)}, Special Arts zählen nicht), dann verdreifacht sich der Schacht-Erlös.`;
+  sb.textContent = sp.done
+    ? `🏆 Set komplett · ${all.sets} / ${MSETS.length} Sets: Schacht-Erlös ${mult(setMult(st))}`
+    : `Set-Bonus +${Math.round(SET_STEP * 100)} %: noch ${sp.total - sp.have === 1 ? '1 Karte' : `${fmtInt(sp.total - sp.have)} Karten`} · ${all.sets} / ${MSETS.length} Sets komplett`;
+  sb.title = `Jedes komplette Set (alle normalen Plätze, Special Arts zählen nicht) erhöht den Schacht-Erlös um ${Math.round(SET_STEP * 100)} %. Gerade: ${mult(setMult(st))}.`;
   const ready = inventoryList(st).filter((e) => albumWants(st, e.key)).length;
   $('album-to-inv').textContent = ready ? `Inventar (I) · ${ready} fürs Album` : 'Inventar (I)';
   $('album-to-inv').classList.toggle('glow', ready > 0);
   const grid = $('album-grid');
   grid.innerHTML = '';
-  for (const c of CARDS.filter(tab.f)) {
+  for (const id of m.cards) {
+    const c = CARDS[id];
+    if (!tab.f(c)) continue;
     const slot = tab.special ? `s${c.id}` : String(c.id);
     const r = tab.special ? 'S' : c.r;
     const placed = binder[slot];
+    if (tab.missing && placed) continue;
     const avail = bestInvKey(st, slot);
     const el = document.createElement('div');
     el.className = `slot r-${r}${placed ? '' : ' empty'}${avail ? ' ready' : ''}`;
     if (placed) {
       el.appendChild(cardEl(c.id, r, placed.foil, '', true));
-      el.insertAdjacentHTML('beforeend', `<span>${fmtMoney(placed.v)} · ${pct(bonusOf(r, placed.foil))}</span>`);
+      el.insertAdjacentHTML('beforeend', `<span>${fmtMoney(placed.v)} · ${pct(bonusOf(c.id, r, placed.foil))}</span>`);
       el.onclick = () => zoom(c.id, r, placed.foil);
       if (avail) { // Foil liegt im Inventar: tauschen
         const b = document.createElement('button');
@@ -128,10 +170,12 @@ function renderAlbum() {
       el.onclick = () => { if (place(avail, sfxRef)) renderAlbum(); };
     } else {
       const seen = st.album && st.album[slot];
-      el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${RARITY_NAMES[r]}${seen ? ' · gesehen' : ''}</span>`;
+      // Gesehene Karten zeigen ihren Namen, ungesehene nur Nummer und Seltenheit
+      el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${RARITY_NAMES[r]}${seen ? ` · ${c.name.replace(/[<>&"]/g, '')}` : ''}</span>`;
     }
     grid.appendChild(el);
   }
+  if (!grid.children.length) grid.insertAdjacentHTML('beforeend', '<p class="more">Keine Karten in dieser Ansicht.</p>');
 }
 
 // ---------- Inventar ----------
@@ -178,12 +222,12 @@ function renderInv() {
     row.appendChild(card);
     const info = document.createElement('div');
     info.className = 'info';
-    info.innerHTML = `<b>${def.name}</b><small>${RARITY_NAMES[e.r]}${e.foil ? ' · Foil' : ''}</small>`
+    info.innerHTML = `<b>${def.name}</b><small>${RARITY_NAMES[e.r]}${e.foil ? ' · Foil' : ''} · ${MSETS[def.set].code}</small>`
       + `<em>${fmtMoney(e.price)}</em><small>×${fmtInt(e.n)} · zusammen ${fmtMoney(e.v)}</small>`;
     row.appendChild(info);
     const b = document.createElement('button');
     if (wants) {
-      b.textContent = placed ? `Foil einlegen ${pct(bonusOf(e.r, true))}` : `Ins Album ${pct(bonusOf(e.r, e.foil))}`;
+      b.textContent = placed ? `Foil einlegen ${pct(bonusOf(e.id, e.r, true))}` : `Ins Album ${pct(bonusOf(e.id, e.r, e.foil))}`;
       b.onclick = () => { if (place(e.key, sfxRef)) renderInv(); };
     } else {
       b.textContent = 'Im Album ✓'; b.disabled = true;

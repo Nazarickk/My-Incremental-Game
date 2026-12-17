@@ -11,6 +11,8 @@ export class NavGrid {
   constructor() {
     this.blocked = new Uint8Array(W * H);
     this.cache = new Map();
+    this.fields = new Map();
+    this.uses = new Map();
   }
 
   /** rects: [{minX,maxX,minZ,maxZ}] */
@@ -27,6 +29,70 @@ export class NavGrid {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.blocked[j * W + i] = 1;
     }
     this.cache.clear();
+    this.fields = new Map();
+    this.uses = new Map();
+  }
+
+  /**
+   * Wegfeld zu einer oft benutzten Zelle (z. B. Ablageplatz der Roboter): einmal Dijkstra über die ganze Etage,
+   * danach ist jeder Weg dorthin (oder von dort weg) nur noch ein Nachlaufen der Vorgänger. Roboter fahren bei
+   * jeder Tour zu einem anderen Regal, darum hilft der Wege-Cache dort kaum.
+   */
+  field(hub) {
+    let f = this.fields.get(hub);
+    if (f) return f;
+    const next = new Int32Array(W * H).fill(-1);
+    const dist = new Float32Array(W * H).fill(Infinity);
+    const heap = new Heap();
+    dist[hub] = 0; next[hub] = hub; heap.push(hub, 0);
+    while (heap.size) {
+      const cur = heap.pop();
+      const i = cur % W, j = (cur / W) | 0, dc = dist[cur];
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const n = nj * W + ni;
+        if (this.blocked[n]) continue;
+        if (di && dj && (this.blocked[j * W + ni] || this.blocked[nj * W + i])) continue;
+        const nd = dc + (di && dj ? 1.414 : 1);
+        if (nd < dist[n]) { dist[n] = nd; next[n] = cur; heap.push(n, nd); }
+      }
+    }
+    if (this.fields.size >= 48) this.fields.delete(this.fields.keys().next().value);
+    f = next;
+    this.fields.set(hub, f);
+    return f;
+  }
+
+  /** Zellen von a nach b über ein Wegfeld (null, wenn es für keine der beiden Zellen eins gibt). */
+  fieldCells(a, b) {
+    const use = (c) => { const n = (this.uses.get(c) || 0) + 1; this.uses.set(c, n); return n; };
+    if (this.uses.size > 20000) this.uses.clear();
+    const fb = this.fields.get(b) || (use(b) >= 3 ? this.field(b) : null);
+    if (fb) return this.follow(fb, a, b);
+    const fa = this.fields.get(a) || (use(a) >= 3 ? this.field(a) : null);
+    if (fa) { const r = this.follow(fa, b, a); return r && r.reverse(); }
+    return undefined;
+  }
+  follow(next, from, hub) {
+    if (next[from] === -1) return null; // nicht erreichbar
+    const cells = [from];
+    for (let c = from; c !== hub; ) { c = next[c]; cells.push(c); }
+    return cells;
+  }
+
+  /** Ecken auslassen, solange die Sichtlinie frei ist. */
+  smooth(cells) {
+    const out = [cells[0]];
+    let k = 0;
+    while (k < cells.length - 1) {
+      let far = k + 1;
+      for (let m = cells.length - 1; m > k + 1; m--) if (this.lineFree(cells[k], cells[m])) { far = m; break; }
+      out.push(cells[far]);
+      k = far;
+    }
+    return out;
   }
 
   cellOf(x, z) {
@@ -105,29 +171,39 @@ export class NavGrid {
   search(a, b) {
     const key = a * 100000 + b;
     if (this.cache.has(key)) return this.cache.get(key);
-    const g = new Float32Array(W * H).fill(Infinity);
-    const from = new Int32Array(W * H).fill(-1);
-    const closed = new Uint8Array(W * H);
-    const heap = new Heap();
+    const viaField = this.fieldCells(a, b);
+    if (viaField !== undefined) {
+      const cells = viaField && this.smooth(viaField);
+      this.cache.set(key, cells);
+      return cells;
+    }
+    // Arbeitsspeicher wird wiederverwendet: Zellen gelten nur als besucht, wenn ihr Stempel zur aktuellen Suche passt
+    // (spart je Suche drei neue Felder mit 19.200 Einträgen; bei vielen Robotern lief das sonst jedes Bild).
+    const S = scratch();
+    const stamp = ++S.run;
+    const { g, from, seen, closed } = S;
+    const heap = S.heap;
+    heap.clear();
+    const gOf = (c) => (seen[c] === stamp ? g[c] : Infinity);
     const bx = b % W, bz = (b / W) | 0;
     const hfn = (c) => { const dx = Math.abs(c % W - bx), dz = Math.abs(((c / W) | 0) - bz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
-    g[a] = 0; heap.push(a, hfn(a));
+    g[a] = 0; from[a] = -1; seen[a] = stamp; heap.push(a, hfn(a));
     let found = false;
     while (heap.size) {
       const cur = heap.pop();
       if (cur === b) { found = true; break; }
-      if (closed[cur]) continue;
-      closed[cur] = 1;
+      if (closed[cur] === stamp) continue;
+      closed[cur] = stamp;
       const i = cur % W, j = (cur / W) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;
         const ni = i + di, nj = j + dj;
         if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
         const n = nj * W + ni;
-        if (this.blocked[n] || closed[n]) continue;
+        if (this.blocked[n] || closed[n] === stamp) continue;
         if (di && dj && (this.blocked[j * W + ni] || this.blocked[nj * W + i])) continue;
         const ng = g[cur] + (di && dj ? 1.414 : 1);
-        if (ng < g[n]) { g[n] = ng; from[n] = cur; heap.push(n, ng + hfn(n)); }
+        if (ng < gOf(n)) { g[n] = ng; from[n] = cur; seen[n] = stamp; heap.push(n, ng + hfn(n)); }
       }
     }
     let cells = null;
@@ -135,18 +211,9 @@ export class NavGrid {
       cells = [];
       for (let c = b; c !== -1; c = from[c]) cells.push(c);
       cells.reverse();
-      // glätten: Ecken auslassen, solange die Sichtlinie frei ist
-      const smooth = [cells[0]];
-      let k = 0;
-      while (k < cells.length - 1) {
-        let far = k + 1;
-        for (let m = cells.length - 1; m > k + 1; m--) if (this.lineFree(cells[k], cells[m])) { far = m; break; }
-        smooth.push(cells[far]);
-        k = far;
-      }
-      cells = smooth;
+      cells = this.smooth(cells);
     }
-    if (this.cache.size > 4000) this.cache.clear();
+    if (this.cache.size > 30000) this.cache.clear(); // 10 Roboter × 500 Regale × hin und zurück passen hinein
     this.cache.set(key, cells);
     return cells;
   }
@@ -165,12 +232,23 @@ export class NavGrid {
   }
 }
 
+let SCRATCH = null;
+function scratch() {
+  if (!SCRATCH) SCRATCH = { run: 0, g: new Float32Array(W * H), from: new Int32Array(W * H), seen: new Uint32Array(W * H), closed: new Uint32Array(W * H), heap: new Heap() };
+  return SCRATCH;
+}
+
+/** Binärer Heap auf festen Typed Arrays (wächst bei Bedarf). */
 class Heap {
-  constructor() { this.items = []; this.prio = []; }
-  get size() { return this.items.length; }
+  constructor(cap = 4096) { this.items = new Int32Array(cap); this.prio = new Float32Array(cap); this.size = 0; }
+  clear() { this.size = 0; }
   push(item, p) {
+    if (this.size === this.items.length) {
+      const it = new Int32Array(this.size * 2); it.set(this.items); this.items = it;
+      const pr = new Float32Array(this.size * 2); pr.set(this.prio); this.prio = pr;
+    }
     const it = this.items, pr = this.prio;
-    let i = it.length; it.push(item); pr.push(p);
+    let i = this.size++;
     while (i > 0) {
       const par = (i - 1) >> 1;
       if (pr[par] <= p) break;
@@ -181,10 +259,10 @@ class Heap {
   pop() {
     const it = this.items, pr = this.prio;
     const top = it[0];
-    const li = it.pop(), lp = pr.pop();
-    if (it.length) {
+    const n = --this.size;
+    const li = it[n], lp = pr[n];
+    if (n) {
       let i = 0;
-      const n = it.length;
       for (;;) {
         let c = 2 * i + 1;
         if (c >= n) break;

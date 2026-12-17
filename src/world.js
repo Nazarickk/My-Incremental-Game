@@ -152,6 +152,8 @@ function buildShelf(idx) {
   const sign = new THREE.Mesh(atlasPlane(W + 0.04, 0.24, SM.sign), SM.mat);
   sign.position.set(0, H + 0.2, -D / 2 + 0.0855); g.add(sign);
 
+  shelfDetails(g, idx, W, D, H);
+
   const hit = new THREE.Mesh(new THREE.BoxGeometry(W, H, D + 0.3), new THREE.MeshBasicMaterial());
   hit.visible = false;
   hit.position.set(0, H / 2, 0.15);
@@ -159,6 +161,131 @@ function buildShelf(idx) {
   g.add(hit);
   return { group: g, hit, stacks: [] };
 }
+
+// ---------- Details an den Regalen ----------
+// Kartons auf den Regalen (Lagerware) und Werbe-Endkappen an den Reihenenden (Plakat des Sets).
+// Die Kartons sind einfarbig und laufen beim Zusammenfassen (bake.js) in die vorhandenen Sammelmaterialien:
+// kein zusätzlicher Draw-Call. Die Plakate teilen sich eine Textur (Atlas, ein Material).
+const BOX_COLS = [0xc39a6b, 0xb68b5c, 0xd1ad7e, 0xa97f52];
+const DETAIL_CELL = 30; // Zierteile in 30-m-Bereichen zusammenfassen (siehe bake.js)
+const detMats = new Map();
+/** Material für Zierteile: wie toon/metal, aber in groben Bereichen zusammengefasst. */
+function deco(m) {
+  if (!detMats.has(m)) { const c = m.clone(); c.userData.bakeCell = DETAIL_CELL; detMats.set(m, c); }
+  return detMats.get(m);
+}
+let POSTER = null; // { mat, tex, uv: [[u0,v0,u1,v1] je Set] }
+function shelfDetails(g, idx, W, D, H) {
+  const rand = rng(idx * 7919 + 13);
+  const top = 0.09 + LEVELS * LEVEL_H + 0.0125;
+  // 0 bis 3 Kartons obenauf, flach genug, dass sie das Kopfschild nicht verdecken
+  const n = rand() < 0.3 ? 0 : rand() < 0.55 ? 1 : rand() < 0.7 ? 2 : 3;
+  let x = -W / 2 + 0.15 + rand() * 0.4;
+  for (let k = 0; k < n && x < W / 2 - 0.4; k++) {
+    const w = 0.3 + rand() * 0.35, h = 0.12 + rand() * 0.11, d = 0.28 + rand() * 0.2;
+    const col = BOX_COLS[Math.floor(rand() * BOX_COLS.length)];
+    const b = part(new THREE.BoxGeometry(w, h, d), deco(toon(col, { roughness: 0.95 })), [x + w / 2, top + h / 2, 0.02 + rand() * 0.06], 0, g);
+    b.rotation.y = (rand() - 0.5) * 0.25;
+    // Klebeband über den Deckel
+    part(new THREE.BoxGeometry(w + 0.004, 0.004, 0.06), deco(toon(0xe9dcc0, { roughness: 0.5 })), [0, h / 2, 0], 0, b);
+    // gelegentlich ein zweiter Karton obendrauf
+    if (rand() < 0.25 && h < 0.17) {
+      const b2 = part(new THREE.BoxGeometry(w * 0.8, 0.1, d * 0.8), deco(toon(BOX_COLS[(k + 1) % 4], { roughness: 0.95 })), [0, h / 2 + 0.05, 0], 0, b);
+      b2.rotation.y = (rand() - 0.5) * 0.4;
+    }
+    x += w + 0.08 + rand() * 0.5;
+  }
+  // Endkappe: Regal am Ende einer Reihe (Mittelgang oder Außengang) bekommt eine Seitenwand mit Set-Plakat
+  const N = CUR.cols, j = idx % (2 * N);
+  const ends = { 0: -1, [N - 1]: 1, [N]: -1, [2 * N - 1]: 1 }; // Richtung zum Gang in Welt-x
+  if (!(j in ends)) return;
+  const ry = SHELF_PLACES[idx][2];
+  const side = ends[j] * (Math.abs(ry) < 0.1 ? 1 : -1); // lokale Seite des Regals, die zum Gang zeigt
+  const set = SETS[idx % SETS.length];
+  const px = side * (W / 2 + 0.03);
+  part(new THREE.BoxGeometry(0.03, H + 0.02, D + 0.02), deco(toon(new THREE.Color(set.c2).getHex(), { roughness: 0.5 })), [px, (H + 0.02) / 2, 0], 0, g);
+  part(new THREE.BoxGeometry(0.035, 0.05, D + 0.04), M.chrome, [px, H + 0.03, 0], 0, g);
+  part(new THREE.BoxGeometry(0.035, 0.12, D + 0.04), M.darkSteel, [px, 0.06, 0], 0, g);
+  const [u0, v0, u1, v1] = POSTER.uv[idx % SETS.length];
+  const pg = new THREE.PlaneGeometry(D - 0.06, (D - 0.06) * 1.5);
+  const uv = pg.attributes.uv;
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), v0 + uv.getY(k) * (v1 - v0));
+  const poster = new THREE.Mesh(pg, POSTER.detMat);
+  poster.position.set(px + side * 0.017, 1.25, 0);
+  poster.rotation.y = side * Math.PI / 2;
+  g.add(poster);
+  // kleines Preisschild-„Angebot“ darunter
+  part(new THREE.BoxGeometry(0.01, 0.16, D - 0.14), deco(toon(0xfff3c4, { roughness: 0.6 })), [px + side * 0.02, 0.62, 0], 0, g);
+  part(new THREE.BoxGeometry(0.012, 0.05, D - 0.2), deco(toon(0xd8342c, { roughness: 0.6 })), [px + side * 0.026, 0.66, 0], 0, g);
+}
+
+/** Plakat-Atlas: je Set ein Werbeplakat mit der Pack-Vorderseite (neu gezeichnet, wenn sich die Booster-Sorte ändert). */
+const POSTER_W = 256, POSTER_H = 384, POSTER_COLS = 5;
+function drawPosters(c) {
+  const rows = Math.ceil(SETS.length / POSTER_COLS);
+  c.width = POSTER_W * POSTER_COLS; c.height = POSTER_H * rows;
+  const ctx = c.getContext('2d');
+  SETS.forEach((set, i) => {
+    const ox = (i % POSTER_COLS) * POSTER_W, oy = Math.floor(i / POSTER_COLS) * POSTER_H, w = POSTER_W, h = POSTER_H;
+    ctx.save(); ctx.translate(ox, oy);
+    ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, set.c2); g.addColorStop(1, set.c1);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // Strahlenkranz hinter dem Pack
+    ctx.save(); ctx.translate(w / 2, h * 0.53);
+    for (let k = 0; k < 18; k++) {
+      ctx.rotate(Math.PI / 9);
+      ctx.fillStyle = k % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.03)';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-30, -260); ctx.lineTo(30, -260); ctx.fill();
+    }
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 120);
+    glow.addColorStop(0, set.c3 + 'aa'); glow.addColorStop(1, set.c3 + '00');
+    ctx.fillStyle = glow; ctx.fillRect(-130, -130, 260, 260);
+    // Pack (Vorderseite aus den Pack-Materialien), leicht schräg
+    const img = PACK_MATS[i * VARIANTS][4].map.image;
+    ctx.rotate(-0.12);
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
+    ctx.drawImage(img, -78, -118, 156, 252);
+    ctx.restore();
+    // Titel und Unterzeile
+    ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    let fs = 40;
+    do { ctx.font = `900 ${fs}px "Trebuchet MS", sans-serif`; } while (ctx.measureText(set.name.toUpperCase()).width > w - 24 && --fs > 16);
+    ctx.lineWidth = 7; ctx.strokeStyle = '#241a30'; ctx.fillStyle = set.logo || '#fff';
+    ctx.strokeText(set.name.toUpperCase(), w / 2, 52); ctx.fillText(set.name.toUpperCase(), w / 2, 52);
+    ctx.font = '800 22px "Trebuchet MS", sans-serif'; ctx.lineWidth = 5; ctx.fillStyle = '#fff';
+    ctx.strokeText(set.sub, w / 2, h - 26); ctx.fillText(set.sub, w / 2, h - 26);
+    // „NEU!“-Stern
+    ctx.save(); ctx.translate(w - 46, h - 92); ctx.rotate(0.25);
+    ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#241a30'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let k = 0; k < 24; k++) { const r = k % 2 ? 26 : 36, a = (k / 24) * Math.PI * 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c0262d'; ctx.font = '900 20px "Trebuchet MS", sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillText('NEU!', 0, 1);
+    ctx.restore();
+    // Rahmen
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 6; ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.restore();
+  });
+  return rows;
+}
+function posterAtlas() {
+  const c = document.createElement('canvas');
+  const rows = drawPosters(c);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mat = toon(0xffffff, { map: tex, roughness: 0.4 });
+  const detMat = mat.clone(); detMat.userData.bakeCell = DETAIL_CELL;
+  const uv = SETS.map((_, i) => {
+    const cx = i % POSTER_COLS, cy = Math.floor(i / POSTER_COLS);
+    return [cx / POSTER_COLS + 0.004, 1 - (cy + 1) / rows + 0.004, (cx + 1) / POSTER_COLS - 0.004, 1 - cy / rows - 0.004];
+  });
+  return { mat, detMat, tex, uv };
+}
+/** Plakate (Endkappen, Banner) für Ambiente-Effekte: Material und UV-Bereich je Set. */
+export const posters = () => POSTER;
 
 // ---------- Packs in den Regalen ----------
 // Jede Reihe hintereinander stehender Packs (10 tief) ist ein Quader, der beim Herausnehmen kürzer wird.
@@ -181,6 +308,7 @@ let STACK_MATS = null;
 
 /** Nach setPackLook (packs.js): Regal-Atlanten mit den neu bedruckten Vorderseiten neu zeichnen. */
 export function refreshPackAtlases() {
+  if (POSTER) { drawPosters(POSTER.tex.image); POSTER.tex.needsUpdate = true; }
   if (!STACK_MATS) return;
   const { mat, lMat } = STACK_MATS;
   const old = [mat.map, lMat.map];
@@ -533,6 +661,16 @@ function floorShadeTexture(lamps, gone = null, into = null) {
   ctx.filter = `blur(${Math.round(0.12 * SHADE_PX)}px)`;
   ctx.fillStyle = 'rgb(90,90,90)';
   for (const [x, z] of live) ctx.fillRect(px(x - 1.3), pz(z - 0.33), 2.6 * SHADE_PX, 0.66 * SHADE_PX);
+  // Gebrauchsspuren: Laufwege im Mittelgang und vorne (Schacht, Eingang, Terminal) leicht abgetreten,
+  // dazu verstreute Schlieren und Flecken. Bricht die gleichmäßigen Fliesen auf, kostet nichts.
+  const rand = rng(77);
+  ctx.filter = `blur(${Math.round(0.6 * SHADE_PX)}px)`;
+  const blot = (x, z, rx, rz, v) => { ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.beginPath(); ctx.ellipse(px(x), pz(z), rx * SHADE_PX, rz * SHADE_PX, rand() * 3, 0, 7); ctx.fill(); };
+  for (let z = ROOM.minZ + 2; z < ROOM.maxZ - 2; z += 0.9) blot((rand() - 0.5) * 2.2, z, 0.5 + rand() * 0.7, 0.4 + rand() * 0.6, 236 + rand() * 12);
+  for (let k = 0; k < 40; k++) { const a = rand() * 6.28, r = rand() * 3.5; blot(CHUTE.x + Math.sin(a) * r, CHUTE.z - 4.5 + Math.cos(a) * r * 0.6, 0.5 + rand(), 0.4 + rand() * 0.6, 232 + rand() * 14); }
+  for (let k = 0; k < 30; k++) blot(ENTRANCE.x + (rand() - 0.5) * 3, ENTRANCE.z - 1 - rand() * 4, 0.4 + rand() * 0.6, 0.3 + rand() * 0.5, 234 + rand() * 14);
+  ctx.filter = `blur(${Math.round(0.2 * SHADE_PX)}px)`;
+  for (let k = 0; k < RW * RD / 14; k++) blot(ROOM.minX + rand() * RW, ROOM.minZ + rand() * RD, 0.1 + rand() * 0.35, 0.05 + rand() * 0.15, 238 + rand() * 14);
   ctx.filter = `blur(${Math.round(0.5 * SHADE_PX)}px)`;
   ctx.lineWidth = 0.9 * SHADE_PX; ctx.strokeStyle = 'rgb(150,150,150)';
   ctx.strokeRect(0, 0, c.width, c.height);
@@ -567,6 +705,7 @@ export function buildWorld(scene) {
   M = materials();
   PACK_MATS = packMaterials();
   SET_MATS = setMaterials();
+  POSTER = posterAtlas();
   const hits = [];
   const colliders = [];
   const static_ = []; // wird am Ende zu wenigen Meshes zusammengefasst
@@ -821,17 +960,24 @@ export function buildWorld(scene) {
     const pl = plant(sc); pl.position.set(x, 0, z); scene.add(pl);
     addDecor(`plant${i}`, pl, boxCollider(x, z, 0.3, 0.3), 0.35 / sc, 0.6 / sc, 0.35 / sc);
   });
-  // Wanduhr über dem Schacht
+  // Wanduhr (zeigt die echte Uhrzeit, Zeiger bewegen sich)
+  const clock = new THREE.Group(); clock.position.set(ROOM.maxX - 0.04, 3.55, 22); clock.rotation.y = -Math.PI / 2; scene.add(clock);
+  const clockHands = [];
   {
-    const clock = new THREE.Group(); clock.position.set(ROOM.maxX - 0.04, 3.4, 22); clock.rotation.y = -Math.PI / 2; scene.add(clock);
-    part(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 32), toon(0x2d2a2e, { roughness: 0.3 }), [0, 0, 0.02], 0, clock).rotation.x = Math.PI / 2;
-    part(new THREE.CylinderGeometry(0.25, 0.25, 0.01, 32), toon(0xfaf6ee, { roughness: 0.5 }), [0, 0, 0.05], 0, clock).rotation.x = Math.PI / 2;
+    const face = new THREE.Group(); clock.add(face);
+    part(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 32), toon(0x2d2a2e, { roughness: 0.3 }), [0, 0, 0.02], 0, face).rotation.x = Math.PI / 2;
+    part(new THREE.CylinderGeometry(0.25, 0.25, 0.01, 32), toon(0xfaf6ee, { roughness: 0.5 }), [0, 0, 0.05], 0, face).rotation.x = Math.PI / 2;
     for (let i = 0; i < 12; i++) {
       const an = (i / 12) * Math.PI * 2;
-      part(new THREE.BoxGeometry(0.015, 0.04, 0.005), toon(0x2d2a2e), [Math.sin(an) * 0.21, Math.cos(an) * 0.21, 0.058], 0, clock).rotation.z = -an;
+      part(new THREE.BoxGeometry(i % 3 ? 0.012 : 0.02, i % 3 ? 0.03 : 0.05, 0.005), toon(0x2d2a2e), [Math.sin(an) * 0.21, Math.cos(an) * 0.21, 0.058], 0, face).rotation.z = -an;
     }
-    part(new THREE.BoxGeometry(0.015, 0.13, 0.005), toon(0x2d2a2e), [0.04, 0.045, 0.062], 0, clock).rotation.z = -0.9;
-    part(new THREE.BoxGeometry(0.012, 0.19, 0.005), toon(0xc0392b), [-0.05, -0.07, 0.065], 0, clock).rotation.z = 2.5;
+    part(new THREE.CylinderGeometry(0.015, 0.015, 0.02, 12), toon(0xc0392b), [0, 0, 0.07], 0, face).rotation.x = Math.PI / 2;
+    static_.push(face);
+    for (const [len, wd, col, z] of [[0.12, 0.018, 0x2d2a2e, 0.06], [0.19, 0.012, 0x2d2a2e, 0.064], [0.2, 0.005, 0xc0392b, 0.068]]) {
+      const h = new THREE.Group(); h.position.z = z; clock.add(h);
+      part(new THREE.BoxGeometry(wd, len, 0.004), toon(col), [0, len / 2 - 0.02, 0], 0, h);
+      clockHands.push(h);
+    }
   }
 
   // ---------- Treppenhaus-Tür + LED-Zähler ----------
@@ -881,6 +1027,123 @@ export function buildWorld(scene) {
   };
   colliders.push(boxCollider(DOOR.x, DOOR.z + 0.05, 1.4, 0.3));
 
+  let ceilDet = null;
+  // ---------- Details: Lüftung, Sprinkler, Wandpfeiler, Feuerlöscher, Notausgang, Plakate ----------
+  // Alles einfarbig und unbeweglich: läuft beim Zusammenfassen in die vorhandenen Sammelmaterialien (kaum Draw-Calls).
+  {
+    const det = new THREE.Group(); scene.add(det); static_.push(det);
+    // Deckeneinbauten (Lüftung, Sprinkler) als eigene Gruppe: wird am Ende zu wenigen Meshes über die ganze Halle
+    // zusammengefasst (nicht je Hallenbereich), das hält die Zahl der Draw-Calls klein.
+    ceilDet = new THREE.Group(); scene.add(ceilDet);
+    // Deckeneinbauten werfen keinen Schatten (sonst lange dunkle Streifen über den Gängen)
+    const noSh = (m) => { const c = m.clone(); c.userData.noShadow = true; return c; };
+    const duct = noSh(toon(0xd3d8de, { roughness: 0.5, metalness: 0.3 })), ductDark = noSh(toon(0xa3a9b2, { roughness: 0.5, metalness: 0.3 }));
+    const zEnd = CHUTE.z - CHUTE.r - 1.2; // vor dem Fallrohr enden die Rohre und gehen in die Decke
+    const DY = ROOM.h - 0.5;
+    for (const dx of [-1.65, 1.65]) {
+      // Rundes Lüftungsrohr in 6-m-Stücken mit Muffen, Aufhängungen und Auslässen
+      for (let z0 = ROOM.minZ + 1.5; z0 < zEnd; z0 += 6) {
+        const len = Math.min(6, zEnd - z0);
+        const p = part(new THREE.CylinderGeometry(0.26, 0.26, len, 14, 1, true), duct, [dx, DY, z0 + len / 2], 0, ceilDet);
+        p.rotation.x = Math.PI / 2;
+        const m = part(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 14), ductDark, [dx, DY, z0], 0, ceilDet); m.rotation.x = Math.PI / 2;
+        for (const hz of [z0 + 1.5, z0 + 4.5]) if (hz < zEnd) {
+          part(new THREE.BoxGeometry(0.03, ROOM.h - DY - 0.3, 0.03), ductDark, [dx, (ROOM.h + DY + 0.3) / 2, hz], 0, ceilDet);
+          part(new THREE.TorusGeometry(0.27, 0.015, 4, 16), ductDark, [dx, DY, hz], 0, ceilDet);
+        }
+        // Auslass nach unten (Gitter)
+        if (len > 3) {
+          part(new THREE.BoxGeometry(0.34, 0.16, 0.34), duct, [dx, DY - 0.26, z0 + 3], 0, ceilDet);
+          for (let k = -1; k <= 1; k++) part(new THREE.BoxGeometry(0.3, 0.015, 0.03), ductDark, [dx, DY - 0.345, z0 + 3 + k * 0.09], 0, ceilDet);
+        }
+      }
+      part(new THREE.CylinderGeometry(0.26, 0.26, ROOM.h - DY + 0.3, 14), duct, [dx, (ROOM.h + DY - 0.3) / 2, zEnd + 0.3], 0, ceilDet);
+      part(new THREE.SphereGeometry(0.26, 14, 8), duct, [dx, DY, zEnd], 0, ceilDet);
+    }
+    // Sprinklerleitungen quer durch die Halle (rot) mit Sprinklerköpfen
+    const red = toon(0xb8322a, { roughness: 0.5 }), brass = noSh(metal(0xd2a54a, 0.35)), pipeRed = noSh(red);
+    for (let z = ROOM.minZ + 5; z < ROOM.maxZ - 6; z += 10) {
+      const p = part(new THREE.CylinderGeometry(0.035, 0.035, ROOM.maxX - ROOM.minX - 0.4, 6, 1, true), pipeRed, [0, ROOM.h - 0.18, z], 0, ceilDet);
+      p.rotation.z = Math.PI / 2;
+      for (let x = ROOM.minX + 2; x < ROOM.maxX - 1; x += 3) {
+        part(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 5), brass, [x, ROOM.h - 0.26, z], 0, ceilDet);
+        part(new THREE.CylinderGeometry(0.035, 0.01, 0.025, 6), brass, [x, ROOM.h - 0.33, z], 0, ceilDet);
+      }
+    }
+    // Wandpfeiler an den Seitenwänden, an einigen ein Feuerlöscher
+    const plaster = deco(toon(0xf1e6d6, { roughness: 0.85 })), trim = deco(M.trim), crown = deco(M.crown), dred = deco(red), dsteel = deco(M.darkSteel), rubber = deco(M.rubber), white = deco(toon(0xffffff, { roughness: 0.6 }));
+    let fe = 0;
+    for (const wx of [ROOM.minX, ROOM.maxX]) {
+      const sgn = wx < 0 ? 1 : -1;
+      for (let z = ROOM.maxZ - 5; z > ROOM.minZ + 2; z -= 10) {
+        if (Math.abs(z - 8) < 1 || Math.abs(z - 22) < 1) continue; // Plakate und Uhr
+        part(new THREE.BoxGeometry(0.22, ROOM.h, 0.55), plaster, [wx + sgn * 0.11, ROOM.h / 2, z], 0, det);
+        part(new THREE.BoxGeometry(0.26, 0.14, 0.6), trim, [wx + sgn * 0.13, 0.07, z], 0, det);
+        part(new THREE.BoxGeometry(0.26, 0.12, 0.62), crown, [wx + sgn * 0.13, ROOM.h - 0.06, z], 0, det);
+        if (fe++ % 2 === 0) {
+          const fx = wx + sgn * 0.33;
+          part(new THREE.CylinderGeometry(0.075, 0.075, 0.42, 12), dred, [fx, 0.62, z], 0, det);
+          part(new THREE.SphereGeometry(0.075, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), dred, [fx, 0.83, z], 0, det);
+          part(new THREE.BoxGeometry(0.06, 0.05, 0.03), dsteel, [fx, 0.9, z], 0, det);
+          part(new THREE.BoxGeometry(0.02, 0.3, 0.02), rubber, [fx + sgn * 0.08, 0.74, z + 0.03], 0, det);
+          part(new THREE.BoxGeometry(0.01, 0.2, 0.2), dred, [wx + sgn * 0.225, 1.55, z], 0, det);
+          part(new THREE.BoxGeometry(0.012, 0.12, 0.12), white, [wx + sgn * 0.23, 1.55, z], 0, det);
+        }
+      }
+    }
+    // Notausgang-Schild über der Eingangstür (leuchtet grün)
+    const { tex: exitTex } = canvasTex(256, 96, (ctx, w, h) => {
+      ctx.fillStyle = '#12a150'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff'; ctx.font = '900 40px "Trebuchet MS", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('AUSGANG', w / 2 + 26, h / 2 + 2);
+      // laufendes Männchen + Tür
+      ctx.fillRect(14, 18, 34, 60); ctx.fillStyle = '#12a150'; ctx.fillRect(20, 24, 22, 54);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(58, 26, 7, 0, 7); ctx.fill();
+      ctx.lineWidth = 7; ctx.strokeStyle = '#fff'; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(56, 36); ctx.lineTo(50, 58); ctx.lineTo(60, 76); ctx.moveTo(50, 58); ctx.lineTo(40, 74); ctx.moveTo(44, 44); ctx.lineTo(64, 48); ctx.stroke();
+    });
+    const exitBox = new THREE.Group(); exitBox.position.set(ENTRANCE.x, 3.05, ROOM.maxZ - 0.1); exitBox.rotation.y = Math.PI; scene.add(exitBox);
+    part(new THREE.BoxGeometry(0.78, 0.3, 0.08), toon(0xeeeeee, { roughness: 0.6 }), [0, 0, 0], 0, exitBox);
+    const exitFace = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.26), new THREE.MeshStandardMaterial({ map: exitTex, emissive: 0xffffff, emissiveMap: exitTex, emissiveIntensity: 1.1, roughness: 0.3 }));
+    exitFace.position.z = 0.041; exitBox.add(exitFace);
+    static_.push(exitBox);
+    // Werbeplakate an den Seitenwänden (Plakat-Atlas, ein Material)
+    const [, , , pv] = POSTER.uv[0];
+    let pi = 0;
+    for (const wx of [ROOM.minX, ROOM.maxX]) {
+      const sgn = wx < 0 ? 1 : -1;
+      for (let z = ROOM.maxZ - 10; z > ROOM.minZ + 6; z -= 10) {
+        if (Math.abs(z - 8) < 2 || Math.abs(z - 22) < 2) continue;
+        const g = new THREE.Group(); g.position.set(wx + sgn * 0.03, 2.45, z); g.rotation.y = sgn * Math.PI / 2; det.add(g);
+        part(new THREE.BoxGeometry(0.98, 1.42, 0.03), deco(toon(0x2d2a2e, { roughness: 0.6 })), [0, 0, 0], 0, g);
+        const [u0, v0, u1, v1] = POSTER.uv[(pi++ * 3 + 1) % SETS.length];
+        const pg = new THREE.PlaneGeometry(0.9, 1.34);
+        const uv = pg.attributes.uv;
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), v0 + uv.getY(k) * (v1 - v0));
+        const m = new THREE.Mesh(pg, POSTER.detMat); m.position.z = 0.017; g.add(m);
+      }
+    }
+  }
+  // Warnleuchten am Schacht: drehen sich, wenn Karten hineinfallen
+  const beacons = [];
+  {
+    const amber = new THREE.MeshStandardMaterial({ color: 0x5a2a00, emissive: 0xff8a1c, emissiveIntensity: 0.25, roughness: 0.3 });
+    amber.userData.keepMat = true;
+    const dome = new THREE.MeshStandardMaterial({ color: 0xffb347, transparent: true, opacity: 0.45, roughness: 0.1, depthWrite: false });
+    for (const sgn of [-1, 1]) {
+      const an = sgn * 1.12, r = CHUTE.r + 0.12;
+      const b = new THREE.Group(); b.position.set(Math.sin(an) * r, 3.22, Math.cos(an) * r); chute.add(b);
+      part(new THREE.CylinderGeometry(0.11, 0.13, 0.08, 16), M.darkSteel, [0, 0, 0], 0, b);
+      const rotor = new THREE.Group(); rotor.position.y = 0.12; b.add(rotor);
+      part(new THREE.BoxGeometry(0.16, 0.1, 0.03), amber, [0, 0, 0], 0, rotor);
+      part(new THREE.CylinderGeometry(0.025, 0.025, 0.12, 8), amber, [0, 0, 0], 0, rotor);
+      const d = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), dome);
+      d.position.y = 0.05; d.scale.y = 1.5; d.userData.noAO = true; b.add(d);
+      beacons.push(rotor);
+    }
+    beacons.mat = amber;
+  }
+
   // Schatten: feste Objekte werfen und empfangen Schatten (Glas, Konturen und Leuchtflächen nicht)
   scene.traverse((o) => {
     if (o.material === M.glass || (o.material && o.material.transparent)) o.userData.noAO = true;
@@ -896,7 +1159,11 @@ export function buildWorld(scene) {
   glowMat.userData.keepMat = true;
   for (const d of Object.values(decor)) for (const o of d.objs) mergeParts(o);
   mergeParts(door, new Set([gate])); mergeParts(gate);
-  mergeParts(chute);
+  ceilDet.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.userData.noAO = true; } });
+  mergeParts(ceilDet);
+  mergeParts(chute, new Set(beacons));
+  for (const b of beacons) mergeParts(b);
+  for (const h of clockHands) mergeParts(h);
 
   /** Verschrottete Regale ausblenden (oder nach einem Neustart wieder zeigen) und den Bodenschatten neu malen. */
   let shadeGone = new Set();
@@ -914,7 +1181,8 @@ export function buildWorld(scene) {
 
   return {
     hits, colliders, shelves, showScrapped,
-    chute: { group: chute, label: chuteLabel, glow: glowMat, light: glowLight, mouth: chuteMouth, open: 0 },
+    chute: { group: chute, label: chuteLabel, glow: glowMat, light: glowLight, mouth: chuteMouth, open: 0, beacons },
+    clockHands, lamps,
     decor,
     door: { group: door, gate, label: doorLabel },
     counterSign,

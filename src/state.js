@@ -1,33 +1,29 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
-import { CARDS, POOL, colorIndex, OWN, DECKLIB_ID } from './cards.js';
+import { CARDS, POOL, SET_POOLS, MSETS, drawFrom, colorIndex, CARDSET_ID } from './cards.js';
+import { FLOOR_SETS } from './mtgsets.js';
 
-/** Kartenset der Karten-IDs im Spielstand: 'erw' (eigenes Set) oder die Deckbibliothek (Anzahl + Prüfsumme der Namen). */
-export const CARD_SET = OWN ? 'erw' : DECKLIB_ID;
+/** Kartenset der Karten-IDs im Spielstand (echte Magic-Sets). */
+export const CARD_SET = CARDSET_ID;
 
 /**
- * Jedes Kartenset hat eigenes Album und „gesehen“-Liste (die Karten-IDs bedeuten je Set etwas anderes).
- * Beim Wechsel wird die Sammlung des alten Sets in st.sets abgelegt und die des neuen hervorgeholt;
- * Inventar-Karten bleiben als Bulk in der Tasche (Wert bleibt).
- * Alte Spielstände ohne cardSet stammen aus dem eigenen Set „Erwachen“.
+ * Karten-IDs bedeuten je Kartenset etwas anderes. Ältere Spielstände nutzten das eigene Set „Erwachen“ ('erw')
+ * oder die Deckbibliothek ('decklib-…'). Diese Sets gibt es nicht mehr: Ihre Album-Karten werden als Bulk
+ * (mit ihrem Wert) in die Kartentasche gelegt, Inventar-Karten liegen ohnehin schon in der Tasche.
  */
 function switchCardSet(st) {
   const cur = st.cardSet || 'erw';
-  if (cur === CARD_SET) { st.cardSet = CARD_SET; return; }
   st.sets = st.sets || {};
-  // Inventar-Karten liegen ohnehin in der Tasche: sie werden Bulk. Album (eingelegt) und „gesehen“ bleiben beim Set.
-  st.sets[cur] = { binder: st.binder, album: st.album || {} };
-  const next = st.sets[CARD_SET] || { binder: {}, album: {} };
-  delete st.sets[CARD_SET];
-  // Deckbibliothek neu importiert (andere Prüfsumme): alte Deck-Sammlung passt nicht mehr, Karten werden Bulk
-  for (const k of Object.keys(st.sets)) {
-    if (k.startsWith('decklib-') && k !== DECKLIB_ID) {
-      const old = st.sets[k];
-      for (const e of Object.values(old.binder || {})) { st.pocket.n++; st.pocket.v += e.v || 0; }
-      delete st.sets[k];
-    }
+  if (cur !== CARD_SET) {
+    st.sets[cur] = { binder: st.binder, album: st.album || {} };
+    st.inv = {}; st.binder = {}; st.album = {};
+    st.cardSet = CARD_SET;
   }
-  st.inv = {}; st.binder = next.binder || {}; st.album = next.album || {};
-  st.cardSet = CARD_SET;
+  for (const k of Object.keys(st.sets)) {
+    if (k === CARD_SET) continue;
+    const old = st.sets[k] || {};
+    for (const e of Object.values(old.binder || {})) { st.pocket.n++; st.pocket.v += (e && e.v) || 0; }
+    delete st.sets[k];
+  }
 }
 // Zahlen folgen docs/design.md. Etagen, Packzahlen und Wert-Faktoren stehen in floors.js.
 import { ensureCollection } from './inventory.js';
@@ -67,7 +63,7 @@ export function cardName(card) {
 // ---------- Upgrades ----------
 // Daten und Formeln liegen in upgrades.js.
 export { CATEGORIES, UPGRADES, upgradeCost, derive } from './upgrades.js';
-import { gradeMult } from './upgrades.js';
+import { gradeMult, COST_SCALE } from './upgrades.js';
 
 // ---------- Einrichtung (frei platzierbar) ----------
 // Gekaufte Stationen landen im Lager und werden im Bau-Modus [B] aufgestellt.
@@ -82,47 +78,45 @@ export const FURNITURE = [
 
 // ---------- Booster öffnen / Graden ----------
 
-// Wertfaktor einzelner Karten (z. B. begehrte Mythics) so normiert, dass der Schnitt je Seltenheit gleich bleibt
+// Wertfaktor einzelner Karten (Begehrtheit aus dem EDHREC-Rang) so normiert, dass der Schnitt je Seltenheit gleich bleibt
 const VM_NORM = {};
-for (const r of Object.keys(POOL)) VM_NORM[r] = POOL[r].reduce((a, id) => a + CARDS[id].vm, 0) / POOL[r].length;
+for (const r of Object.keys(POOL)) VM_NORM[r] = POOL[r].reduce((a, id) => a + CARDS[id].vm, 0) / Math.max(1, POOL[r].length);
 
-// Feste Streuung je Karte (0,75 bis 1,35), damit nicht jede Common gleich viel kostet
-const spread = (id) => 0.75 + ((id * 37 + 11) % 61) / 100;
+// Feste Streuung je Karte (0,85 bis 1,15), damit gleich begehrte Karten nicht exakt gleich viel kosten
+const spread = (id) => 0.85 + ((id * 37 + 11) % 31) / 100;
 const cents = (v) => Math.max(0.01, Math.round(v * 100) / 100);
 
 /** Listenpreis einer Karte ohne Upgrades. Special Art einer Mythic-Karte kostet doppelt. */
 export function cardPrice(id, r) {
   const def = CARDS[id];
-  if (r === 'S') return cents(RARITY.S.base * spread(id) * (def.r === 'M' ? 2 : 1));
-  if (r === 'M') return cents(RARITY.M.base * def.vm / VM_NORM.M);
-  return cents(RARITY[r].base * spread(id));
+  if (r === 'S') return cents(RARITY.S.base * spread(id) * (def.r === 'M' ? 2 : 1) * Math.sqrt(def.vm / VM_NORM[def.r]));
+  return cents(RARITY[r].base * spread(id) * def.vm / VM_NORM[r]);
 }
 
-// Zieht eine konkrete Karte aus der Deckbibliothek. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
-// Farb-Booster (boosters.js): Karten-Pools je Farbe und Seltenheit, erst bei Bedarf gebaut.
-// Mehrfarbige Karten liegen in jeder ihrer Farben, 'farblos' = Karten ohne Farbe. Leerer Pool = alle Karten.
-const COLOR_POOLS = {};
-function poolFor(r, col) {
-  if (!col) return POOL[r];
-  if (!COLOR_POOLS[col]) {
-    const p = { C: [], U: [], R: [], M: [] };
-    for (const c of CARDS) if (col === 'farblos' ? !c.cols.length : c.cols.includes(col)) p[c.r].push(c.id);
-    COLOR_POOLS[col] = p;
-  }
-  const p = COLOR_POOLS[col][r];
-  return p.length ? p : POOL[r];
+// Echte Booster: Jedes Set ist ein eigener Booster, jede Karte gehört genau einem Set.
+// Welche Karte in einem Platz landet, richtet sich nach ihrer echten Häufigkeit im Booster (Gewicht aus MTGJSON).
+// Fehlt einem Set eine Seltenheit (z. B. Sets ohne Commons), springt der Platz zur nächsten vorhandenen.
+const ORDER = ['C', 'U', 'R', 'M'];
+function poolFor(r, set) {
+  const p = SET_POOLS[set];
+  if (r === 'S') return p.S.ids.length ? p.S : null;
+  if (p[r].ids.length) return p[r];
+  const i = ORDER.indexOf(r);
+  for (let d = 1; d < 4; d++) for (const j of [i + d, i - d]) if (ORDER[j] && p[ORDER[j]].ids.length) return p[ORDER[j]];
+  return null;
+}
+/** Set des nächsten Packs: gewählter Booster, sonst das Set des Regals (s.packSet), sonst zufällig eins der Etage. */
+export function packSetOf(s) {
+  if (s.boosterSet != null) return s.boosterSet;
+  if (s.packSet != null) return s.packSet;
+  return FLOOR_SETS[(Math.random() * FLOOR_SETS.length) | 0];
 }
 
-function makeCard(r, s, foil = false) {
-  let id;
-  if (r === 'S') {
-    const pool = Math.random() < 0.3 ? poolFor('M', s.boosterCol) : poolFor('R', s.boosterCol);
-    id = pool[(Math.random() * pool.length) | 0];
-  } else {
-    const pool = poolFor(r, s.boosterCol);
-    id = pool[(Math.random() * pool.length) | 0];
-  }
+function makeCard(r, s, foil = false, set = packSetOf(s)) {
+  const pool = poolFor(r, set);
+  const id = pool ? drawFrom(pool) : POOL.C[0];
   const def = CARDS[id];
+  if (r !== 'S') r = def.r; // Platz ist zur nächsten vorhandenen Seltenheit gesprungen
   const ci = colorIndex(def);
   const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
   if (foil) card.v *= 3;
@@ -138,34 +132,44 @@ function makeCard(r, s, foil = false) {
 /** Grundchance je Uncommon-Platz auf einen zusätzlichen Treffer (Rare oder Mythic). */
 export const BONUS_HIT = 0.02;
 
-const rareOrMythic = (s) => (Math.random() < s.mythic ? 'M' : 'R');
+// Mythic-Chance im Rare-Platz: unser Grundwert 1/8 (plus Upgrades) wird mit dem echten Mythic-Anteil des Sets skaliert.
+// Sets ohne Mythics (z. B. reine Rare-Sets) bekommen Rares, die Mythic-Upgrades wirken dort nicht.
+const mythicOf = (s, set) => {
+  const pM = (MSETS[set] && MSETS[set].pM) || 0;
+  return s.mythic >= 1 ? (pM > 0 ? 1 : 0) : Math.min(0.95, (s.mythic * pM) / 0.125);
+};
+const rareOrMythic = (s, set) => (Math.random() < mythicOf(s, set) ? 'M' : 'R');
 
 /**
- * Ein Booster aus der Deckbibliothek: 10 C, 3 U, 1 R/M, ggf. Foil-Bonus und Special Art.
+ * Ein Booster eines echten Sets (s.boosterSet / s.packSet): 10 C, 3 U, 1 R/M, ggf. Foil-Bonus und Special Art.
  * Meist ist die Rare der einzige Treffer (kein Highlight). Selten werden Uncommons zu Bonus-Treffern.
  * Upgrades: zweite Rare (Kleeblatt), Götterpack (alles Rare+). Rückgabe: Karten-Array, `.god` = Götterpack.
  */
 export function openPack(s) {
+  const set = packSetOf(s);
+  const mk = (r, foil = false) => makeCard(r, s, foil, set);
+  const rm = () => rareOrMythic(s, set);
   const cards = [];
+  cards.set = set;
   if (s.godPack && Math.random() < s.godPack) {
-    for (let i = 0; i < CARDS_PER_PACK; i++) cards.push(makeCard(Math.random() < s.special * 5 ? 'S' : rareOrMythic(s), s, Math.random() < s.foil));
+    for (let i = 0; i < CARDS_PER_PACK; i++) cards.push(mk(Math.random() < s.special * 5 ? 'S' : rm(), Math.random() < s.foil));
     cards.god = true;
     return cards;
   }
-  for (let i = 0; i < 10; i++) cards.push(makeCard('C', s));
-  for (let i = 0; i < 3; i++) cards.push(makeCard('U', s));
-  cards.push(makeCard(rareOrMythic(s), s));
+  for (let i = 0; i < 10; i++) cards.push(mk('C'));
+  for (let i = 0; i < 3; i++) cards.push(mk('U'));
+  cards.push(mk(rm()));
   if (Math.random() < s.foil) {
     const roll = Math.random();
     const r = roll < 0.7 ? 'C' : roll < 0.92 ? 'U' : roll < 0.985 ? 'R' : 'M';
-    cards.push(makeCard(r, s, true));
+    cards.push(mk(r, true));
   } else {
-    cards.push(makeCard('C', s));
+    cards.push(mk('C'));
   }
-  if (s.extraRare && Math.random() < s.extraRare) cards[9] = makeCard(rareOrMythic(s), s);
+  if (s.extraRare && Math.random() < s.extraRare) cards[9] = mk(rm());
   // Bonus-Treffer: jeder Uncommon-Platz kann selten zur Rare/Mythic werden, so gibt es auch mal Packs mit mehreren Treffern
-  for (let i = 10; i < 13; i++) if (Math.random() < (s.bonusHit ?? BONUS_HIT)) cards[i] = makeCard(rareOrMythic(s), s);
-  if (Math.random() < s.special) cards[(Math.random() * 9) | 0] = makeCard('S', s);
+  for (let i = 10; i < 13; i++) if (Math.random() < (s.bonusHit ?? BONUS_HIT)) cards[i] = mk(rm());
+  if (Math.random() < s.special && SET_POOLS[set].S.ids.length) cards[(Math.random() * 9) | 0] = mk('S');
   return cards;
 }
 
@@ -332,6 +336,11 @@ function migrate(data) {
   }
   // Rohrpost wurde zu den Band-Ausbaustufen umgebaut: Geld zurück
   if (L.rohrpost) { st.money += 3000000; delete L.rohrpost; }
+  // Offline-Ertrag gibt es nicht mehr (Marius): Stempeluhr, Nachtschicht und Doppelschicht voll erstatten
+  for (const [id, base, factor] of [['stempeluhr', 2e5, 2.5], ['nachtschicht', 1e8, 1], ['doppelschicht', 1e10, 3]]) {
+    for (let i = 0; i < (L[id] || 0); i++) st.money += Math.ceil(base * COST_SCALE * Math.pow(factor, i));
+    delete L[id];
+  }
   if (st.crew) delete st.crew.runner;
   // Regal-Roboter liefern jetzt an eine Sammelstation statt an Tische: Zuweisung neu
   st.storage.collector = st.storage.collector || 0;

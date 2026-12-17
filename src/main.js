@@ -1,11 +1,11 @@
 // TCG Madness – First-Person-Demo (fünf Etagen, siehe floors.js)
 import * as THREE from 'three';
 import {
-  FLOOR_PACKS, UNLOCK_SHARE, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
+  FLOOR_PACKS, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
-  upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
+  upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf, byId, setBoost } from './upgrades.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
@@ -27,8 +27,12 @@ import * as ui from './ui.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
-import { probeCardImages } from './cards.js';
-import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
+import { probeCardImages, COL_NAMES, SET, CARDS } from './cards.js';
+import { BOOSTER_COLORS, GRADES, boosterOf, gradeOpen, boosterName, applyBooster } from './boosters.js';
+import { checkMiles, MILESTONES } from './milestones.js';
+import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
+import * as achUi from './achui.js';
+import { ensureCollection, albumMult, setProgress, SET_BONUS, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
@@ -203,11 +207,20 @@ let S;
 setBoost((s) => applyPerks(s, st.perm));
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
+/** Komplett leere Etagen (für die Taschenlampe). */
+const emptyFloors = () => { let n = 0; for (let f = 0; f <= st.reached; f++) if (floorLeft(st, f) === 0) n++; return n; };
+/** Lastenaufzug: gelten die Grenzen der nächsten Etage schon? Dann zählt sie für die Obergrenzen als erreicht. */
+const capReach = () => (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= S.capLead ? st.reached + 1 : st.reached);
+let emptyNow = -1, leadNow = false;
 const recompute = () => {
-  setReached(st.reached);
+  emptyNow = emptyFloors();
+  setEmptyFloors(emptyNow);
   S = derive(st.levels);
+  leadNow = capReach() > st.reached;
+  setReached(leadNow ? st.reached + 1 : st.reached);
   S.floorValue = FLOORS[FLOOR].value;
   applyTool();
+  applyBooster(S, boosterOf(st, FLOOR)); // gewählte Booster-Sorte dieser Etage: Farbe, Qualität, Öffnungsdauer
   S.valueMult *= albumMult(st); // Album-Bonus wirkt auf den Schacht-Erlös
   let v = 0;
   for (let i = 0; i < 200; i++) for (const c of openPack(S)) v += c.v;
@@ -272,7 +285,8 @@ function cycleTool(dir) {
 recompute();
 // Fortschritt der aktuellen Etage (Packs übrig), nur bei Bedarf neu gezählt
 let leftHere = floorLeft(st, FLOOR);
-const neededHere = Math.ceil(FLOOR_PACKS * UNLOCK_SHARE);
+const neededHere = () => Math.ceil(FLOOR_PACKS * S.unlockShare);
+const sharePct = () => `${Math.round(S.unlockShare * 100)} %`;
 const nextName = () => floorLabel(Math.min(LAST_FLOOR, st.reached + 1));
 
 // ---------- Stationen (frei platzierbar) ----------
@@ -658,6 +672,16 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (cheatOpen) return;
+  // Erfolge [J]
+  if (achOpen) {
+    if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); toggleAch(false); }
+    return;
+  }
+  if (e.code === 'KeyJ' && !e.repeat && started && !albumOpen && !shiftOpen && !build.active) {
+    e.preventDefault();
+    toggleAch(true);
+    return;
+  }
   // Schichtende-Menü [P]
   if (shiftOpen) {
     if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); toggleShift(false); }
@@ -807,7 +831,8 @@ const CHEATS = [
     ['Andere Etagen leeren', () => {
       for (let f = 0; f <= st.reached; f++) if (f !== FLOOR) { const arr = st.floorShelves[f]; st.stats.opened += arr.reduce((a, b) => a + b, 0); arr.fill(0); }
     }],
-    ['Etagen-Menü öffnen', () => { toggleCheat(false); ui.openTab('etagen'); toggleMenu(true); }],
+    ['Stockwerke-Menü öffnen', () => { toggleCheat(false); ui.openTab('etagen'); toggleMenu(true); }],
+    ['Alle Booster-Sorten freischalten', () => { st.stats.opened = Math.max(st.stats.opened, GRADES[GRADES.length - 1].req); toggleCheat(false); ui.openTab('booster'); toggleMenu(true); }],
   ]],
   ['Teleport (schaltet die Etage frei)', FLOORS.map((fl, f) => [`→ ${fl.name}${f === FLOOR ? ' (hier)' : ''}`, () => {
     if (f === FLOOR) return;
@@ -825,12 +850,27 @@ const CHEATS = [
     ['Doppeltreffer', () => { toggleCheat(false); setTimeout(() => { forceTier = 'multi'; finishOpen(null, 1); forceTier = null; }, 350); }],
     ['25 Packs auf einmal', () => { toggleCheat(false); setTimeout(() => finishOpen(null, 25), 350); }],
   ])],
+  ['Album (Set-Bonus)', [
+    ['Album bis auf 1 Karte füllen (letzte liegt im Inventar)', () => {
+      const missing = CARDS.filter((c) => !st.binder[c.id]);
+      if (!missing.length) return;
+      const last = missing.pop();
+      for (const c of missing) st.binder[c.id] = { foil: false, v: cardPrice(c.id, c.r), t: Date.now() };
+      addToInventory(st, [{ id: last.id, r: last.r, foil: false, v: cardPrice(last.id, last.r) }]);
+      setWasDone = false; recompute();
+    }],
+    ['Album leeren', () => { st.binder = {}; setWasDone = false; recompute(); }],
+  ]],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {
       for (const u of UPGRADES) st.levels[u.id] = u.max || 1;
       recompute(); ensureStations(); syncAgents();
     }],
     ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
+    ['Alle Meilensteine erreichen', () => { for (const m of MILESTONES) if (!st.miles[m.id]) st.miles[m.id] = Date.now(); ui.refreshMenu(); }],
+    ['Meilensteine zurücksetzen', () => { st.miles = {}; ui.refreshMenu(); }],
+    ['Alle Erfolge (außer Gras anfassen)', () => { const g = ensureAch(st).got; for (const a of ACHIEVEMENTS) if (!a.final && !g[a.id]) g[a.id] = Date.now(); achUi.refresh(); }],
+    ['Erfolge zurücksetzen', () => { st.ach = { got: {}, c: {} }; if (st.won) st.ach.got.grass = Date.now(); achUi.refresh(); }],
     ['+25 Erfahrung', () => { st.perm.xp += 25; recompute(); }],
     ['+1.000 Erfahrung', () => { st.perm.xp += 1000; recompute(); }],
     ['Dauerhafte Upgrades zurücksetzen', () => { st.perm.levels = {}; st.perm.spent = 0; recompute(); }],
@@ -888,10 +928,19 @@ function toggleAlbum(which = false) {
     if (locked) document.exitPointerLock();
   } else if (started) requestLock();
 }
+let setWasDone = setProgress(st).done; // Set-Bonus: Meldung nur beim Komplettieren
 coll.initCollection({
   ctx: () => ({ st, S }),
   restart: () => restartSame(),
-  placed: () => { recompute(); ui.sfx.drop(); doSave(); },
+  placed: () => {
+    recompute(); ui.sfx.drop(); doSave();
+    const done = setProgress(st).done;
+    if (done && !setWasDone) {
+      ui.toast(`🏆 Set komplett! Jede Karte von „${SET.name}“ liegt im Album: Schacht-Erlös ×${SET_BONUS}`, 'good', 8000);
+      ui.banner('🏆 Set komplett!', `Schacht-Erlös ×${SET_BONUS}`);
+    }
+    setWasDone = done;
+  },
   switchTo: (w) => toggleAlbum(w),
   closeAlbum: () => toggleAlbum(false),
   closeInv: () => toggleAlbum(false),
@@ -899,7 +948,7 @@ coll.initCollection({
 });
 
 function toggleMenu(force) {
-  if (albumOpen || cheatOpen || shiftOpen) return;
+  if (albumOpen || cheatOpen || shiftOpen || achOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -928,6 +977,51 @@ function askReset() {
   ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
   ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
 }
+// ---------- Erfolge (achievements.js, Menü [J]) ----------
+// Keine Spielboni (das machen die Meilensteine), nur Sammelziele. Letzter Erfolg: „Gras anfassen“.
+let achOpen = false;
+let achInWin = false; // aus dem Abschluss-Bildschirm geöffnet: beim Schließen dorthin zurück
+function toggleAch(force) {
+  if (albumOpen || cheatOpen) return;
+  const want = force ?? !achOpen;
+  const win = document.getElementById('win');
+  if (want && win.classList.contains('show')) { achInWin = true; win.classList.remove('show'); }
+  if (want && menuOpen && !achOpen) { // aus dem Upgrade-Menü heraus geöffnet
+    if (shiftOpen) toggleShift(false);
+    document.getElementById('menu').classList.remove('show');
+  }
+  achOpen = want;
+  menuOpen = want || achInWin;
+  document.getElementById('ach').classList.toggle('show', want);
+  if (want) { achUi.refresh(); achUi.render(st); if (locked) document.exitPointerLock(); }
+  else if (achInWin) { achInWin = false; document.getElementById('win').classList.add('show'); }
+  else if (started) requestLock();
+}
+const achExtra = () => ({ left: st.reached === LAST_FLOOR ? storeLeft(st) : 1 });
+let achTimer = 1;
+function achTick(dt) {
+  achTimer -= dt;
+  if (achTimer > 0) return;
+  achTimer = 1;
+  checkAchNow();
+}
+/** Erfolge prüfen und neu erreichte melden. „Gras anfassen“ zeigt der Abschluss-Bildschirm selbst. */
+function checkAchNow() {
+  if (S.ownVacuum && S.ownMech) achEvent(st, 'tools', 1, 'max');
+  const fresh = checkAch(st, achExtra());
+  if (!fresh.length) return;
+  doSave();
+  if (achOpen) achUi.render(st);
+  const show = fresh.filter((a) => !a.final);
+  if (quiet || !show.length) return;
+  ui.sfx.unlock();
+  const a = show[show.length - 1];
+  ui.toast(`🏅 Erfolg: ${a.icon} ${a.name}${show.length > 1 ? ` (+${show.length - 1} weitere)` : ''} · ${achDone(st)} / ${ACHIEVEMENTS.length} · Erfolge: J`, 'good', 5000);
+}
+achUi.initAchMenu({ close: () => toggleAch(false), getState: () => st, extra: achExtra });
+document.getElementById('menu-ach').onclick = () => toggleAch(true);
+document.getElementById('win-ach').onclick = () => toggleAch(true);
+
 // ---------- Schichtende (Prestige, shift.js) ----------
 let shiftOpen = false;
 function toggleShift(force) {
@@ -960,6 +1054,26 @@ function shiftHintTick(dt) {
     ui.toast(`🌙 Schichtende lohnt sich: +${fmtInt(g)} Erfahrung – P drücken`, 'good', 6000);
   }
 }
+// ---------- Meilensteine (milestones.js) ----------
+// Jede Sekunde prüfen; ein neuer Meilenstein schaltet ein Upgrade im Reiter „Meilensteine“ frei.
+let milesTimer = 1;
+function milesTick(dt) {
+  milesTimer -= dt;
+  if (milesTimer > 0) return;
+  milesTimer = 1;
+  announceMiles(checkMiles(st));
+}
+function announceMiles(fresh) {
+  if (!fresh.length) return;
+  ui.refreshMenu();
+  doSave();
+  if (quiet) return;
+  const m = fresh[fresh.length - 1];
+  const up = byId[m.up];
+  ui.sfx.unlock();
+  ui.banner(`🏆 Meilenstein: ${m.name}`, `Neues Upgrade frei: ${up ? up.name : ''}${fresh.length > 1 ? ` (+${fresh.length - 1} weitere)` : ''} · Upgrades [U] → Meilensteine`);
+}
+
 /** Schicht beenden: Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu. Geöffnete Packs und Etagen bleiben. */
 function endShift() {
   const gain = xpGain(st);
@@ -1010,10 +1124,14 @@ ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   travel: (f) => travel(f),
   touchGrass: () => touchGrass(),
   floorInfo: () => floorInfo(),
+  boosterInfo: () => boosterInfo(),
+  setBooster: (sel) => setBooster(sel),
   buyFurniture,
   place: (type) => { toggleMenu(false); build.enter(); build.takeFromStorage(type); },
   crew: () => crewInfo(),
   assign: (kind, slot, sid) => { assign(kind, slot, sid); ui.renderMenu(st); },
+  setAutoBuy: (on) => setAutoBuy(on),
+  cheapest: () => cheapestUpgrade(),
 });
 
 /**
@@ -1075,10 +1193,10 @@ function buyFurniture(f) {
   doSave();
 }
 
-function buy(u, want = 1) {
+function buy(u, want = 1, auto = false) {
   const lvl = st.levels[u.id] || 0;
   const { n, cost } = bulkCost(u, lvl, st.money, want);
-  if (!n || st.money < cost) { ui.sfx.nope(); return; }
+  if (!n || st.money < cost) { if (!auto) ui.sfx.nope(); return false; }
   st.money -= cost;
   st.levels[u.id] = lvl + n;
   recompute();
@@ -1086,7 +1204,40 @@ function buy(u, want = 1) {
   syncAgents();
   ui.sfx.buy();
   if (u.key) { ui.sfx.unlock(); ui.banner(u.name, u.desc(S)); }
-  else ui.toast(`${u.name} gekauft (Stufe ${lvl + n})`, 'good');
+  else ui.toast(`${auto ? '🤖 Auto-Kauf: ' : ''}${u.name} gekauft (Stufe ${lvl + n})`, 'good');
+  ui.renderMenu(st);
+  doSave();
+  return true;
+}
+
+// ---------- Auto-Kauf (Einstellung, kein Upgrade) ----------
+// Ist sie an, kauft das Spiel laufend die jeweils günstigste bezahlbare Upgrade-Stufe aus allen Reitern.
+// Einrichtung (Tische, Stationen) bleibt außen vor, weil man sie selbst aufstellen muss.
+let autoTimer = 0;
+/** Günstigstes freigeschaltetes, nicht ausgebautes Upgrade mit seinen Kosten, oder null. */
+function cheapestUpgrade() {
+  const ctx = unlockCtx(st);
+  let best = null, bestCost = Infinity;
+  for (const u of UPGRADES) {
+    const lvl = st.levels[u.id] || 0;
+    if (lvl >= maxOf(u) || !isUnlocked(u, ctx)) continue;
+    const c = upgradeCost(u, lvl);
+    if (c < bestCost) { best = u; bestCost = c; }
+  }
+  return best ? { u: best, cost: bestCost } : null;
+}
+function autoBuyTick(dt) {
+  if (!st.autoBuy) return;
+  autoTimer -= dt;
+  if (autoTimer > 0) return;
+  autoTimer = 0.4; // höchstens gut zwei Käufe pro Sekunde, damit man jeden Kauf noch mitbekommt
+  const c = cheapestUpgrade();
+  if (c && st.money >= c.cost) buy(c.u, 1, true);
+}
+function setAutoBuy(on) {
+  st.autoBuy = on;
+  autoTimer = 0;
+  ui.toast(on ? '🤖 Auto-Kauf an: das günstigste Upgrade wird automatisch gekauft' : 'Auto-Kauf aus', on ? 'good' : '');
   ui.renderMenu(st);
   doSave();
 }
@@ -1255,7 +1406,7 @@ function promptFor(t) {
       return 'Klick: Upgrade-Menü öffnen';
     case 'door':
       if (st.reached > FLOOR || FLOOR > 0) return 'Klick: Treppenhaus – Etage wählen';
-      return `Treppe zum ${nextName()} – öffnet bei 98 % (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere)))} Packs fehlen)`;
+      return `Treppe zum ${nextName()} – öffnet bei ${sharePct()} (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere())))} Packs fehlen)`;
     case 'agent': {
       const a = t.agent;
       const cur = stationById(st.crew[a.kind][a.slot]);
@@ -1352,6 +1503,7 @@ function interact(fromHold = false) {
         ui.sfx.stamp();
         views.get(s.id).stamp.userData.hit = 0.25;
         const [x, y] = screenOf(views.get(s.id).group, 1.5);
+        if (res.ten) achEvent(st, 'psa10');
         if (res.ten) ui.floatText(`PSA 10! ${'×' + S.tenMult.toFixed(2).replace('.', ',')}`, x, y - 30, 'big');
         ui.floatText(`Ø Note ${res.avg.toFixed(1)}`, x, y, 'grade');
         return true;
@@ -1434,6 +1586,7 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
   const v = value * S.valueMult * bulkMult(n, S);
   st.money += v;
   st.stats.earned += v;
+  if (byPlayer) achEvent(st, 'throw', v, 'max');
   if (quiet) return;
   if (viaPipe) { // Rohrpost: leise, gedrosselt
     if (pipeTimer > 0) return;
@@ -1453,7 +1606,8 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
 }
 
 // Glücksdruck-Grenze: so viele Packs ohne Mythic, dann kommt eine sicher (Erwartung sonst ~8 Packs)
-const PITY = 30;
+// Grundwert 30, das Meilenstein-Upgrade „Glücksdruck-Ventil“ senkt ihn (S.pity)
+const pityAt = () => S.pity || 30;
 let comboN = 0, comboAt = 0;
 let forceTier = null; // nur Dev-Cheat
 const TIER_HEX = [0xffffff, 0xffcf40, 0xff7a1a, 0xc23bff, 0xff5df0, 0xffe066];
@@ -1490,8 +1644,8 @@ function finishOpen(table, n = 1) {
   for (let i = 0; i < Math.min(packs, SAMPLE); i++) {
     const lucky = st.streak > 0;
     if (lucky) st.streak--;
-    // Glücksdruck: nach PITY Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
-    const forced = byPlayer && (st.dry || 0) >= PITY;
+    // Glücksdruck: nach pityAt() Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
+    const forced = byPlayer && (st.dry || 0) >= pityAt();
     const base = lucky ? luckyStats(S) : S;
     let cards = openPack(forced ? { ...base, mythic: 1 } : base);
     if (forceTier === 'multi' && i === 0) {
@@ -1532,6 +1686,15 @@ function finishOpen(table, n = 1) {
     into.n += Math.round(all.length * (scale - 1)); into.v += all.reduce((a, c) => a + c.v, 0) * (scale - 1);
   }
   st.stats.opened += n;
+  // Erfolge: besondere Momente zählen (nur echt geöffnete Packs, nicht die Hochrechnung)
+  if (god) achEvent(st, 'god');
+  if (byPlayer) {
+    if (pityHit) achEvent(st, 'pity');
+    for (const cards of opened) { const t = hype.tierOf(cards, S); if (t >= 3) achEvent(st, `tier${t}`); }
+    if (st.money < 1 && all.some((c) => c.r === 'M' || c.r === 'S')) achEvent(st, 'broke');
+    const h = new Date().getHours();
+    if (h < 4) achEvent(st, 'night');
+  }
   // Gesehen-Zähler (st.album): neue Karten merken. Ins Album legst du sie selbst über das Inventar.
   if (!st.album) st.album = {};
   const fresh = new Set();
@@ -1550,6 +1713,7 @@ function finishOpen(table, n = 1) {
     comboN = now - comboAt < 2500 ? comboN + n : n;
     comboAt = now;
     hype.combo(comboN);
+    achEvent(st, 'combo', comboN, 'max');
     const top = shown.reduce((a, b) => (b.v > a.v ? b : a));
     const record = st.stats.opened > 20 && top.v > (st.stats.bestPull || 0) && (top.r === 'M' || top.r === 'S');
     if (top.v > (st.stats.bestPull || 0)) st.stats.bestPull = top.v;
@@ -1558,7 +1722,7 @@ function finishOpen(table, n = 1) {
       fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
       onBig: (tier) => bigMoment(tier),
     });
-    hype.pity(st.dry || 0, PITY, st.stats.opened > 3);
+    hype.pity(st.dry || 0, pityAt(), st.stats.opened > 3);
     const msgs = pityHit ? ['Glücksdruck entladen: Mythic garantiert!'] : [];
     let good = pityHit;
     if (extraHits) {
@@ -2075,11 +2239,24 @@ function simulate(dt) {
   if (floorCheck <= 0) {
     floorCheck = 0.5;
     leftHere = floorLeft(st, FLOOR);
-    if (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= UNLOCK_SHARE) unlockFloor(st.reached + 1);
+    if (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= S.unlockShare) unlockFloor(st.reached + 1);
+    stairsCheck();
     if (!st.won && st.reached === LAST_FLOOR && !wonShown && storeLeft(st) === 0) storeEmpty();
   }
 }
 let floorCheck = 0;
+
+/** Taschenlampe und Lastenaufzug: neu rechnen, sobald eine Etage leer wird oder der Aufzug die nächsten Grenzen bringt. */
+function stairsCheck() {
+  const lead = capReach() > st.reached;
+  if (emptyFloors() === emptyNow && lead === leadNow) return;
+  const newEmpty = emptyFloors() > emptyNow && emptyNow >= 0, newLead = lead && !leadNow;
+  recompute();
+  ui.refreshMenu();
+  if (quiet) return;
+  if (newLead) ui.toast(`🛗 Lastenaufzug: Die Grenzen vom ${floorLabel(st.reached + 1)} gelten schon. Mehr Helfer und Einrichtung!`, 'good');
+  if (newEmpty && S.torch > 0) ui.toast(`🔦 Etage komplett leer: Kartenwert jetzt ${S.torchMult.toFixed(2).replace('.', ',')}×`, 'good');
+}
 
 /** Saugroboter: leert die Reste der unteren Etagen (außer der, auf der man steht). Karten gehen direkt in den Schacht. */
 let cleanAcc = 0;
@@ -2104,12 +2281,12 @@ function cleanLowerFloors(dt) {
 
 function unlockFloor(f) {
   st.reached = f;
-  setReached(f);
+  recompute();
   if (!st.floorShelves[f]) st.floorShelves[f] = fullShelvesOf(f);
   ui.refreshMenu();
   if (quiet) return;
   ui.sfx.unlock();
-  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs ${FLOORS[f].booster} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Etagen. Neue Upgrades sind frei!`);
+  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs ${FLOORS[f].booster} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!`);
   doSave();
 }
 const fullShelvesOf = (f) => Array.from({ length: 2 * FLOORS[f].cols * (1 + 2 * FLOORS[f].doubles) }, (_, i) => shelfCap(f, i));
@@ -2139,13 +2316,36 @@ function restartSame() {
 // Bilder der Deckbibliothek erreichbar? Sonst mit den eigenen Motiven weiterspielen.
 probeCardImages(restartSame);
 
-/** Übersicht für den Reiter „Etagen“. */
+// ---------- Booster-Sorten (boosters.js) ----------
+/** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Farben und Qualitätsstufen. */
+function boosterInfo() {
+  const sel = boosterOf(st, FLOOR);
+  return {
+    floor: FLOORS[FLOOR].name, sel, name: boosterName(FLOOR, sel, COL_NAMES),
+    colors: BOOSTER_COLORS.map((c) => ({ id: c, name: c === 'alle' ? 'Gemischt' : COL_NAMES[c === 'farblos' ? 'neutral' : c] })),
+    grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: boosterName(FLOOR, { col: sel.col, grade: g.id }, COL_NAMES).split(' · ')[0] })),
+    opened: st.stats.opened || 0,
+  };
+}
+function setBooster(sel) {
+  const cur = boosterOf(st, FLOOR);
+  const next = { col: sel.col ?? cur.col, grade: sel.grade ?? cur.grade };
+  if (!BOOSTER_COLORS.includes(next.col) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
+  st.booster = { ...(st.booster || {}), [FLOOR]: next };
+  recompute();
+  ui.sfx.grab();
+  ui.toast(`Ab jetzt: ${boosterName(FLOOR, next, COL_NAMES)}`, 'good');
+  doSave();
+  ui.renderMenu(st);
+}
+
+/** Übersicht für den Reiter „Stockwerke“. */
 function floorInfo() {
   return FLOORS.map((fl, f) => ({
     f, name: fl.name, booster: fl.booster, packs: fl.packs, value: fl.value,
     open: f <= st.reached, here: f === FLOOR,
     left: f <= st.reached ? (f === FLOOR ? leftHere : floorLeft(st, f)) : fl.packs,
-  })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won }]);
+  })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won, lead: leadNow ? floorLabel(st.reached + 1) : '' }]);
 }
 
 let wonShown = false;
@@ -2153,18 +2353,19 @@ function storeEmpty() {
   wonShown = true;
   if (quiet) return;
   ui.sfx.unlock();
-  ui.banner('Der Laden ist leer!', 'Jedes Pack auf allen fünf Etagen ist geöffnet. Im Upgrade-Menü (Etagen) wartet ein letztes, kostenloses Upgrade …');
+  ui.banner('Der Laden ist leer!', 'Jedes Pack auf allen fünf Etagen ist geöffnet. Im Upgrade-Menü (Stockwerke) wartet ein letztes, kostenloses Upgrade …');
 }
 
 function touchGrass() {
   if (st.won || storeLeft(st) > 0) return;
   st.won = true;
+  checkAchNow(); // Abschluss-Erfolg „Gras anfassen“ (speichert)
   doSave();
   ui.sfx.unlock();
   toggleMenu(false);
   menuOpen = true; // Steuerung pausiert, solange der Abschluss-Bildschirm offen ist
   if (locked) document.exitPointerLock();
-  ui.showWin({ opened: st.stats.opened, earned: st.stats.earned }, () => { menuOpen = false; if (started) requestLock(true); });
+  ui.showWin({ opened: st.stats.opened, earned: st.stats.earned, ach: achDone(st), achAll: ACHIEVEMENTS.length }, () => { menuOpen = false; if (started) requestLock(true); });
 }
 
 let labelTimer = 0;
@@ -2219,7 +2420,7 @@ function updateWorldVisuals(dt) {
   world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
   if (labels) {
     ch.label.set(['SCHACHT', `Wert ×${S.valueMult.toFixed(2).replace('.', ',')}`]);
-    world.door.label.set(st.reached > FLOOR || FLOOR > 0 ? 'Treppenhaus' : `${nextName()} 🔒 98 %`);
+    world.door.label.set(st.reached > FLOOR || FLOOR > 0 ? 'Treppenhaus' : `${nextName()} 🔒 ${sharePct()}`);
     world.counterSign.set(leftHere, `${fmtInt(leftHere)} Packs übrig`);
   }
 }
@@ -2230,13 +2431,15 @@ function catchUp(seconds) {
   const capped = Math.min(seconds, S.offlineHours * 3600);
   const before = { money: st.money, opened: st.stats.opened };
   quiet = true;
-  const stepDt = 0.25;
+  // Höchstens so viele Schritte wie für 12 Stunden, damit 24 Stunden das Laden nicht doppelt so lang machen
+  const stepDt = Math.max(0.25, capped / 172800);
   for (let t = 0; t < capped; t += stepDt) simulate(stepDt);
   quiet = false;
   for (const a of agents) setCarry(a, a.kind === 'robot' ? 'packs' : 'raw', a.kind === 'grader' ? a.carryCards.n : a.carry);
   vacuumAcc = 0;
   const dm = st.money - before.money, dp = st.stats.opened - before.opened;
-  if (dm > 0.01 || dp > 0) ui.toast(`Während du weg warst: +${fmtMoney(dm)}, ${fmtInt(dp)} Packs geöffnet`, 'good');
+  const cut = seconds > capped + 60 ? ` (nur die ersten ${fmtInt(S.offlineHours)} Stunden zählen)` : '';
+  if (dm > 0.01 || dp > 0) ui.toast(`Während du weg warst: +${fmtMoney(dm)}, ${fmtInt(dp)} Packs geöffnet${cut}`, 'good');
 }
 
 // ---------- Start ----------
@@ -2305,6 +2508,7 @@ function frame(now) {
   last = now;
   const moving = started ? movePlayer(dt) : (camera.position.set(player.pos.x, 1.6, player.pos.z), camera.rotation.set(player.pitch, player.yaw + Math.sin(now / 4000) * 0.25, 0, 'YXZ'), false);
   simulate(dt);
+  if (started && !shiftOpen) autoBuyTick(dt);
   if (started) audio.setListener(player.pos.x, player.pos.z, player.yaw);
   particles.update(dt);
   updateWorldVisuals(dt);
@@ -2338,9 +2542,11 @@ function frame(now) {
     }
   } else ui.setPrompt('');
   ray.far = S.reach;
-  ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
-  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
+  ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
+  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (achOpen) achUi.render(st); else if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
+  milesTick(dt);
+  achTick(dt);
 
   // Freies Umsehen: Zeiger am linken/rechten Rand dreht die Sicht weiter
   if (dragMode && started && !menuOpen && freeX >= 0) {

@@ -76,7 +76,7 @@ Das Upgrade-Menü ist das Herz des Spiels und in Kategorien (Reiter) geteilt. Di
 | Graden | Lupe, Lichtbox, Prüfmikroskop | Schneller graden, bessere Noten, höherer Noten-Multiplikator |
 | Schacht | Breiterer Schacht, Turbo-Rutsche, Kartenpresse | Mehr Karten pro Wurf, Bonus pro Einwurf |
 | Glück | Gutes Gefühl, Glückssocken, Sechster Sinn | Höhere Chance auf Mythic, Foil, Special Art |
-| Stockwerke | Taschenlampe, Lastenaufzug, Generalschlüssel | Nächstes Stockwerk früher frei, Boni für leere Stockwerke |
+| Stockwerke | Generalschlüssel, Lastenaufzug, Taschenlampe | Treppe öffnet früher, Grenzen der nächsten Etage früher, Wert-Bonus je leerem Stockwerk (eigener Reiter mit der Etagen-Übersicht) |
 | Automatisierung | siehe nächster Abschnitt | Stationen laufen ohne Klick |
 
 Meilenstein-Upgrades setzen Akzente: zum Beispiel ab 1.000 geöffneten Packs „Alle Commons ×2“, bei komplettem Set „Dieses Set ×3“ oder bei leerem Stockwerk „Alles ×5“. Sie geben dem Menü Tiefe, ohne neue Systeme zu brauchen.
@@ -104,7 +104,7 @@ Die Stationen bilden eine Kette: ist eine zu langsam, staut es sich davor. Der S
 
 - **Saugroboter:** Räumt automatisch Reste früherer Stockwerke leer, während der Spieler oben weitermacht.
 - **Auto-Upgrade:** Kauft die günstigsten Upgrades selbstständig (an- und abschaltbar).
-- **Offline-Ertrag:** Beim Zurückkommen gibt es den Ertrag der Abwesenheit, anfangs auf 2 Stunden begrenzt, per Upgrade bis 24 Stunden.
+- **Offline-Ertrag:** Beim Zurückkommen gibt es den Ertrag der Abwesenheit, anfangs auf 2 Stunden begrenzt, per Upgrade bis 24 Stunden: Stempeluhr (ab 1. Stock, 4 Stufen je +1 h bis 6 h), Nachtschicht (ab 2. Stock, 12 h), Doppelschicht (ab 3. Stock, 4 Stufen je +3 h bis 24 h).
 
 Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt kurzzeitig einen Bonus, den Roboter und NPCs nicht bekommen.
 
@@ -139,3 +139,9 @@ Ein Hinweis erscheint einmal pro Schicht, sobald das Schichtende mindestens so v
 - [ ] Grafik: einfache Formen und Farben zum Start, oder gleich gezeichnete Karten?
 - [ ] Technik: reines HTML/JavaScript oder ein Framework wie React? Speicherstand im Browser (localStorage).
 - [ ] Erster Prototyp: ein Regal, Öffnen per Klick, Geldanzeige, drei Upgrades. Danach alle vier Stationen, Stockwerke und Automatisierung.
+
+## Erfolge (Achievements)
+
+Menü **J** (auch als Knopf im Upgrade-Menü und im Abschluss-Bildschirm). Erfolge bringen keinen Spielbonus; das machen die Meilensteine (große Mengenziele, die Upgrades freischalten). Erfolge sind besondere Momente zum Sammeln: Highlights (Episch, Legendär, Jackpot), Serien, Götterpack, Glücksdruck, teure Einzelkarten, Kontostand, ein großer Wurf in den Schacht, PSA 10, Helfer, Förderbänder, Werkzeuge, Regale verschrotten, jede neue Etage, Album, Schichtende und zwei geheime Erfolge. Der letzte Erfolg ist **„Gras anfassen“**: das kostenlose Abschluss-Upgrade, wenn alle fünf Etagen leer sind.
+
+Code: `src/achievements.js` (Liste und Prüfung, Spielstand `st.ach = { got, c }`), `src/achui.js` (Menü). Erfolge bleiben beim Schichtende und gehen nur beim Zurücksetzen des Spielstands verloren. Dev-Cheats: „Alle Erfolge“, „Erfolge zurücksetzen“.

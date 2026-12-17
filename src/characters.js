@@ -269,4 +269,8 @@ export function animate(fig, dt, moving, working) {
   rig.body.position.y = rig.bodyY + (moving ? Math.abs(Math.sin(t)) * 0.04 : Math.sin(t * 0.5) * 0.01);
   rig.head.position.y = rig.headY + (moving ? Math.abs(Math.sin(t)) * 0.05 : Math.sin(t * 0.5) * 0.015);
   rig.head.rotation.z = working ? Math.sin(t * 0.5) * 0.08 : 0;
+  // Wartende Helfer schauen sich um (jeder in seinem eigenen Takt), beim Arbeiten blicken sie auf den Tisch
+  const seed = fig.userData.seed ?? (fig.userData.seed = Math.random() * 100);
+  const lookY = !moving && !working ? Math.sin(t * 0.37 + seed) * 0.55 * Math.max(0, Math.sin(t * 0.11 + seed * 2)) : 0;
+  rig.head.rotation.y += (lookY - rig.head.rotation.y) * Math.min(1, dt * 4);
 }

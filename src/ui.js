@@ -1,7 +1,6 @@
 import { touchText } from './touch.js';
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
-import { COLOR_ICON, COLOR_HEX } from './boosters.js';
 import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText, unlockCtx } from './upgrades.js';
 import { MILESTONES, mileOfUpgrade, mileProgress, milesDone } from './milestones.js';
 import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
@@ -16,6 +15,9 @@ export { tone, noise };
 const near = (p, fn, range) => { const w = spatial(p, range); if (w.g > 0.02) fn(w.g, w.pan); };
 export const sfx = {
   grab: () => tone(520, 0.08, 'triangle', 0.06, 0, 200),
+  // Ladenkatze: kurzes Miau (Ton gleitet hoch und wieder runter) und Schnurren (tiefes Brummen in Stößen)
+  meow: () => { tone(620, 0.16, 'sine', 0.05, 0, 340, { attack: 0.03 }); tone(900, 0.28, 'sine', 0.045, 0.15, -420); tone(1240, 0.12, 'triangle', 0.012, 0.05, 300); },
+  purr: () => { for (let i = 0; i < 26; i++) noise(0.05, 0.05 * (1 - i / 30), 'lowpass', 170 + (i % 2) * 40, { delay: i * 0.06 }); },
   drop: () => tone(300, 0.1, 'triangle', 0.06, 0, -120),
   // Folie reißt auf: kurzes Ratschen mit fallendem Filter, dann das Knistern der Hülle
   rip: (combo = 0) => {
@@ -344,26 +346,28 @@ function renderBoosters() {
   const b = hooks.boosterInfo ? hooks.boosterInfo() : null;
   for (const x of $('tabs').children) x.classList.toggle('on', x.dataset.tab === tab);
   if (!b) return;
-  const key = `booster|${b.sel.col}|${b.sel.grade}|${b.grades.map((g) => (g.open ? 1 : 0)).join('')}`;
+  const key = `booster|${b.sel.set}|${b.sel.grade}|${b.grades.map((g) => (g.open ? 1 : 0)).join('')}|${b.sets.map((x) => x.sub).join('|')}`;
   if (key === lastKey) return;
   lastKey = key;
   list.innerHTML = '';
   const note = document.createElement('div');
   note.className = 'up note';
-  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Ein Pack bleibt ein Pack: Wertvollere Sorten bringen mehr Geld pro Pack und pro Sekunde, öffnen sich aber langsamer, damit wird die Etage langsamer leer. Farb-Booster enthalten nur Karten einer Farbe und füllen gezielt dein Album. Die Wahl gilt nur für diese Etage.</div>`;
+  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Jedes Magic-Set ist ein eigener Booster mit seinen echten Karten und Seltenheiten. „Gemischt“: jedes Pack ist ein Booster des Sets aus seinem Regal. Wählst du ein Set, öffnen alle nur noch dieses Set und füllen gezielt seine Album-Seite. Ein Pack bleibt ein Pack: Wertvollere Qualitätsstufen bringen mehr Geld pro Pack, öffnen sich aber langsamer. Die Wahl gilt nur für diese Etage.</div>`;
   list.appendChild(note);
-  const colors = document.createElement('div');
-  colors.className = 'up note booster-cols';
-  colors.innerHTML = '<b>Farbe</b><div class="up-desc">Kostet nichts extra und ändert nicht die Öffnungsdauer.</div><div class="opts"></div>';
-  for (const c of b.colors) {
+  const sets = document.createElement('div');
+  sets.className = 'up note booster-cols';
+  sets.innerHTML = '<b>Set</b><div class="up-desc">Kostet nichts extra und ändert nicht die Öffnungsdauer.</div><div class="opts"></div>';
+  for (const c of b.sets) {
     const btn = document.createElement('button');
-    btn.className = c.id === b.sel.col ? 'on' : '';
-    btn.style.setProperty('--c', COLOR_HEX[c.id]);
-    btn.textContent = `${COLOR_ICON[c.id]} ${c.name}`;
-    btn.onclick = () => hooks.setBooster({ col: c.id });
-    colors.querySelector('.opts').appendChild(btn);
+    btn.className = c.id === b.sel.set ? 'on' : '';
+    btn.style.setProperty('--c', c.hex);
+    btn.title = c.sub;
+    btn.textContent = `${c.done ? '🏆 ' : ''}${c.name}`;
+    btn.insertAdjacentHTML('beforeend', `<small style="display:block;font-weight:600;opacity:.75">${c.sub}</small>`);
+    btn.onclick = () => hooks.setBooster({ set: c.id });
+    sets.querySelector('.opts').appendChild(btn);
   }
-  list.appendChild(colors);
+  list.appendChild(sets);
   for (const g of b.grades) {
     const on = g.id === b.sel.grade;
     const el = document.createElement('div');

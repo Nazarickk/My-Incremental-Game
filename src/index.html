@@ -88,6 +88,8 @@
   #album-set { font: inherit; font-weight: 900; cursor: pointer; background: #fff7e6; }
   .pill { font-weight: 900; background: var(--pop); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 12px; }
   .pill.mint { background: var(--mint); }
+  .pill.setbonus { background: #e6dcff; }
+  .pill.setbonus.done { background: linear-gradient(90deg, #ffd34d, #ff9a3d); box-shadow: 0 0 12px #ffbf4088; }
   #album .hint, #inventory .hint { margin: 8px 0 0; font-weight: 700; font-size: 14px; }
   #album-tabs, #inv-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
   #album-tabs button, #inv-tabs button, #album .foot button, #inventory .foot button { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; }
@@ -320,7 +322,7 @@
 </div>
 <div id="album" class="overlay">
   <div class="panel">
-    <header><h2 id="album-title">Sammelalbum</h2><div class="hgroup"><button id="album-set" class="pill" title="Kartenmotive wechseln: Deckbibliothek (Bilder brauchen Internet) oder eigene Motive (offline). Jedes Set hat sein eigenes Album."></button><div id="album-bonus" class="pill mint"></div><div id="album-count" class="pill"></div></div></header>
+    <header><h2 id="album-title">Sammelalbum</h2><div class="hgroup"><button id="album-set" class="pill" title="Kartenmotive wechseln: Deckbibliothek (Bilder brauchen Internet) oder eigene Motive (offline). Jedes Set hat sein eigenes Album."></button><div id="album-bonus" class="pill mint"></div><div id="album-setbonus" class="pill setbonus"></div><div id="album-count" class="pill"></div></div></header>
     <p class="hint">Karten kommen nicht von selbst ins Album: Leg sie einzeln aus deinem Inventar ein. Jede eingelegte Karte erhöht dauerhaft den Erlös am Schacht, wird dafür aber nicht verkauft.</p>
     <div id="album-tabs"></div>
     <div id="album-grid"></div>

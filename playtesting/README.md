@@ -5,7 +5,7 @@ Doppelklick darauf (Chrome, Edge oder Firefox) startet direkt das Spiel.
 
 ## Was drin ist
 
-- TCG Madness aus `main` (Gesamtversion Runde 7: Leistung, Ton und Musik, Schichtende, Regale verschrotten), gebaut als `dist/index.html`.
+- TCG Madness aus `main` (Gesamtversion Runde 8: Auto-Kauf, Booster-Sorten, Meilensteine, Reiter Stockwerke, Offline-Ertrag bis 24 h, Erfolge mit J, Set-Bonus; dazu alles aus Runde 7), gebaut als `dist/index.html`.
 
 ## Hinweise
 

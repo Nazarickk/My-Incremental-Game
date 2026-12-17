@@ -824,6 +824,7 @@ const CHEATS = [
     ['Staubsauger + mech. Hand geben', () => { st.levels.sauger = 1; st.levels.arm = 1; recompute(); }],
     ['Automatik-Hand geben', () => { st.levels.arm = 1; st.levels.automatik = 1; recompute(); }],
     ['Handgröße +5 Stufen', () => { st.levels.korb = Math.min(30, (st.levels.korb || 0) + 5); recompute(); }],
+    ['Rucksack +5 Stufen', () => { st.levels.rucksack = Math.min(40, (st.levels.rucksack || 0) + 5); recompute(); }],
   ]],
   ['Etagen', [
     ['Nächste Etage freischalten', () => { if (st.reached < LAST_FLOOR) unlockFloor(st.reached + 1); }],
@@ -1352,12 +1353,32 @@ function screenOf(obj, dy = 1.3) {
 
 const KIND_NAME = { robot: 'Regal-Roboter', opener: 'Öffner', grader: 'Graderin' };
 
+// ---------- Rucksack (Kartentasche) ----------
+// Der Rucksack fasst S.bagCap Karten. Karten, die „Unikate zurückhalten“ fürs Album aufhebt, zählen nicht mit,
+// Packs, die gerade aufgerissen werden, schon (ihre Karten sind schon unterwegs in den Rucksack).
+const PACK_CARDS = 15; // CARDS_PER_PACK in state.js
+const bagUsed = () => releasable(st).n;
+function bagFree() {
+  const ripping = st.inProgress.reduce((a, e) => a + e.n, 0);
+  return Math.max(0, Math.floor(S.bagCap - bagUsed() - ripping * PACK_CARDS * (1 + (S.bonusPack || 0))));
+}
+/** Wie viele Packs passen noch in den Rucksack (Bonus-Packs eingerechnet)? */
+const packsRoom = () => Math.floor(bagFree() / (PACK_CARDS * (1 + (S.bonusPack || 0))));
+let bagWarnAt = 0;
+function bagFullWarn(gap = 2500) {
+  const now = performance.now();
+  if (now - bagWarnAt < gap) return;
+  bagWarnAt = now;
+  ui.sfx.nope();
+  ui.toast(`🎒 Rucksack voll (${fmtInt(S.bagCap)} Karten) – Karten am Schacht verkaufen oder Rucksack im Upgrade-Menü (Hände) vergrößern.`);
+}
+
 const ripHint = () => (S.autoOpen ? 'Automatik-Hand reißt auf' : S.mech ? 'R / Rechtsklick: mechanische Hand reißt alle auf' : S.ownMech ? 'Rechtsklick / R: aufreißen (Mausrad: mech. Hand)' : 'Rechtsklick / R: aufreißen');
 
 function promptFor(t) {
   const h = st.hands;
   if (!t) {
-    if (h.kind === 'packs') return `${fmtInt(h.n)} Packs in der Hand · ${ripHint()}`;
+    if (h.kind === 'packs') return `${fmtInt(h.n)} Packs in der Hand · ${packsRoom() > 0 ? ripHint() : '🎒 Rucksack voll – erst am Schacht verkaufen'}`;
     return '';
   }
   const s = t.sid != null ? stationById(t.sid) : null;
@@ -1383,7 +1404,9 @@ function promptFor(t) {
     case 'tray': {
       const hint = belts.outBelt(s.id) ? 'Förderband läuft' : 'F: Förderband legen';
       if (!s.tray.n) return `Ablage leer · ${hint}`;
-      return `Klick: ${fmtInt(s.tray.n)} Karten in die Kartentasche · ${hint}`;
+      const room = Math.min(s.tray.n, bagFree());
+      if (!room) return `🎒 Rucksack voll – erst am Schacht verkaufen · ${fmtInt(s.tray.n)} Karten auf der Ablage · ${hint}`;
+      return `Klick: ${fmtInt(room)} Karten in den Rucksack${room < s.tray.n ? ` (${fmtInt(s.tray.n - room)} passen nicht mehr)` : ''} · ${hint}`;
     }
     case 'grading':
       if (!S.grading) return 'Grading-Tisch gesperrt – im Upgrade-Menü (Graden) freischalten';
@@ -1421,21 +1444,27 @@ function promptFor(t) {
 function ripInHand(fromHold = false) {
   const h = st.hands;
   if (h.kind !== 'packs' || !h.n) { if (!fromHold) ui.sfx.nope(); return false; }
+  // Rucksack: nur so viele Packs aufreißen, wie Karten hineinpassen
+  let room = packsRoom();
+  if (room <= 0) { if (!fromHold) bagFullWarn(); else if (!st.inProgress.length) bagFullWarn(8000); return false; }
   let ripped = false;
   // Mechanische Hand: ein Zug reißt alle (bis mechCap) Packs auf einmal auf
   if (S.mech && !st.inProgress.some((e) => e.mech)) {
-    const n = Math.min(S.mechCap, h.n);
+    const n = Math.min(S.mechCap, h.n, room);
+    room -= n;
     h.n -= n;
     st.inProgress.push({ t: S.mechTime, n, mech: true });
     ripped = true;
   }
   let slots = S.parallel - st.inProgress.filter((e) => !e.mech).length;
-  if (slots <= 0 && !ripped) return false;
-  while (slots-- > 0 && h.n > 0) {
-    const n = Math.min(S.packsPerRip, h.n);
+  while (slots-- > 0 && h.n > 0 && room > 0) {
+    const n = Math.min(S.packsPerRip, h.n, room);
+    room -= n;
     h.n -= n;
     st.inProgress.push({ t: S.openTime, n });
+    ripped = true;
   }
+  if (!ripped) return false;
   if (!h.n) clearHands();
   if (!quiet) ui.sfx.rip(comboN);
   return true;
@@ -1487,11 +1516,14 @@ function interact(fromHold = false) {
         return true;
       }
       return false;
-    case 'tray':
+    case 'tray': {
       if (!s.tray.n) return false;
-      mergePile(st.pocket, s.tray);
+      const room = Math.min(s.tray.n, bagFree());
+      if (!room) { if (!fromHold) bagFullWarn(); return false; }
+      mergePile(st.pocket, takePile(s.tray, room));
       ui.sfx.grab();
       return true;
+    }
     case 'grading':
       if (!S.grading) { if (!fromHold) { ui.sfx.nope(); ui.toast('Den Grading-Tisch schaltest du im Upgrade-Menü frei.'); } return false; }
       if (releasable(st).n) {
@@ -2543,7 +2575,7 @@ function frame(now) {
     }
   } else ui.setPrompt('');
   ray.far = S.reach;
-  ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
+  ui.updateHud(st, S, { bag: bagUsed(), left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (achOpen) achUi.render(st); else if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
   milesTick(dt);

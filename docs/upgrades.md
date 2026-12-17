@@ -22,12 +22,14 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Kategorie | Stufen-Upgrades | Gamechanger |
 |---|---|---|
 | Einsammeln | Lange Arme, Saugkraft, XXL-Saugbeutel, Verlängertes Saugrohr; ab 1. Stock Industriesauger, ab 3. Stock Turbinen-Sauger, Dachboden Schwarzes-Loch-Sauger | Booster-Staubsauger (Werkzeug, Mausrad/2: gedrückt halten saugt Packs ein, 6 m Reichweite, eigener Beutel), Reihen-Düse (ab 2. Stock) |
-| Hände | Noch eine Hand (bis 8 Hände, alles in der Hand ×Hände), Klick-Ausdauer | Beidhändig, Autoklick-Handschuh (kein Klicken mehr nötig) |
+| Hände | Rucksack (wie viele Karten du trägst, bevor du verkaufen musst), ab 1. Stock Trekkingrucksack, ab 3. Stock Bodenloser Rucksack, Noch eine Hand (bis 8 Hände, alles in der Hand ×Hände), Klick-Ausdauer | Beidhändig, Autoklick-Handschuh (kein Klicken mehr nötig) |
 | Öffnen | Flinke Finger, Teppichmesser, Greifkraft und Hydraulik (mechanische Hand), Doppelboden; ab 1. Stock Stapelriss, ab 2. Stock Hydraulikpresse, ab 3. Stock Titan-Hand | Mechanische Hand (Werkzeug, Mausrad/3: R reißt alle Packs in der Hand auf einmal auf), Automatik-Hand (ab 1. Stock, reißt von selbst auf, solange die mechanische Hand gewählt ist) |
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch |
 | Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4), Unikate zurückhalten (fürs Album fehlende Karten bleiben beim Verkaufen je einmal zurück, im Inventar an/aus; ohne Upgrade wird alles verkauft) |
 | Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare, mehr Bonus-Treffer), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
 | Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 1. Stock Stempeluhr, ab 2. Stock Schulung, ab 3. Stock Roboter Mk II und Doppelschicht, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
+
+**Rucksack:** Selbst geöffnete Karten und Karten von der Tisch-Ablage landen im Rucksack. Er fasst anfangs 200 Karten (gut 13 Packs); ist er voll, reißt du nichts mehr auf und nimmst nichts mehr von der Ablage, bis du am Schacht (oder Grading-Tisch) verkaufst. Packs, die gerade aufgerissen werden, zählen schon mit, auch die mechanische Hand reißt nur so viele auf, wie hineinpassen. Karten, die „Unikate zurückhalten“ fürs Album aufhebt, zählen nicht. Rucksack ×1,35 je Stufe (40 Stufen), Trekkingrucksack ×2 je Stufe, Bodenloser Rucksack ×4 je Stufe; Meisterhände, Götterhände und Ladenlegende wirken mit. Nach dem Schichtende ist der Rucksack wieder klein (Upgrades weg).
 
 Kartenstapel (Tasche, Ablage, Grading) speichern nur Anzahl und Gesamtwert, damit auch sehr große Etagen mit Millionen Karten flüssig laufen.
 

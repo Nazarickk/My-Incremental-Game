@@ -69,6 +69,13 @@ export const UPGRADES = [
   // Handgröße (früher „Einkaufskorb“, gleiche ID für alte Spielstände): wie viele Packs du in der Hand halten kannst
   { id: 'korb', cat: 'haende', name: 'Handgröße', base: 30, factor: 1.8, max: 30, every: 10,
     desc: (s) => `Bis zu ${n0(s.handCap)} Packs in der Hand`, next: (s, n) => `→ ${n0(n.handCap)}` },
+  // Rucksack: so viele Karten trägst du, bevor du am Schacht (oder Grading-Tisch) verkaufen musst
+  { id: 'rucksack', cat: 'haende', name: 'Rucksack', base: 15, factor: 1.55, max: 40,
+    desc: (s) => `Rucksack fasst ${n0(s.bagCap)} Karten`, next: (s, n) => `→ ${n0(n.bagCap)}` },
+  { id: 'trekking', cat: 'haende', name: 'Trekkingrucksack', base: 3e5, factor: 3, max: 10, req: { up: ['rucksack', 10], floor: 1 },
+    desc: (s) => `Rucksack ${x(s.trekking, 0)}`, next: (s, n) => `→ ${x(n.trekking, 0)}` },
+  { id: 'bodenlos', cat: 'haende', name: 'Bodenloser Rucksack', base: 5e9, factor: 3.5, max: 10, req: { up: ['trekking', 5], floor: 3 },
+    desc: (s) => `Rucksack ${x(s.bottomless, 0)}`, next: (s, n) => `→ ${x(n.bottomless, 0)}` },
   { id: 'beidhaendig', cat: 'haende', key: true, name: 'Beidhändig', base: 150, req: { opened: 100 },
     desc: () => 'Zwei Hände: doppelt so viele Packs pro Griff, doppelt so viele Packs gleichzeitig öffnen, doppelt so viel graden.',
     next: () => '' },
@@ -349,6 +356,9 @@ function baseDerive(levels) {
   const fleet = 2 ** L('roboflotte'), ai = 3 ** L('helferki');
   const npcCap = (1 + 0.5 * L('schulung')) * fleet * ai;
   const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
+  // Rucksack (Kartentasche): Grundwert 200 Karten, je Stufe ×1,35, Etagen-Upgrades und Handarbeit obendrauf
+  const trekking = 2 ** L('trekking'), bottomless = 4 ** L('bodenlos');
+  const bagCap = Math.round(200 * 1.35 ** L('rucksack') * trekking * bottomless * manual);
   const mech = !!L('arm');
   const press = 3 ** L('presse'), titan = 4 ** L('titanhand');
   const torch = 0.25 * L('taschenlampe'), torchMult = 1 + torch * emptyNow;
@@ -366,6 +376,7 @@ function baseDerive(levels) {
     vacuumReach: vacuum ? 6 + 1.25 * L('saugrohr') : 3.4,
     reach: 3.4, // wird in main.js je nach Werkzeug gesetzt
     walkMult: 1 + 0.1 * L('laufschuhe'),
+    bagCap, trekking, bottomless,
     quickGrab, master, divine, fingertip, fingertipMech, fan,
     // Hände
     hands,
@@ -446,7 +457,7 @@ function mileDerive(L, s) {
     s.mechTime = Math.max(0.08, s.mechTime / s.flow);
   }
   if (s.legend > 1) {
-    for (const k of ['grab', 'handCap', 'vacuumCap', 'carry', 'vacuumRate', 'parallel', 'mechCap', 'gradePerClick', 'npcSpeed']) s[k] *= s.legend;
+    for (const k of ['grab', 'handCap', 'vacuumCap', 'carry', 'bagCap', 'vacuumRate', 'parallel', 'mechCap', 'gradePerClick', 'npcSpeed']) s[k] *= s.legend;
   }
   return s;
 }

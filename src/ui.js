@@ -73,7 +73,9 @@ export function updateHud(st, s, info) {
   if (h.kind === 'packs') hand = `${fmtInt(h.n)} / ${fmtInt(s.carry)} Packs in der Hand`;
   if (h.kind === 'graded') hand = `${fmtInt(h.n)} gegradete Karten (${fmtMoney(h.value * s.valueMult)})`;
   if (st.inProgress.length) hand += ` · reiße ${fmtInt(st.inProgress.reduce((a, e) => a + e.n, 0))} auf`;
-  if (st.pocket.n) hand += ` · Inventar [I]: ${fmtInt(st.pocket.n)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})`;
+  // Rucksack: belegte Plätze (ohne fürs Album zurückgehaltene Karten) von S.bagCap
+  const bag = info.bag ?? st.pocket.n;
+  if (st.pocket.n || st.inProgress.length) hand += ` · 🎒 Rucksack [I]: ${fmtInt(bag)} / ${fmtInt(s.bagCap)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})${bag >= s.bagCap ? ' VOLL – zum Schacht' : ''}`;
   if (st.streak > 0) hand += ` · 🍀 Glückssträhne ${st.streak}`;
   setText('hands', hand);
   const disp = info.build ? 'block' : 'none';

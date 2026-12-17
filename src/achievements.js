@@ -1,0 +1,116 @@
+// Erfolge (Achievements): Sammelziele zum Abhaken, ohne Spielbonus.
+// Abgrenzung zu den Meilensteinen (eigener Reiter im Upgrade-Menü): Meilensteine sind große Mengenziele
+// und schalten Upgrades frei. Erfolge sind besondere Momente und Kunststücke und bringen nur Ehre.
+// Der letzte Erfolg ist „Gras anfassen“: das kostenlose Abschluss-Upgrade, wenn der ganze Laden leer ist.
+//
+// Spielstand: st.ach = { got: { ID → Zeitpunkt }, c: { Zähler für Ereignisse } }.
+// Erfolge bleiben beim Schichtende; nur „Spielstand zurücksetzen“ löscht sie.
+import { CARDS } from './cards.js';
+import { FLOORS } from './floors.js';
+import { PERKS } from './shift.js';
+
+const crewSize = (st) => Object.values(st.crew || {}).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
+const binderSize = (st) => Object.keys(st.binder || {}).length;
+/** Album-Plätze: jede Karte einmal, Rares und Mythics zusätzlich als Special Art. */
+const albumSlots = () => CARDS.reduce((a, c) => a + (c.r === 'R' || c.r === 'M' ? 2 : 1), 0);
+const cnt = (k) => (st) => (st.ach && st.ach.c[k]) || 0;
+
+/**
+ * Alle Erfolge in Anzeige-Reihenfolge. `of(st, x)` = aktueller Stand (x: { left } = ungeöffnete Packs im Laden),
+ * `goal` = Ziel. `secret`: Name und Ziel bleiben verborgen, bis er erreicht ist. `final`: der Abschluss.
+ */
+export const GROUPS = [
+  { id: 'open', name: 'Öffnen' },
+  { id: 'money', name: 'Geld' },
+  { id: 'grade', name: 'Graden' },
+  { id: 'shop', name: 'Laden und Helfer' },
+  { id: 'floor', name: 'Etagen' },
+  { id: 'album', name: 'Sammeln' },
+  { id: 'shift', name: 'Schichtende' },
+  { id: 'secret', name: 'Geheim' },
+  { id: 'end', name: 'Abschluss' },
+];
+
+export const ACHIEVEMENTS = [
+  // Öffnen
+  { id: 'first', g: 'open', icon: '📦', name: 'Frischling', desc: 'Dein erstes Pack aufgerissen', goal: 1, of: (st) => st.stats.opened },
+  { id: 'combo15', g: 'open', icon: '🔥', name: 'Im Rausch', desc: 'Eine Serie von 15 Packs kurz hintereinander', goal: 15, of: cnt('combo') },
+  { id: 'combo100', g: 'open', icon: '🌪️', name: 'Nicht mehr aufzuhalten', desc: 'Eine Serie von 100 Packs', goal: 100, of: cnt('combo') },
+  { id: 'epic', g: 'open', icon: '💜', name: 'Episch!', desc: 'Ein Highlight der Stufe „Episch“ selbst gezogen', goal: 1, of: cnt('tier3') },
+  { id: 'legend', g: 'open', icon: '💖', name: 'Legendär!', desc: 'Ein Highlight der Stufe „Legendär“ selbst gezogen', goal: 1, of: cnt('tier4') },
+  { id: 'jackpot', g: 'open', icon: '🎰', name: 'JACKPOT', desc: 'Den Jackpot selbst gezogen', goal: 1, of: cnt('tier5') },
+  { id: 'jackpot10', g: 'open', icon: '💰', name: 'Spielbank gesprengt', desc: '10 Jackpots selbst gezogen', goal: 10, of: cnt('tier5') },
+  { id: 'pity', g: 'open', icon: '⏳', name: 'Endlich!', desc: 'Den Glücksdruck entladen: nach langer Durststrecke die garantierte Mythic', goal: 1, of: cnt('pity') },
+  { id: 'god', g: 'open', icon: '✨', name: 'Götterpack', desc: 'Ein Pack, in dem jede Karte Rare oder besser ist', goal: 1, of: cnt('god') },
+  { id: 'fish', g: 'open', icon: '🐟', name: 'Dicker Fisch', desc: 'Eine einzelne Karte im Wert von 100 $ gezogen', goal: 100, of: (st) => st.stats.bestPull || 0, money: true },
+  { id: 'whale', g: 'open', icon: '🐋', name: 'Wal gesichtet', desc: 'Eine einzelne Karte im Wert von 10.000 $ gezogen', goal: 1e4, of: (st) => st.stats.bestPull || 0, money: true },
+  // Geld
+  { id: 'cash1k', g: 'money', icon: '💵', name: 'Taschengeld', desc: '1.000 $ auf einmal auf dem Konto', goal: 1e3, of: (st) => st.money, money: true },
+  { id: 'cash1m', g: 'money', icon: '💎', name: 'Millionär', desc: '1 Million $ auf einmal auf dem Konto', goal: 1e6, of: (st) => st.money, money: true },
+  { id: 'cash1b', g: 'money', icon: '🏦', name: 'Milliardär', desc: '1 Milliarde $ auf einmal auf dem Konto', goal: 1e9, of: (st) => st.money, money: true },
+  { id: 'throw', g: 'money', icon: '🗑️', name: 'Volle Ladung', desc: 'Mit einem einzigen Wurf 10.000 $ in den Schacht geworfen', goal: 1e4, of: cnt('throw'), money: true },
+  // Graden
+  { id: 'psa10', g: 'grade', icon: '🔟', name: 'Makellos', desc: 'Selbst eine PSA 10 gegradet', goal: 1, of: cnt('psa10') },
+  { id: 'psa100', g: 'grade', icon: '🏅', name: 'Perfektionist', desc: '100-mal selbst eine PSA 10 gegradet', goal: 100, of: cnt('psa10') },
+  // Laden und Helfer
+  { id: 'crew1', g: 'shop', icon: '🤝', name: 'Erste Hilfe', desc: 'Den ersten Helfer eingestellt', goal: 1, of: crewSize },
+  { id: 'crew25', g: 'shop', icon: '👥', name: 'Kleiner Betrieb', desc: '25 Helfer gleichzeitig', goal: 25, of: crewSize },
+  { id: 'belt1', g: 'shop', icon: '➡️', name: 'Am laufenden Band', desc: 'Das erste Förderband gelegt', goal: 1, of: (st) => (st.belts || []).length },
+  { id: 'belt20', g: 'shop', icon: '🏭', name: 'Logistik-Genie', desc: '20 Förderbänder gleichzeitig', goal: 20, of: (st) => (st.belts || []).length },
+  { id: 'tools', g: 'shop', icon: '🧰', name: 'Werkzeugkasten', desc: 'Staubsauger und mechanische Hand gleichzeitig besessen', goal: 1, of: cnt('tools') },
+  { id: 'scrap', g: 'shop', icon: '🔧', name: 'Platz da!', desc: 'Ein leeres Regal verschrottet', goal: 1, of: (st) => Object.values(st.scrapped || {}).reduce((a, l) => a + (l ? l.length : 0), 0) },
+  // Etagen (je eine pro neuer Etage)
+  ...FLOORS.slice(1).map((fl, i) => ({
+    id: `floor${i + 1}`, g: 'floor', icon: ['🪜', '🛗', '🏙️', '🕸️'][i] || '🏢', name: ['Treppe rauf', 'Höher hinaus', 'Fast ganz oben', 'Unterm Dach'][i] || fl.name,
+    desc: `${fl.name} freigeschaltet`, goal: i + 1, of: (st) => st.reached || 0, raw: true,
+  })),
+  { id: 'empty', g: 'floor', icon: '🧹', name: 'Ausverkauft', desc: 'Jedes Pack auf allen fünf Etagen geöffnet', goal: 1, of: (st, x) => (x.left === 0 ? 1 : 0) },
+  // Sammeln
+  { id: 'album1', g: 'album', icon: '📖', name: 'Erste Seite', desc: 'Die erste Karte ins Sammelalbum gelegt', goal: 1, of: binderSize },
+  { id: 'foil', g: 'album', icon: '🌟', name: 'Glanzstück', desc: 'Eine Foil-Karte ins Album gelegt', goal: 1, of: (st) => (Object.values(st.binder || {}).some((e) => e && e.foil) ? 1 : 0) },
+  { id: 'albumfull', g: 'album', icon: '📚', name: 'Komplettes Album', desc: 'Jeden Album-Platz gefüllt, auch alle Special Arts', goal: albumSlots(), of: binderSize },
+  // Schichtende
+  { id: 'shift1', g: 'shift', icon: '🌙', name: 'Feierabend', desc: 'Die erste Schicht beendet', goal: 1, of: (st) => (st.perm && st.perm.shifts) || 0 },
+  { id: 'shift10', g: 'shift', icon: '🦉', name: 'Alter Hase', desc: '10 Schichten beendet', goal: 10, of: (st) => (st.perm && st.perm.shifts) || 0 },
+  { id: 'perkmax', g: 'shift', icon: '⭐', name: 'Meister seines Fachs', desc: 'Ein Dauerhaftes Upgrade auf die höchste Stufe gebracht', goal: 1, of: (st) => (PERKS.some((p) => ((st.perm && st.perm.levels[p.id]) || 0) >= p.max) ? 1 : 0) },
+  // Geheim
+  { id: 'night', g: 'secret', secret: true, icon: '🌃', name: 'Nachtschicht', desc: 'Zwischen Mitternacht und 4 Uhr Packs geöffnet', goal: 1, of: cnt('night') },
+  { id: 'broke', g: 'secret', secret: true, icon: '🪙', name: 'Pleite, aber glücklich', desc: 'Mit weniger als 1 $ auf dem Konto eine Mythic oder Special Art gezogen', goal: 1, of: cnt('broke') },
+  // Abschluss
+  { id: 'grass', g: 'end', final: true, icon: '🌱', name: 'Gras anfassen', desc: 'Den Laden komplett geleert, das letzte, kostenlose Upgrade gekauft und entlassen worden. Spiel gewonnen!', goal: 1, of: (st) => (st.won ? 1 : 0) },
+];
+export const achById = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
+
+/** st.ach anlegen bzw. alte Spielstände ergänzen. */
+export function ensureAch(st) {
+  if (!st.ach || typeof st.ach !== 'object') st.ach = {};
+  if (!st.ach.got || typeof st.ach.got !== 'object') st.ach.got = {};
+  if (!st.ach.c || typeof st.ach.c !== 'object') st.ach.c = {};
+  return st.ach;
+}
+
+/** Ereignis zählen: mode 'add' (dazuzählen) oder 'max' (Bestwert merken). */
+export function achEvent(st, key, v = 1, mode = 'add') {
+  const c = ensureAch(st).c;
+  c[key] = mode === 'max' ? Math.max(c[key] || 0, v) : (c[key] || 0) + v;
+}
+
+/** Stand eines Erfolgs: { have, goal, done, share }. */
+export function achProgress(st, a, x = { left: 1 }) {
+  const done = !!ensureAch(st).got[a.id];
+  const have = Math.max(0, Number(a.of(st, x)) || 0);
+  return { have, goal: a.goal, done, share: done ? 1 : Math.min(1, have / a.goal) };
+}
+
+/** Neu erreichte Erfolge eintragen. Rückgabe: Liste der neuen (leer, wenn keiner). */
+export function checkAch(st, x = { left: 1 }) {
+  const got = ensureAch(st).got;
+  const fresh = [];
+  for (const a of ACHIEVEMENTS) {
+    if (got[a.id]) continue;
+    if ((Number(a.of(st, x)) || 0) >= a.goal) { got[a.id] = Date.now(); fresh.push(a); }
+  }
+  return fresh;
+}
+
+export const achDone = (st) => ACHIEVEMENTS.filter((a) => ensureAch(st).got[a.id]).length;

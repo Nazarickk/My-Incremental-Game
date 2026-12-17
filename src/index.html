@@ -213,6 +213,31 @@
   #shift .up.perk button { background: #ffe066; }
   #shift .up.perk button:disabled { background: #ddd; }
   #shift footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+  /* Erfolge [J] */
+  #ach .panel { width: min(860px, 95vw); max-height: 88vh; display: flex; flex-direction: column; padding: 18px 20px; background: linear-gradient(160deg, #fffbe6, #e6f7ff); }
+  #ach header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #ach h2 { margin: 0; font-size: 30px; }
+  #ach-total { min-width: 220px; font-weight: 900; border: 3px solid var(--ink); border-radius: 12px; background: #fff; position: relative; overflow: hidden; padding: 4px 12px; text-align: center; }
+  #ach-total span { position: relative; }
+  #ach-bar { position: absolute; left: 0; top: 0; bottom: 0; background: #ffe066; }
+  #ach-body { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; padding: 4px; margin-top: 10px; }
+  #ach-body h3 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 16px; color: #5a4a7a; }
+  .ach { display: flex; gap: 10px; align-items: flex-start; border: 3px solid var(--ink); border-radius: 14px; padding: 8px 10px; background: #f1eef6; opacity: .78; }
+  .ach b { font-size: 15px; }
+  .ach-icon { font-size: 28px; line-height: 1; filter: grayscale(1); opacity: .55; }
+  .ach-desc { font-size: 12px; margin-top: 2px; }
+  .ach-when { font-size: 11px; font-weight: 800; color: #2f8a4a; margin-top: 3px; }
+  .ach-prog { position: relative; margin-top: 4px; font-size: 11px; font-weight: 800; color: #7a4fd0; background: #efe6ff; border-radius: 6px; padding: 1px 6px; overflow: hidden; }
+  .ach-prog i { position: absolute; left: 0; bottom: 0; height: 3px; background: #7a4fd0; }
+  .ach.done { background: linear-gradient(135deg, #fff6c9, #ffe9a8); opacity: 1; box-shadow: 0 3px 0 var(--ink); }
+  .ach.done .ach-icon { filter: none; opacity: 1; }
+  .ach.secret { background: repeating-linear-gradient(45deg, #ece8f4, #ece8f4 10px, #e2dcef 10px, #e2dcef 20px); }
+  .ach.final { grid-column: 1 / -1; padding: 14px; background: linear-gradient(135deg, #e3f7dc, #f4f0d4); }
+  .ach.final b { font-size: 20px; }
+  .ach.final .ach-icon { font-size: 44px; }
+  .ach.final.done { background: linear-gradient(135deg, #b8ffb0, #fff08a, #b8f0ff); box-shadow: 0 0 0 3px #46d17a, 0 0 22px rgba(70,209,122,.6); }
+  #ach footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+  #ach footer button, #menu-ach, #win-ach { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #ffe066 !important; cursor: pointer; }
   #shift footer button, #menu-shift { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #c9b6ff !important; cursor: pointer; }
   #win .panel { text-align: center; max-width: 560px; background: linear-gradient(160deg, #e6ffd9, #fff4c4); }
   #win h1 { font-size: 40px; margin: 6px 0; }
@@ -235,7 +260,7 @@
   <div id="hands" class="panel">Hände frei</div>
   <div id="hotbar"></div>
   <div id="build" class="panel"></div>
-  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>R / Rechtsklick: Packs in der Hand aufreißen (R halten: weiter aufreißen)<br>Mausrad / 1–3: Werkzeug wählen (Hand, Staubsauger, mechanische Hand)<br>U: Upgrades · P: Schichtende · B: Bau-Modus (Entf: abbauen, leere Regale verschrotten) · F: Förderband legen · I: Inventar · K: Sammelalbum · G: Grafik · M: Ton an/aus<br>Tab: Hilfe aus · Einfg / S-Abf: Dev-Cheats · Entf (2×): Spielstand zurücksetzen</div>
+  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>R / Rechtsklick: Packs in der Hand aufreißen (R halten: weiter aufreißen)<br>Mausrad / 1–3: Werkzeug wählen (Hand, Staubsauger, mechanische Hand)<br>U: Upgrades · P: Schichtende · J: Erfolge · B: Bau-Modus (Entf: abbauen, leere Regale verschrotten) · F: Förderband legen · I: Inventar · K: Sammelalbum · G: Grafik · M: Ton an/aus<br>Tab: Hilfe aus · Einfg / S-Abf: Dev-Cheats · Entf (2×): Spielstand zurücksetzen</div>
   <div id="help-hint" class="panel">Tab: Hilfe</div>
   <div id="reveal"></div>
 </div>
@@ -255,7 +280,8 @@
     <h1>🌱 Gras angefasst!</h1>
     <p>Du hast den kompletten Laden leer gemacht: alle fünf Etagen, jedes einzelne Booster-Pack. Der Chef schaut sich die leeren Regale an, schüttelt den Kopf und schickt dich nach Hause. <b>Du bist entlassen.</b></p>
     <p id="win-stats"></p>
-    <p><b>Achievement: Gras anfassen</b> – Spiel gewonnen.</p>
+    <p><b>🏅 Abschluss-Erfolg: Gras anfassen</b> – Spiel gewonnen. <span id="win-ach-count"></span></p>
+    <p><button id="win-ach">🏅 Alle Erfolge ansehen</button></p>
     <button id="win-close" class="btn">Noch ein bisschen bleiben</button>
   </div>
 </div>
@@ -265,7 +291,7 @@
     <header><h2>Upgrades</h2><div id="buy-amount"></div><button id="auto-buy" title="Einstellung: kauft laufend die günstigste bezahlbare Upgrade-Stufe aus allen Reitern (ohne Einrichtung)"></button><div id="menu-money"></div></header>
     <div id="tabs"></div>
     <div id="upgrades"></div>
-    <footer><button id="menu-reset">Spielstand zurücksetzen</button><button id="menu-shift">🌙 Schichtende (P)</button><button id="menu-close">Weiter (U)</button></footer>
+    <footer><button id="menu-reset">Spielstand zurücksetzen</button><span><button id="menu-ach">🏅 Erfolge (J)</button> <button id="menu-shift">🌙 Schichtende (P)</button></span><button id="menu-close">Weiter (U)</button></footer>
   </div>
 </div>
 <div id="shift" class="overlay">
@@ -274,6 +300,13 @@
     <div id="shift-tabs"><button data-page="end">🌙 Schicht beenden<i></i></button><button data-page="perks">⭐ Dauerhafte Upgrades<i></i></button></div>
     <div id="shift-body"></div>
     <footer><button id="shift-close">Weiter (P)</button></footer>
+  </div>
+</div>
+<div id="ach" class="overlay">
+  <div class="panel">
+    <header><h2>🏅 Erfolge</h2><div id="ach-total"><i id="ach-bar"></i><span id="ach-count"></span></div></header>
+    <div id="ach-body"></div>
+    <footer><button id="ach-close">Weiter (J)</button></footer>
   </div>
 </div>
 <div id="cheat" class="overlay">

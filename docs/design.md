@@ -139,3 +139,9 @@ Ein Hinweis erscheint einmal pro Schicht, sobald das Schichtende mindestens so v
 - [ ] Grafik: einfache Formen und Farben zum Start, oder gleich gezeichnete Karten?
 - [ ] Technik: reines HTML/JavaScript oder ein Framework wie React? Speicherstand im Browser (localStorage).
 - [ ] Erster Prototyp: ein Regal, Öffnen per Klick, Geldanzeige, drei Upgrades. Danach alle vier Stationen, Stockwerke und Automatisierung.
+
+## Erfolge (Achievements)
+
+Menü **J** (auch als Knopf im Upgrade-Menü und im Abschluss-Bildschirm). Erfolge bringen keinen Spielbonus; das machen die Meilensteine (große Mengenziele, die Upgrades freischalten). Erfolge sind besondere Momente zum Sammeln: Highlights (Episch, Legendär, Jackpot), Serien, Götterpack, Glücksdruck, teure Einzelkarten, Kontostand, ein großer Wurf in den Schacht, PSA 10, Helfer, Förderbänder, Werkzeuge, Regale verschrotten, jede neue Etage, Album, Schichtende und zwei geheime Erfolge. Der letzte Erfolg ist **„Gras anfassen“**: das kostenlose Abschluss-Upgrade, wenn alle fünf Etagen leer sind.
+
+Code: `src/achievements.js` (Liste und Prüfung, Spielstand `st.ach = { got, c }`), `src/achui.js` (Menü). Erfolge bleiben beim Schichtende und gehen nur beim Zurücksetzen des Spielstands verloren. Dev-Cheats: „Alle Erfolge“, „Erfolge zurücksetzen“.

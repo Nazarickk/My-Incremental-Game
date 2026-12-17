@@ -117,6 +117,13 @@ const CSS = `
 #hype .pity { overflow: visible; }
 #hype .rain { position: absolute; inset: 0; overflow: hidden; }
 #hype .rain i { position: absolute; top: -40px; font-style: normal; font-size: var(--s); animation: hyFall var(--t) linear var(--d) both; }
+/* Mit der Fenstergröße skalieren (src/uiscale.js) */
+#hype .fan, #hype .hit, #hype .combo, #hype .pity { zoom: var(--ui, 1); }
+#hype .hit { width: max-content; }
+#hype .hit .title { white-space: nowrap; }
+/* Schmale Fenster (Handy hochkant): Fächer und Trefferkarte etwas kleiner, damit sie ins Bild passen */
+.ui-narrow #hype .fan { zoom: calc(var(--ui, 1) * .6); }
+.ui-narrow #hype .hit { zoom: calc(var(--ui, 1) * .85); }
 @keyframes hyFlash { 0% { opacity: .95; } 100% { opacity: 0; } }
 @keyframes hyDeal { from { transform: translateX(0) rotate(0) translateY(160px) scale(.4); opacity: 0; } to { transform: translateX(var(--x)) rotate(var(--rot)); opacity: 1; } }
 @keyframes hyShake { 0% { transform: translate(0,0) rotate(0); } 25% { transform: translate(calc(var(--k) * 1px), calc(var(--k) * -1px)) rotate(calc(var(--k) * .6deg)); } 50% { transform: translate(calc(var(--k) * -1px), 0) rotate(0); } 75% { transform: translate(0, calc(var(--k) * 1px)) rotate(calc(var(--k) * -.6deg)); } }

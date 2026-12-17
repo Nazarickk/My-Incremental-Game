@@ -6,7 +6,7 @@ Incremental Game in First-Person: Du stehst in einem Kartenladen voller Booster-
 
 `dist/index.html` herunterladen und im Browser öffnen (Doppelklick reicht, keine Installation nötig).
 
-**Steuerung:** WASD laufen, Shift rennen, Maus umsehen, Klick oder E benutzen (gedrückt halten wiederholt), Rechtsklick oder R reißt Packs in der Hand auf, U öffnet die Upgrades, Tab blendet die Hilfe ein und aus, K öffnet das Sammelalbum, B schaltet den Bau-Modus um (R drehen, Entf oder X abbauen/entfernen, Q oder Rechtsklick abbrechen), G schaltet die Grafik durch (Hoch, Mittel, Schnell, Sparsam, Auto; Auto senkt die Stufe selbst, wenn das Spiel ruckelt), Esc pausiert.
+**Steuerung:** WASD laufen, Shift rennen, Maus umsehen, Klick oder E benutzen (gedrückt halten wiederholt), R oder Rechtsklick reißt Packs in der Hand auf (Klick ins Leere nicht, R halten reißt weiter auf), U öffnet die Upgrades, Tab blendet die Hilfe ein und aus, K öffnet das Sammelalbum, B schaltet den Bau-Modus um (R drehen, Entf oder X abbauen/entfernen, Q oder Rechtsklick abbrechen), G schaltet die Grafik durch (Hoch, Mittel, Schnell, Sparsam, Auto; Auto senkt die Stufe selbst, wenn das Spiel ruckelt), Esc pausiert.
 
 **Dev-Cheats (zum Testen):** Einfg, S-Abf oder F8 öffnet ein Cheat-Menü mit Geld, Packs, allen Upgrades, Zeitsprung und Sprung auf 97 %.
 

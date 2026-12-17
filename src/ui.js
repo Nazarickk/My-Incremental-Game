@@ -94,12 +94,12 @@ export function setPrompt(text) {
 }
 
 let toastTimer = null;
-export function toast(text, kind = '') {
+export function toast(text, kind = '', ms = 2200) {
   const el = $('toast');
   el.textContent = text;
   el.className = `show ${kind}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = ''; }, 2200);
+  toastTimer = setTimeout(() => { el.className = ''; }, ms);
 }
 
 export function banner(title, sub) {

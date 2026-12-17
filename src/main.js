@@ -448,8 +448,9 @@ let lockFail = null; // Rückruf der laufenden Anfrage (für Browser, die nur 'p
 let lockReason = ''; // letzte Begründung des Browsers, wird im Hinweis angezeigt
 let lockExitAt = -1e9; // Chrome lehnt ~1 s nach Verlassen der Sperre (Esc) jede neue Anfrage ab
 document.addEventListener('pointerlockerror', () => { const f = lockFail; lockFail = null; if (f) f(); });
+let lockBlocked = false; // Seite verbietet den Mausfang grundsätzlich (z. B. abgeschottete Vorschau ohne allow-pointer-lock)
 function requestLock(fromClick = false, retries = 0) {
-  if (!canvas.requestPointerLock) { enableDrag(); return; }
+  if (!canvas.requestPointerLock || lockBlocked) { enableDrag(); return; }
   if (document.pointerLockElement === canvas) return;
   lockWantedAt = performance.now();
   let done = false;
@@ -457,6 +458,8 @@ function requestLock(fromClick = false, retries = 0) {
     if (done) return;
     done = true; lockFail = null;
     if (err) lockReason = String(err.name && err.message ? err.name + ': ' + err.message : err);
+    // Abgeschottete Vorschau (iframe ohne allow-pointer-lock): klappt nie, also gleich freies Umsehen ohne Taste
+    if (/sandbox/i.test(lockReason)) { lockBlocked = true; enableDrag(); return; }
     if (locked || menuOpen) return;
     // Abgelehnt, weil die Sperre gerade erst verlassen wurde: kurz warten und selbst nochmal versuchen
     if (performance.now() - lockExitAt < 1300 && retries < 3) {
@@ -476,12 +479,14 @@ function requestLock(fromClick = false, retries = 0) {
     if (r && r.catch) r.catch(fail);
   } catch (e) { fail(e); }
 }
+// Ersatz ohne Mausfang („freies Umsehen“): Die Maus dreht die Sicht schon beim Bewegen, ohne Taste.
+// Der Zeiger ist über dem Spiel ausgeblendet; stößt er an den linken oder rechten Rand, dreht sich die Sicht weiter.
 function enableDrag() {
   if (dragMode) return;
   dragMode = true;
   showPause(false);
-  // Grund mit anzeigen, damit man sieht, warum der Browser die Sperre verweigert
-  ui.toast('Maus gedrückt halten und ziehen zum Umsehen: Der Browser verweigert die Mauszeiger-Sperre' + (lockReason ? ` (${lockReason})` : '') + '. Klick ins Bild versucht es erneut.');
+  if (lockBlocked) ui.toast('Diese Vorschau erlaubt keinen Mausfang. Umsehen: Maus einfach bewegen, am Rand dreht sich die Sicht weiter. Am besten die Datei direkt im Browser öffnen.', '', 8000);
+  else ui.toast('Der Browser verweigert den Mausfang' + (lockReason ? ` (${lockReason})` : '') + '. Umsehen: Maus einfach bewegen, am Rand dreht sich die Sicht weiter. Klick ins Bild versucht es erneut.', '', 8000);
   console.warn('TCG Madness: Mauszeiger-Sperre nicht verfügbar', lockReason);
   document.body.classList.add('drag');
 }
@@ -518,24 +523,28 @@ function startGame() {
 
 let dragDist = 0;
 let holdTimer = 0;
+let ripTimer = 0.28;
 canvas.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
   if (!locked && !dragMode) { requestLock(true); return; }
-  if (dragMode) requestLock(true); // Sperre ist evtl. wieder verfügbar
-  if (e.button === 2) { if (build.active) build.cancel(); else if (locked) ripInHand(); return; }
+  if (dragMode && !lockBlocked) requestLock(true); // Sperre ist evtl. wieder verfügbar
+  if (e.button === 2) { if (build.active) build.cancel(); else ripInHand(); return; }
   if (e.button !== 0) return;
   mouseDown = true; dragDist = 0; holdTimer = 0.28;
-  if (locked) use();
+  use();
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button !== 0) return;
-  if (dragMode && mouseDown && dragDist < 6 && started && !menuOpen) use();
   mouseDown = false;
 });
+// Freies Umsehen: wo steht der Zeiger über dem Spiel (für das Weiterdrehen am Rand)
+let freeX = -1;
+canvas.addEventListener('mouseleave', () => { freeX = -1; });
 window.addEventListener('mousemove', (e) => {
   if (!started || menuOpen) return;
-  if (locked || (dragMode && mouseDown)) {
-    const k = locked ? 0.0022 : 0.005;
+  if (dragMode) { const r = canvas.getBoundingClientRect(); freeX = (e.composedPath ? e.composedPath()[0] : e.target) === canvas && r.width ? (e.clientX - r.left) / r.width : -1; }
+  if (locked || dragMode) {
+    const k = locked ? 0.0022 : 0.004;
     player.yaw -= e.movementX * k;
     player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * k));
     player.lookX -= Math.max(-60, Math.min(60, e.movementX)) * k * 0.6;
@@ -1091,7 +1100,8 @@ function takeFromShelf(idx, want) {
 function interact(fromHold = false) {
   const t = look();
   const h = st.hands;
-  if (!t) return ripInHand(fromHold);
+  // Ins Leere klicken reißt nichts mehr auf (Marius): Aufreißen nur mit R oder Rechtsklick
+  if (!t) return false;
   const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
     case 'shelf': {
@@ -2094,12 +2104,17 @@ function frame(now) {
       document.getElementById('crosshair').classList.toggle('on', !!t);
       // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
       const holding = (mouseDown && (locked || dragMode)) || S.autoHold;
-      const repeatable = t ? ['shelf', 'grading'].includes(t.kind) : st.hands.kind === 'packs';
+      const repeatable = !!t && ['shelf', 'grading'].includes(t.kind);
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {
         holdTimer -= dt;
         if (holdTimer <= 0) { holdTimer = S.holdInterval; interact(true); }
       }
+      // R gedrückt halten: wiederholt aufreißen (wie früher gedrückter Klick)
+      if (keys.has('KeyR') && st.hands.kind === 'packs') {
+        ripTimer -= dt;
+        if (ripTimer <= 0) { ripTimer = S.holdInterval; ripInHand(true); }
+      } else ripTimer = 0.28;
       if (vacuumFloat) {
         floatTimer -= dt;
         if (floatTimer <= 0) { ui.floatText(`+${fmtInt(vacuumFloat)} 📦`, window.innerWidth / 2, window.innerHeight / 2 - 40, 'pack'); vacuumFloat = 0; floatTimer = 0.35; ui.sfx.grab(); }
@@ -2110,6 +2125,11 @@ function frame(now) {
   ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
   if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
 
+  // Freies Umsehen: Zeiger am linken/rechten Rand dreht die Sicht weiter
+  if (dragMode && started && !menuOpen && freeX >= 0) {
+    if (freeX < 0.06) player.yaw += dt * 1.6 * (1 - freeX / 0.06);
+    else if (freeX > 0.94) player.yaw -= dt * 1.6 * ((freeX - 0.94) / 0.06);
+  }
   followLights(player.pos);
   updateStackLod(camera.position, gfx.lod);
   // Schatten neu zeichnen: sofort wenn der Bereich mitwandert, sonst alle paar Bilder (je nach Grafikstufe)

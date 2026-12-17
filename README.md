@@ -29,6 +29,7 @@ Alle Karten ansehen: `dist/karten.html` (Kartengalerie mit Filtern nach Farbe, T
 - Laufen mit Gewicht: Anlaufen und Abbremsen, Kopf und Hand wippen im Schrittrhythmus, hörbare Schritte, leichte Neigung beim Seitwärtsgehen, weiteres Blickfeld beim Rennen, die Hand schwingt der Maus etwas hinterher.
 - Neue Karten tragen ein „NEU“-Schild und landen im Sammelalbum. Dev-Cheats: „Highlights testen“ öffnet ein Pack mit genau der gewählten Stufe.
 - Bei 98 % öffnet sich die Tür zum 1. Stock (Ende der Demo).
+- Leisten und Menüs passen sich der Fenster- und Bildschirmgröße an (src/uiscale.js): auf großen Bildschirmen größer (1440p, 4K), in kleinen Fenstern kleiner; auf Handy-Größe füllen die Menüs den Bildschirm und die Reiter lassen sich seitlich wischen.
 - Speicherstand im Browser, Fortschritt läuft weiter, während der Tab im Hintergrund ist (anfangs 2 Stunden, per Upgrade bis 24 Stunden: Stempeluhr, Nachtschicht, Doppelschicht).
 
 ## Entwickeln

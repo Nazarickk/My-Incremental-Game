@@ -19,6 +19,7 @@ import { makeVacuum, makeMechHand } from './tools.js';
 import { createBuildMode } from './build.js';
 import { createBelts } from './belts.js';
 import { makePerson, makeRobot, animate } from './characters.js';
+import { createAmbience } from './ambience.js';
 import { toon, part, roundBox } from './toon.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -117,6 +118,7 @@ function followLights(p) {
   const key = sx + ',' + sz;
   if (key !== lastSnap) { lastSnap = key; renderer.shadowMap.needsUpdate = true; }
 }
+let amb = null; // Ambiente (ambience.js), entsteht nach der Welt
 function applyGfx() {
   gfx = GFX[gfxTier];
   hiQuality = gfx.ao;
@@ -140,6 +142,7 @@ function applyGfx() {
   renderer.setPixelRatio(gfx.pixel >= 1 ? Math.min(dpr, gfx.pixel) : Math.min(dpr, 1) * gfx.pixel);
   renderer.shadowMap.needsUpdate = true;
   setBumps(gfx.bump);
+  if (amb) amb.setTier(gfxTier);
 }
 let bumpsOn = true, worldBuilt = false;
 /** Relief-Texturen aller Materialien an- oder abschalten (Original merkt sich das Material selbst). */
@@ -297,6 +300,10 @@ const nextName = () => floorLabel(Math.min(LAST_FLOOR, st.reached + 1));
 
 // ---------- Stationen (frei platzierbar) ----------
 const nav = new NavGrid();
+// Leben im Laden (ambience.js): Staub, Sonnenstrahlen, Straße, Banner, Ladenkatze, Verpackungsreste
+amb = createAmbience({ scene, world, nav });
+amb.setTier(gfxTier);
+world.hits.push(amb.catHit);
 const views = new Map(); // Stations-ID -> Modell
 let belts = null; // Förderbänder (belts.js), wird weiter unten angelegt
 let colliders = [];
@@ -1482,6 +1489,8 @@ function promptFor(t) {
     }
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
+    case 'cat':
+      return amb.catState === 'sleep' ? 'Ladenkatze (schläft) · Klick: streicheln' : 'Ladenkatze · Klick: streicheln';
     case 'door':
       if (st.reached > FLOOR || FLOOR > 0) return 'Klick: Treppenhaus – Etage wählen';
       return `Treppe zum ${nextName()} – öffnet bei ${sharePct()} (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere())))} Packs fehlen)`;
@@ -1494,6 +1503,11 @@ function promptFor(t) {
   }
 }
 
+/** Aufgerissene Hülle fällt auf den Boden (nur Optik, wird nicht gespeichert). */
+function dropWrapper(x, z, h) {
+  const look = h && Array.isArray(h.look) && h.look.length ? h.look[h.look.length - 1][0] : Math.floor(Math.random() * 30);
+  amb.litter(x + (Math.random() - 0.5) * 0.7, z + (Math.random() - 0.5) * 0.7, Math.floor(look / 3));
+}
 /** Packs in der Hand aufreißen: so viele, wie Hände/Messer/Greifarme gleichzeitig schaffen. */
 function ripInHand(fromHold = false) {
   const h = st.hands;
@@ -1519,6 +1533,7 @@ function ripInHand(fromHold = false) {
     ripped = true;
   }
   if (!ripped) return false;
+  dropWrapper(player.pos.x - Math.sin(player.yaw) * 0.6, player.pos.z - Math.cos(player.yaw) * 0.6, h);
   if (!h.n) clearHands();
   if (!quiet) ui.sfx.rip(comboN);
   return true;
@@ -1658,6 +1673,12 @@ function interact(fromHold = false) {
     }
     case 'terminal':
       if (!fromHold) toggleMenu(true);
+      return false;
+    case 'cat':
+      if (fromHold) return false;
+      if (amb.petCat()) ui.sfx.meow();
+      ui.sfx.purr();
+      for (let i = 0; i < 3; i++) setTimeout(() => ui.floatText('❤', window.innerWidth / 2 + (Math.random() - 0.5) * 60, window.innerHeight / 2 - 30 - i * 14, 'pack'), i * 180);
       return false;
     case 'door':
       if (fromHold) return false;
@@ -2229,7 +2250,7 @@ function think(a, dt) {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed * S.openerSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) ui.sfx.ripAt(own); }
+        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) { ui.sfx.ripAt(own); if (gate('wrap' + own.id, 0.6)) dropWrapper(own.x + (Math.random() - 0.5) * 2.4, own.z + (Math.random() - 0.5) * 2.4); } }
         return;
       }
       if (!atHome(a)) return;
@@ -2702,6 +2723,7 @@ function frame(now) {
   if (started) audio.setListener(player.pos.x, player.pos.z, player.yaw);
   particles.update(dt);
   updateWorldVisuals(dt);
+  amb.update(dt, camera.position, player.pos, renderer.getPixelRatio());
   updateCarried();
   updateViewmodel(dt, moving);
 
@@ -2758,4 +2780,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { fullAutomation, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { fullAutomation, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

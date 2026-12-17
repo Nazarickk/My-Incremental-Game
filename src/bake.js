@@ -42,12 +42,15 @@ export function bakeStatic(roots, scene) {
       g.computeBoundingSphere();
       const bs = g.boundingSphere;
       _c.copy(bs.center);
-      const cell = bs.radius > CELL / 2 ? 'all' : Math.floor(_c.x / CELL) + ',' + Math.floor(_c.z / CELL);
+      // userData.bakeCell: gröbere Bereiche für kleine Zierteile (wenige Dreiecke, aber ein eigenes Sammelmaterial):
+      // spart viele Draw-Calls, das Wegschneiden außerhalb des Blickfelds wird dafür etwas gröber
+      const cs = o.material.userData.bakeCell || CELL;
+      const cell = bs.radius > cs / 2 ? 'all' : (cs !== CELL ? cs + ':' : '') + Math.floor(_c.x / cs) + ',' + Math.floor(_c.z / cs);
       // Einfarbige Materialien gleicher Art teilen sich ein Material mit Eckpunktfarben (siehe mergeParts)
       const ck = classKey(o.material);
       if (ck) paint(g, o.material.color);
       const key = (ck ? ck + '|' + (o.material.userData.noShadow ? 'n' : '') : o.material.uuid) + '|' + o.renderOrder + '|' + cell;
-      if (!buckets.has(key)) buckets.set(key, { mat: ck ? classMat(o.material, ck) : o.material, geos: [], tags: [], order: o.renderOrder });
+      if (!buckets.has(key)) buckets.set(key, { mat: ck ? classMat(o.material, ck) : o.material, geos: [], tags: [], order: o.renderOrder, noSh: !!o.material.userData.noShadow });
       buckets.get(key).geos.push(g);
       buckets.get(key).tags.push(tag);
       taken.push(o); takenSet.add(o);
@@ -63,7 +66,7 @@ export function bakeStatic(roots, scene) {
     o.parent?.remove(o);
   }
   const castByCell = new Map();
-  for (const [key, { mat, geos, tags, order }] of buckets) {
+  for (const [key, { mat, geos, tags, order, noSh }] of buckets) {
     const counts = geos.map((g) => g.attributes.position.count);
     const merged = mergeGeometries(geos, false);
     if (!merged) continue;
@@ -82,7 +85,8 @@ export function bakeStatic(roots, scene) {
     m.raycast = () => {};
     // Schatten wie bei den Originalen (Leuchtflächen und einfache Materialien werfen keine)
     const basic = mat.isMeshBasicMaterial || mat.transparent;
-    m.castShadow = !basic && !(mat.emissiveIntensity > 1) && !mat.userData.noShadow;
+    // noShadow gilt je Sammel-Eimer (das geteilte Sammelmaterial gehört auch Teilen, die Schatten werfen)
+    m.castShadow = !basic && !(mat.emissiveIntensity > 1) && !noSh;
     m.receiveShadow = !basic;
     if (mat.transparent) m.userData.noAO = true;
     scene.add(m);
@@ -175,6 +179,7 @@ function classMat(m, key) {
     c.vertexColors = true;
     // eine Rauheit je Gruppe (glänzend / matt), damit eine Figur mit wenigen Materialien auskommt
     if (c.isMeshStandardMaterial) { c.roughness = m.roughness < 0.45 ? 0.3 : 0.72; c.metalness = m.metalness > 0.5 ? 0.85 : 0; }
+    c.userData.noShadow = false; // Schattenwurf regelt der Sammel-Eimer, nicht das geteilte Material
     classMats.set(key, c);
   }
   return c;

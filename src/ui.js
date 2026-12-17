@@ -15,6 +15,9 @@ export { tone, noise };
 const near = (p, fn, range) => { const w = spatial(p, range); if (w.g > 0.02) fn(w.g, w.pan); };
 export const sfx = {
   grab: () => tone(520, 0.08, 'triangle', 0.06, 0, 200),
+  // Ladenkatze: kurzes Miau (Ton gleitet hoch und wieder runter) und Schnurren (tiefes Brummen in Stößen)
+  meow: () => { tone(620, 0.16, 'sine', 0.05, 0, 340, { attack: 0.03 }); tone(900, 0.28, 'sine', 0.045, 0.15, -420); tone(1240, 0.12, 'triangle', 0.012, 0.05, 300); },
+  purr: () => { for (let i = 0; i < 26; i++) noise(0.05, 0.05 * (1 - i / 30), 'lowpass', 170 + (i % 2) * 40, { delay: i * 0.06 }); },
   drop: () => tone(300, 0.1, 'triangle', 0.06, 0, -120),
   // Folie reißt auf: kurzes Ratschen mit fallendem Filter, dann das Knistern der Hülle
   rip: (combo = 0) => {

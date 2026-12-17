@@ -869,15 +869,15 @@ const CHEATS = [
     ['25 Packs auf einmal', () => { toggleCheat(false); setTimeout(() => finishOpen(null, 25), 350); }],
   ])],
   ['Album (Set-Bonus)', [
-    ['Album bis auf 1 Karte füllen (letzte liegt im Inventar)', () => {
-      const missing = CARDS.filter((c) => !st.binder[c.id]);
+    ['Erstes Set der Etage bis auf 1 Karte füllen (letzte liegt im Inventar)', () => {
+      const missing = MSETS[FLOOR_SETS[0]].cards.map((id) => CARDS[id]).filter((c) => !st.binder[c.id]);
       if (!missing.length) return;
       const last = missing.pop();
       for (const c of missing) st.binder[c.id] = { foil: false, v: cardPrice(c.id, c.r), t: Date.now() };
       addToInventory(st, [{ id: last.id, r: last.r, foil: false, v: cardPrice(last.id, last.r) }]);
-      setWasDone = false; recompute();
+      setsWasDone = setProgress(st).sets; recompute();
     }],
-    ['Album leeren', () => { st.binder = {}; setWasDone = false; recompute(); }],
+    ['Album leeren', () => { st.binder = {}; setsWasDone = 0; recompute(); }],
   ]],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {

@@ -54,7 +54,7 @@ Gemessen mit 200.000 simulierten Packs (Stufen wie in `src/hype.js`):
 - Ein Pack bringt so im Schnitt ~10,40 $ statt früher ~6,30 $. Alle Upgrade- und Einrichtungskosten sind deshalb ×1,6 (`COST_SCALE` in `src/upgrades.js`), das Tempo bleibt gleich.
 - Selbst geöffnete Karten landen im **Inventar** [I], nach Preis sortiert. Ins **Album** [K] kommen sie nur, wenn du sie einzeln einlegst.
 - Jede eingelegte Karte gibt dauerhaft Bonus auf den Schacht-Erlös: Common +0,2 %, Uncommon +0,5 %, Rare +1 %, Mythic +3 %, Special Art +2 %, Foil doppelt. Komplettes Album ≈ +135 %.
-- **Set-Bonus:** Liegt jede Karte des aktiven Sets im Album (normale Plätze, Foil egal, Special Arts zählen nicht), wird der Schacht-Erlös zusätzlich **×3**. Gilt nur für das Set, dessen Karten gerade aus den Packs kommen (Deckbibliothek oder Erwachen); jedes Set merkt sich sein Album. Fortschritt steht oben im Album. Dev-Cheat „Album bis auf 1 Karte füllen“ zum Testen.
+- **Set-Bonus:** Jedes Magic-Set hat seine eigene Album-Seite. Liegt jede Karte eines Sets im Album (normale Plätze, Foil egal, Special Arts zählen nicht), steigt der Schacht-Erlös um **+20 %**, für jedes komplette Set zusammengezählt (52 Sets = ×11,4). Album-Bonus je Karte: ein komplettes Set bringt +10 % (normale Plätze) und +3 % (alle Special Arts), egal wie groß das Set ist. Erfolge: erstes komplettes Set, 10 Sets, alle Sets einer Etage, 500 und 2.500 verschiedene Karten. Dev-Cheat „Erstes Set der Etage bis auf 1 Karte füllen“ zum Testen.
 - Schacht und Grading-Tisch halten auf Wunsch je eine Kopie jeder Karte zurück, die im Album noch fehlt. NPC-Öffner legen dir fehlende Karten ebenfalls beiseite.
 
 ## Balance

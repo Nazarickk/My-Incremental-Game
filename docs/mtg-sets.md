@@ -1,6 +1,6 @@
 # Importierte Magic-Sets
 
-Erzeugt von `scripts/import-sets.mjs` am 2026-12-17. 52 Sets, 13017 Karten, src/mtgdata.js 1500 KB.
+Erzeugt von `scripts/import-sets.mjs` am 2026-12-17. 52 Sets, 13017 Karten, src/mtgdata.js 1016 KB.
 
 - THB Theros Beyond Death (2020-01-24, draft-Booster): 249 Karten (C 101, U 80, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 63, Symbol ja
 - IKO Ikoria: Lair of Behemoths (2020-04-24, draft-Booster): 258 Karten (C 110, U 80, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 68, Symbol ja

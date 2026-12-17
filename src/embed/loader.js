@@ -162,7 +162,12 @@
       querySelectorAll: (s) => root.querySelectorAll(s),
       get body() { return body; },
       get head() { return root; },
-      get pointerLockElement() { return root.pointerLockElement; },
+      // ShadowRoot.pointerLockElement fehlt in manchen Browsern: dann über das Fenster-Element der Seite gehen
+      get pointerLockElement() {
+        const e = root.pointerLockElement;
+        if (e !== undefined) return e;
+        return D.pointerLockElement === host ? root.getElementById('game') : null;
+      },
       // Angehalten zählt für das Spiel wie ein verborgener Tab: Es speichert und holt die Zeit beim Wiederöffnen auf.
       get hidden() { return r.paused || D.hidden; },
       get visibilityState() { return r.paused ? 'hidden' : D.visibilityState; },
@@ -173,6 +178,7 @@
     const loc = { reload: () => { W.setTimeout(restart, 0); }, get href() { return W.location.href; } };
     r.win = bindAll(W, {
       get name() { return winName; }, set name(v) { winName = String(v); },
+      tcgEmbed: true, // das Spiel läuft im Playtester-Fenster
       get innerWidth() { return body.clientWidth || 1; },
       get innerHeight() { return body.clientHeight || 1; },
       addEventListener: (t, f, o) => listen(W, t, f, o),

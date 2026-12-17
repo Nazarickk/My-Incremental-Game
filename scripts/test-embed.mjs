@@ -57,6 +57,18 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 const g = () => page.evaluate(() => { const t = TCGMadness._game; return t && { floor: t.st.floor, money: t.st.money }; });
 check(!!(await g()), 'Spielzustand erreichbar');
+// Umsehen ohne gedrückte Maustaste: Klick auf Start fängt den Mauszeiger, Bewegung dreht die Kamera
+const sb = await page.evaluate(() => { const r = document.getElementById('tcg-madness').shadowRoot; const b = r.getElementById('start-btn'); if (!r.getElementById('start').classList.contains('show')) return null; const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+if (sb) await page.mouse.click(sb[0], sb[1]); else await page.mouse.click(640, 420);
+await page.waitForTimeout(800);
+const look = await page.evaluate(() => {
+  const r = document.getElementById('tcg-madness').shadowRoot, c = r.getElementById('game'), pl = TCGMadness._game.player, y = pl.yaw;
+  c.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, composed: true, movementX: 40 }));
+  return { lock: r.pointerLockElement === c, turned: pl.yaw !== y, drag: r.querySelector('.tcgm-body').classList.contains('drag') };
+});
+check(look.lock && look.turned && !look.drag, 'Mauszeiger gefangen, Umsehen ohne Maustaste (' + JSON.stringify(look) + ')');
+await page.evaluate(() => document.exitPointerLock());
+await page.waitForTimeout(200);
 // Etagenwechsel ohne Neuladen der Seite
 await page.evaluate(() => { window.__marker = 1; const t = TCGMadness._game; t.st.reached = Math.max(t.st.reached, 1); t.travel(1); });
 await page.waitForTimeout(3000);

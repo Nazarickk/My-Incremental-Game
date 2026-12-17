@@ -53,16 +53,25 @@ export const sfx = {
 
 // ---------- HUD ----------
 const FLOOR_SHORT = ['EG', '1. Stock', '2. Stock', '3. Stock', 'Dachboden'];
+// Nur schreiben, was sich geändert hat: Jeder Schreibzugriff auf Text oder Stil zwingt den Browser,
+// das HUD neu zu setzen und zu zeichnen, und das 60-mal pro Sekunde.
+const hudCache = new Map();
+function setText(id, text) {
+  if (hudCache.get(id) === text) return;
+  hudCache.set(id, text);
+  $(id).textContent = text;
+}
 export function updateHud(st, s, info) {
-  $('money').textContent = fmtMoney(st.money);
-  $('counter').textContent = `${fmtInt(info.left)} Packs übrig`;
+  setText('money', fmtMoney(st.money));
+  setText('counter', `${fmtInt(info.left)} Packs übrig`);
   const pct = info.next ? Math.min(1, info.done / 0.98) : info.done;
-  $('progress-fill').style.width = `${(pct * 100).toFixed(2)}%`;
+  const w = `${(pct * 100).toFixed(2)}%`;
+  if (hudCache.get('pw') !== w) { hudCache.set('pw', w); $('progress-fill').style.width = w; }
   const done = (info.done * 100).toFixed(1).replace('.', ',');
   const here = FLOOR_SHORT[info.floor];
-  $('progress-text').textContent = info.next
+  setText('progress-text', info.next
     ? `${here}: ${done} % von 98 % bis zum ${info.next}`
-    : `${here}: ${done} % geöffnet`;
+    : `${here}: ${done} % geöffnet`);
   const h = st.hands;
   let hand = 'Hände frei';
   if (h.kind === 'packs') hand = `${fmtInt(h.n)} / ${fmtInt(s.carry)} Packs in der Hand`;
@@ -70,15 +79,17 @@ export function updateHud(st, s, info) {
   if (st.inProgress.length) hand += ` · reiße ${fmtInt(st.inProgress.reduce((a, e) => a + e.n, 0))} auf`;
   if (st.pocket.n) hand += ` · Inventar [I]: ${fmtInt(st.pocket.n)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})`;
   if (st.streak > 0) hand += ` · 🍀 Glückssträhne ${st.streak}`;
-  $('hands').textContent = hand;
-  const b = $('build');
-  b.style.display = info.build ? 'block' : 'none';
-  if (info.build && b.textContent !== info.build) b.textContent = info.build;
+  setText('hands', hand);
+  const disp = info.build ? 'block' : 'none';
+  if (hudCache.get('bd') !== disp) { hudCache.set('bd', disp); $('build').style.display = disp; }
+  if (info.build) setText('build', info.build);
 }
 
 export function setPrompt(text) {
+  if (hudCache.get('prompt') === text) return;
+  hudCache.set('prompt', text);
   const el = $('prompt');
-  if (el.textContent !== text) el.textContent = text;
+  el.textContent = text;
   el.style.opacity = text ? 1 : 0;
 }
 

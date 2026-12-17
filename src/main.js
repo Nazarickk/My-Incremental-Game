@@ -35,6 +35,8 @@ let gfxTier = 'high', gfxAuto = true;
 try {
   const v = localStorage.getItem('tcg-gfx'), mode = localStorage.getItem('tcg-gfx-mode');
   if (GFX_ORDER.includes(v)) gfxTier = v;
+  // Im Playtester-Fenster (F12) teilt sich das Spiel den Rechner mit dem Playtester: ohne gespeicherte Wahl mit „Mittel“ beginnen
+  else if (window.tcgEmbed) gfxTier = 'mid';
   // ältere Spielstände kannten nur „high“ (Standard) und „low“ (von Hand gewählt)
   gfxAuto = mode ? mode === 'auto' : v !== 'low';
 } catch (e) { /* egal */ }
@@ -88,7 +90,7 @@ const fillB = new THREE.PointLight(0xdbeaff, 2.5, 12, 1.6); scene.add(fillB);
 // Das gebackene Bodenlicht (Lichtkegel, Kontaktschatten) gibt es in jeder Stufe.
 const GFX = {
   high: { name: 'Hoch', desc: 'scharfe Schatten, Umgebungsverdeckung', map: 4096, half: 22, snap: 2, radius: 3, pixel: 2, ao: true, fog: [32, 88], every: 4, fill: true, lod: 16, bump: true },
-  mid: { name: 'Mittel', desc: 'weiche Schatten, ohne Umgebungsverdeckung', map: 2048, half: 16, snap: 2, radius: 2, pixel: 1.25, ao: false, fog: [26, 66], every: 6, fill: true, lod: 12, bump: true },
+  mid: { name: 'Mittel', desc: 'weiche Schatten, ohne Umgebungsverdeckung', map: 2048, half: 16, snap: 2, radius: 2, pixel: 1.25, ao: false, fog: [26, 66], every: 10, fill: true, lod: 12, bump: true },
   low: { name: 'Schnell', desc: 'ohne Echtzeitschatten, kürzere Sichtweite', map: 0, half: 13, snap: 3, radius: 1, pixel: 1, ao: false, fog: [18, 46], every: 6, fill: true, lod: 9, bump: false },
   min: { name: 'Sparsam', desc: 'geringere Auflösung, kurze Sichtweite', map: 0, half: 13, snap: 3, radius: 1, pixel: 0.7, ao: false, fog: [12, 32], every: 6, fill: false, lod: 6, bump: false },
 };
@@ -442,28 +444,45 @@ function updateViewmodel(dt, moving) {
 // versucht, die Sperre zu bekommen.
 let lockClickFails = 0;
 let lockWantedAt = -1e9;
+let lockFail = null; // Rückruf der laufenden Anfrage (für Browser, die nur 'pointerlockerror' melden)
+let lockReason = ''; // letzte Begründung des Browsers, wird im Hinweis angezeigt
+let lockExitAt = -1e9; // Chrome lehnt ~1 s nach Verlassen der Sperre (Esc) jede neue Anfrage ab
+document.addEventListener('pointerlockerror', () => { const f = lockFail; lockFail = null; if (f) f(); });
 function requestLock(fromClick = false, retries = 0) {
   if (!canvas.requestPointerLock) { enableDrag(); return; }
   if (document.pointerLockElement === canvas) return;
   lockWantedAt = performance.now();
-  const fail = () => {
+  let done = false;
+  const fail = (err) => {
+    if (done) return;
+    done = true; lockFail = null;
+    if (err) lockReason = String(err.name && err.message ? err.name + ': ' + err.message : err);
     if (locked || menuOpen) return;
+    // Abgelehnt, weil die Sperre gerade erst verlassen wurde: kurz warten und selbst nochmal versuchen
+    if (performance.now() - lockExitAt < 1300 && retries < 3) {
+      setTimeout(() => { if (!locked && !menuOpen && started) requestLock(false, retries + 1); }, 1300 - (performance.now() - lockExitAt));
+      if (started) showPause(true);
+      return;
+    }
     if (fromClick && ++lockClickFails >= 3) { enableDrag(); return; }
     // Kurz nach dem Schließen eines Menüs lehnt der Browser oft ab: noch ein paar Mal nachfassen,
     // solange der Tastendruck/Klick als Nutzergeste gilt, sonst „Klicken zum Weiterspielen“.
     if (!fromClick && retries < 8) { setTimeout(() => { if (!locked && !menuOpen && started) requestLock(false, retries + 1); }, 200); return; }
     if (!dragMode && started) showPause(true);
   };
+  lockFail = fail;
   try {
     const r = canvas.requestPointerLock();
     if (r && r.catch) r.catch(fail);
-  } catch (e) { fail(); }
+  } catch (e) { fail(e); }
 }
 function enableDrag() {
   if (dragMode) return;
   dragMode = true;
   showPause(false);
-  ui.toast('Maus ziehen zum Umsehen (Mauszeiger-Sperre nicht verfügbar)');
+  // Grund mit anzeigen, damit man sieht, warum der Browser die Sperre verweigert
+  ui.toast('Maus gedrückt halten und ziehen zum Umsehen: Der Browser verweigert die Mauszeiger-Sperre' + (lockReason ? ` (${lockReason})` : '') + '. Klick ins Bild versucht es erneut.');
+  console.warn('TCG Madness: Mauszeiger-Sperre nicht verfügbar', lockReason);
   document.body.classList.add('drag');
 }
 function disableDrag() {
@@ -472,8 +491,10 @@ function disableDrag() {
   document.body.classList.remove('drag');
 }
 document.addEventListener('pointerlockchange', () => {
+  const was = locked;
   locked = document.pointerLockElement === canvas;
-  if (locked) { lockClickFails = 0; lockWantedAt = -1e9; disableDrag(); showPause(false); mouseDown = false; return; }
+  if (was && !locked) lockExitAt = performance.now();
+  if (locked) { lockFail = null; lockClickFails = 0; lockWantedAt = -1e9; disableDrag(); showPause(false); mouseDown = false; return; }
   if (!started || menuOpen || dragMode) return;
   // Sperre ging verloren, während wir sie gerade wieder angefordert haben (Menü wurde schnell
   // geschlossen, Freigabe kam erst danach an): erneut anfordern statt Pause zu zeigen.
@@ -2019,7 +2040,7 @@ setInterval(() => { if (!resetting) doSave(); }, 5000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${FLOORS[FLOOR].booster} · ${fmtInt(leftHere)} Packs`, 'good');
 
 // ---------- Grafik automatisch anpassen ----------
-// Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 40 Bildern pro Sekunde,
+// Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 45 Bildern pro Sekunde oder ruckelt es,
 // geht die Grafik eine Stufe herunter. Die Stufe wird gespeichert, der nächste Start beginnt gleich dort.
 function setGfx(tier) {
   gfxTier = tier;
@@ -2041,8 +2062,10 @@ function watchFps(now) {
   if (sum < 4) return;
   const sorted = fpsWin.slice().sort((a, b) => a - b);
   const median = sorted[sorted.length >> 1];
+  const p90 = sorted[Math.floor(sorted.length * 0.9)];
   fpsWin.length = 0;
-  if (median > 1 / 40) {
+  // zu langsam (unter 45 Bildern pro Sekunde) oder ruckelig (jedes zehnte Bild hängt länger als 1/28 s)
+  if (median > 1 / 45 || p90 > 1 / 28) {
     setGfx(GFX_ORDER[GFX_ORDER.indexOf(gfxTier) + 1]);
     ui.toast(`Grafik automatisch auf „${gfx.name}“ gesenkt, damit das Spiel flüssig läuft (G: selbst wählen)`);
   }

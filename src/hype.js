@@ -32,7 +32,7 @@ export function tierOf(cards, s = {}) {
   if (M.length >= 2 || M.some((c) => c.foil || CARDS[c.id].vm >= 2.5)) return 3;
   if (M.length) return 2;
   // obere ~10 % der Rare-Preisspanne; Etagen-Wertfaktor mitrechnen, sonst wäre ab dem 1. Stock jede Rare „gut“
-  const rareTop = RARITY.R.base * (s.rareMult || 1) * (s.floorValue || 1) * 1.29;
+  const rareTop = RARITY.R.base * (s.rareMult || 1) * (s.floorValue || 1) * (s.boosterValue || 1) * 1.29;
   if (R.length >= 2 || R.some((c) => c.foil || c.v >= rareTop)) return 1;
   return 0;
 }

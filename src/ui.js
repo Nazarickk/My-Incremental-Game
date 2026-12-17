@@ -1,5 +1,6 @@
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
+import { COLOR_ICON, COLOR_HEX } from './boosters.js';
 import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText } from './upgrades.js';
 import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
 import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
@@ -124,7 +125,7 @@ let lastKey = '';
 let currentState = () => null;
 let hooks = {};
 // Zusätzliche Reiter neben den Upgrades: Einrichtung (Stationen kaufen/aufstellen) und Personal (Helfer zuweisen)
-const EXTRA_TABS = [{ id: 'etagen', name: 'Etagen', icon: '🏢' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }, { id: 'ton', name: 'Ton', icon: '🔊' }];
+const EXTRA_TABS = [{ id: 'booster', name: 'Booster', icon: '📦' }, { id: 'etagen', name: 'Etagen', icon: '🏢' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }, { id: 'ton', name: 'Ton', icon: '🔊' }];
 const ctxOf = (st) => ({ opened: st.stats.opened, levels: st.levels, reached: st.reached || 0 });
 
 /** Beim nächsten Öffnen des Menüs diesen Reiter zeigen. */
@@ -194,9 +195,10 @@ export function renderMenu(st) {
   const s = derive(st.levels);
   $('menu-money').textContent = fmtMoney(st.money);
   paintAutoBuy(st);
-  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'etagen' || tab === 'ton' ? 'hidden' : '';
+  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'etagen' || tab === 'ton' || tab === 'booster' ? 'hidden' : '';
   if (tab === 'ton') return renderSound();
   if (tab === 'etagen') return renderFloors(st);
+  if (tab === 'booster') return renderBoosters(st);
   if (tab === 'einrichtung') return renderFurniture(st);
   if (tab === 'personal') return renderCrew(st);
   const ctx = ctxOf(st);
@@ -287,6 +289,47 @@ function renderFloors(st) {
       <div class="up-mile"><i style="width:${(done * 100).toFixed(2)}%"></i></div>
       <button ${x.open && !x.here ? '' : 'disabled'}>${x.here ? 'Du bist hier' : x.open ? 'Hingehen' : 'Gesperrt'}</button>`;
     el.querySelector('button').onclick = () => hooks.travel(x.f);
+    list.appendChild(el);
+  }
+}
+
+// ---------- Reiter „Booster“ (Sorten dieser Etage, boosters.js) ----------
+const times = (v) => `×${String(Math.round(v * 10) / 10).replace('.', ',')}`;
+function renderBoosters() {
+  const list = $('upgrades');
+  const b = hooks.boosterInfo ? hooks.boosterInfo() : null;
+  for (const x of $('tabs').children) x.classList.toggle('on', x.dataset.tab === tab);
+  if (!b) return;
+  const key = `booster|${b.sel.col}|${b.sel.grade}|${b.grades.map((g) => (g.open ? 1 : 0)).join('')}`;
+  if (key === lastKey) return;
+  lastKey = key;
+  list.innerHTML = '';
+  const note = document.createElement('div');
+  note.className = 'up note';
+  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Ein Pack bleibt ein Pack: Wertvollere Sorten bringen mehr Geld pro Pack und pro Sekunde, öffnen sich aber langsamer, damit wird die Etage langsamer leer. Farb-Booster enthalten nur Karten einer Farbe und füllen gezielt dein Album. Die Wahl gilt nur für diese Etage.</div>`;
+  list.appendChild(note);
+  const colors = document.createElement('div');
+  colors.className = 'up note booster-cols';
+  colors.innerHTML = '<b>Farbe</b><div class="up-desc">Kostet nichts extra und ändert nicht die Öffnungsdauer.</div><div class="opts"></div>';
+  for (const c of b.colors) {
+    const btn = document.createElement('button');
+    btn.className = c.id === b.sel.col ? 'on' : '';
+    btn.style.setProperty('--c', COLOR_HEX[c.id]);
+    btn.textContent = `${COLOR_ICON[c.id]} ${c.name}`;
+    btn.onclick = () => hooks.setBooster({ col: c.id });
+    colors.querySelector('.opts').appendChild(btn);
+  }
+  list.appendChild(colors);
+  for (const g of b.grades) {
+    const on = g.id === b.sel.grade;
+    const el = document.createElement('div');
+    el.className = 'up booster-grade' + (g.open ? '' : ' locked') + (on ? ' here' : '') + (g.id === 2 ? ' key' : '');
+    const perks = g.id ? `Öffnen dauert ${times(g.time)} so lang · Kartenwert ${times(g.value)} · Mythic +${Math.round(g.mythic * 100)} % · Foil +${Math.round(g.foil * 100)} % · Bonus-Treffer ${times(g.hit)} · Special Art ${times(g.special)}` : 'Die normale Sorte: schnell geöffnet, Etage wird am schnellsten leer.';
+    el.innerHTML = `${g.id === 2 ? '<div class="badge">SAMMLER</div>' : ''}
+      <div class="up-head"><b>${g.open ? '' : '🔒 '}${g.name}</b><small>⏱ ${times(g.time)}</small></div>
+      <div class="up-desc">${perks}${g.open ? '' : `<br><span>Freischalten: ${fmtInt(g.req)} Packs geöffnet (${fmtInt(b.opened)} bisher) oder 1. Stock erreicht</span>`}</div>
+      <button ${g.open && !on ? '' : 'disabled'}>${on ? 'Wird geöffnet' : g.open ? 'Diese Sorte öffnen' : 'Gesperrt'}</button>`;
+    el.querySelector('button').onclick = () => hooks.setBooster({ grade: g.id });
     list.appendChild(el);
   }
 }

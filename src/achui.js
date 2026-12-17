@@ -1,6 +1,6 @@
 // Menü „Erfolge“ [J]: alle Achievements nach Gruppen, mit Fortschritt (Logik in achievements.js).
-import { ACHIEVEMENTS, GROUPS, achProgress, achDone } from './achievements.js';
-import { fmtInt } from './state.js';
+import { ACHIEVEMENTS, GROUPS, achProgress, achDone, achReward } from './achievements.js';
+import { fmtInt, fmtMoney } from './state.js';
 
 const $ = (id) => document.getElementById(id);
 let hooks = {};
@@ -23,7 +23,7 @@ const dateTxt = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric',
 export function render(st) {
   const x = hooks.extra ? hooks.extra() : { left: 1 };
   const prog = ACHIEVEMENTS.map((a) => achProgress(st, a, x));
-  const key = prog.map((p) => (p.done ? 'd' : Math.floor(p.share * 100))).join(',');
+  const key = prog.map((p) => (p.done ? 'd' : Math.floor(p.share * 100))).join(',') + '|' + Math.floor(Math.log10(1 + ((st.stats && st.stats.earned) || 0)) * 20);
   if (key === lastKey) return;
   lastKey = key;
   const done = achDone(st);
@@ -51,7 +51,8 @@ function tile(st, a, p) {
   const showBar = !p.done && a.goal > 1 && !a.raw;
   el.innerHTML = `<div class="ach-icon">${a.icon}</div>
     <div><b>${a.name}</b><div class="ach-desc">${a.desc}</div>
-    ${p.done ? `<div class="ach-when">✔ erreicht am ${dateTxt(st.ach.got[a.id])}</div>` : ''}
+    ${p.done ? `<div class="ach-when">✔ erreicht am ${dateTxt(st.ach.got[a.id])}${st.ach.r && st.ach.r[a.id] ? ` · +${fmtMoney(st.ach.r[a.id])} erhalten` : ''}</div>` : ''}
+    ${!p.done && !a.final ? `<div class="ach-reward">💰 Belohnung: ${fmtMoney(achReward(st, a))}</div>` : ''}
     ${showBar ? `<div class="ach-prog"><span>${big(Math.min(p.have, p.goal), a.money)} / ${big(p.goal, a.money)}</span><i style="width:${(p.share * 100).toFixed(1)}%"></i></div>` : ''}
     ${a.final && !p.done ? '<div class="ach-desc"><i>Leere alle fünf Etagen. Dann wartet im Upgrade-Menü unter „Etagen“ ein letztes, kostenloses Upgrade.</i></div>' : ''}</div>`;
   return el;

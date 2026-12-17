@@ -104,7 +104,7 @@ Die Stationen bilden eine Kette: ist eine zu langsam, staut es sich davor. Der S
 
 - **Saugroboter:** Räumt automatisch Reste früherer Stockwerke leer, während der Spieler oben weitermacht.
 - **Auto-Upgrade:** Kauft die günstigsten Upgrades selbstständig (an- und abschaltbar).
-- **Offline-Ertrag:** Beim Zurückkommen gibt es den Ertrag der Abwesenheit, anfangs auf 2 Stunden begrenzt, per Upgrade bis 24 Stunden.
+- **Offline-Ertrag:** Beim Zurückkommen gibt es den Ertrag der Abwesenheit, anfangs auf 2 Stunden begrenzt, per Upgrade bis 24 Stunden: Stempeluhr (ab 1. Stock, 4 Stufen je +1 h bis 6 h), Nachtschicht (ab 2. Stock, 12 h), Doppelschicht (ab 3. Stock, 4 Stufen je +3 h bis 24 h).
 
 Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt kurzzeitig einen Bonus, den Roboter und NPCs nicht bekommen.
 

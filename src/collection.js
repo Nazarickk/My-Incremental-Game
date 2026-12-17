@@ -194,6 +194,6 @@ function renderInv() {
   if (shown.length > INV_LIMIT) grid.insertAdjacentHTML('beforeend', `<p class="more">… und ${fmtInt(shown.length - INV_LIMIT)} weitere, günstigere Karten</p>`);
   if (!shown.length) grid.insertAdjacentHTML('beforeend', `<p class="more">Keine Karten in dieser Ansicht.</p>`);
   $('inv-bulk').textContent = bulk.n
-    ? `Dazu ${fmtInt(bulk.n)} Karten Bulk (${fmtMoney(bulk.v)}) von Tisch-Ablagen, ohne Einzelnachweis.`
+    ? `Dazu ${fmtInt(bulk.n)} Karten Bulk (${fmtMoney(bulk.v)}) aus Massen-Öffnen und Tisch-Ablagen, ohne Einzelnachweis.`
     : '';
 }

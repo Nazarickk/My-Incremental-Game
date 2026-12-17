@@ -1767,8 +1767,9 @@ function finishOpen(table, n = 1) {
     }
   }
   // Spieler-Karten ins Inventar; aus NPC-Packs legen die Helfer fürs Album fehlende Karten beiseite
+  let diverted = [];
   if (byPlayer) addToInventory(st, all);
-  else addCards(table.tray, divertForAlbum(st, all));
+  else { const rest = divertForAlbum(st, all); diverted = rest.diverted || []; addCards(table.tray, rest); }
   // Sehr viele Packs: Rest hochgerechnet als Stapel ohne Einzelnachweis (Bulk)
   if (scale > 1) {
     const into = byPlayer ? st.pocket : table.tray;
@@ -1822,7 +1823,7 @@ function finishOpen(table, n = 1) {
     const other = [...fresh].filter((c) => !shown.includes(c));
     if (other.length) msgs.push(`Neue Karte: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''} · ins Album über Inventar [I]`);
     if (msgs.length) ui.toast(msgs.join(' · '), good ? 'good' : '');
-  } else if (fresh.size) ui.toast(`Helfer legen neue Karte beiseite: ${cardName([...fresh].sort((a, b) => b.v - a.v)[0])} · Inventar [I]`);
+  } else if (diverted.length) ui.toast(`Helfer legen neue Karte beiseite: ${cardName(diverted.slice().sort((a, b) => b.v - a.v)[0])}${diverted.length > 1 ? ` (+${diverted.length - 1})` : ''} · Inventar [I]`);
   else {
     const p = stationPoint(table, [0.2, 0.2], 1.3);
     for (const c of all.slice(0, 8)) burstCard(p, COLORS[c.c].hex);
@@ -2226,8 +2227,7 @@ function removeStation(s) {
   for (const b of [...(st.belts || [])]) if (b.from.sid === s.id || b.to.sid === s.id) belts.remove(b.id, true);
   for (const a of agents) if (st.crew[a.kind][a.slot] === s.id) { releaseWork(a); a.phase = 'idle'; a.wait = 0; }
   if (s.type === 'table' || s.type === 'collector') {
-    let n = s.queue;
-    for (let i = 0; i < st.shelves.length && n > 0; i++) { const room = 1000 - st.shelves[i]; const k = Math.min(room, n); st.shelves[i] += k; n -= k; }
+    packsToShelves(s.queue); // passende Regalgröße je Etage, nie in verschrottete Regale
     if (s.tray) mergePile(st.pocket, s.tray);
   } else {
     mergePile(st.pocket, s.queue);
@@ -2243,7 +2243,7 @@ function removeStation(s) {
   fillNewStation();
   for (const a of agents) if (!a.goalFn) goTo(a, () => homeOf(a));
   ui.sfx.drop();
-  ui.toast(`${STATION_TYPES[s.type].name} abgebaut und ins Lager gelegt – mit 1/2 im Bau-Modus wieder aufstellen`);
+  ui.toast(`${STATION_TYPES[s.type].name} abgebaut und ins Lager gelegt – mit Taste ${{ table: 1, grading: 2, collector: 3 }[s.type]} im Bau-Modus wieder aufstellen`);
   doSave();
 }
 
@@ -2283,7 +2283,8 @@ const build = createBuildMode({
     ui.sfx.buy();
     const e = belts.endpoint(b.to);
     if (e) burst(e.edge, 14, 0x7ed957, 2);
-    ui.toast(b.to.kind === 'chute' ? `Förderband an Fallrohr-Anschluss ${b.to.port + 1} gebaut – ${belts.freePorts()} von 6 noch frei` : 'Förderband zur Grading-Station gebaut', 'good');
+    const dest = b.to.kind === 'chute' ? null : stationById(b.to.sid);
+    ui.toast(b.to.kind === 'chute' ? `Förderband an Fallrohr-Anschluss ${b.to.port + 1} gebaut – ${belts.freePorts()} von 6 noch frei` : `Förderband zu${dest && dest.type === 'table' ? 'm Öffnungstisch' : 'r Grading-Station'} gebaut`, 'good');
     doSave();
   },
   decorHits: () => Object.values(world.decor).filter((d) => !(st.removed || []).includes(d.id)).flatMap((d) => d.hits),

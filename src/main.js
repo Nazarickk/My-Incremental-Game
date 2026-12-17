@@ -1008,15 +1008,16 @@ function achTick(dt) {
 /** Erfolge prüfen und neu erreichte melden. „Gras anfassen“ zeigt der Abschluss-Bildschirm selbst. */
 function checkAchNow() {
   if (S.ownVacuum && S.ownMech) achEvent(st, 'tools', 1, 'max');
-  const fresh = checkAch(st, achExtra());
+  const { fresh, paid } = checkAch(st, achExtra());
   if (!fresh.length) return;
+  if (paid > 0 && menuOpen) ui.refreshMenu();
   doSave();
   if (achOpen) achUi.render(st);
   const show = fresh.filter((a) => !a.final);
   if (quiet || !show.length) return;
   ui.sfx.unlock();
   const a = show[show.length - 1];
-  ui.toast(`🏅 Erfolg: ${a.icon} ${a.name}${show.length > 1 ? ` (+${show.length - 1} weitere)` : ''} · ${achDone(st)} / ${ACHIEVEMENTS.length} · Erfolge: J`, 'good', 5000);
+  ui.toast(`🏅 Erfolg: ${a.icon} ${a.name}${show.length > 1 ? ` (+${show.length - 1} weitere)` : ''}${paid > 0 ? ` · +${fmtMoney(paid)}` : ''} · ${achDone(st)} / ${ACHIEVEMENTS.length} · Erfolge: J`, 'good', 5000);
 }
 achUi.initAchMenu({ close: () => toggleAch(false), getState: () => st, extra: achExtra });
 document.getElementById('menu-ach').onclick = () => toggleAch(true);

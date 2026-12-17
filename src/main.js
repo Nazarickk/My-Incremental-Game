@@ -2230,13 +2230,15 @@ function catchUp(seconds) {
   const capped = Math.min(seconds, S.offlineHours * 3600);
   const before = { money: st.money, opened: st.stats.opened };
   quiet = true;
-  const stepDt = 0.25;
+  // Höchstens so viele Schritte wie für 12 Stunden, damit 24 Stunden das Laden nicht doppelt so lang machen
+  const stepDt = Math.max(0.25, capped / 172800);
   for (let t = 0; t < capped; t += stepDt) simulate(stepDt);
   quiet = false;
   for (const a of agents) setCarry(a, a.kind === 'robot' ? 'packs' : 'raw', a.kind === 'grader' ? a.carryCards.n : a.carry);
   vacuumAcc = 0;
   const dm = st.money - before.money, dp = st.stats.opened - before.opened;
-  if (dm > 0.01 || dp > 0) ui.toast(`Während du weg warst: +${fmtMoney(dm)}, ${fmtInt(dp)} Packs geöffnet`, 'good');
+  const cut = seconds > capped + 60 ? ` (nur die ersten ${fmtInt(S.offlineHours)} Stunden zählen)` : '';
+  if (dm > 0.01 || dp > 0) ui.toast(`Während du weg warst: +${fmtMoney(dm)}, ${fmtInt(dp)} Packs geöffnet${cut}`, 'good');
 }
 
 // ---------- Start ----------

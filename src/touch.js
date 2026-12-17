@@ -11,6 +11,8 @@
 // Menüs und Tasten laufen über dieselben Tastatur-Handler wie am PC (synthetische keydown/keyup),
 // damit es nur einen Weg für jede Aktion gibt.
 
+import { setTouchScale } from './uiscale.js';
+
 const q = typeof location !== 'undefined' ? location.search : '';
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 export const TOUCH = /[?&]touch=1\b/.test(q) || (coarse && !/[?&]touch=0\b/.test(q));
@@ -64,7 +66,7 @@ body.building #tc-rip { display: none; }
 
 /* HUD (zoomt in main mit --ui, siehe src/uiscale.js): Abstände hier in gezoomten Pixeln, also / var(--ui).
    Geld oben links, Etagen-Leiste darunter (oben rechts sitzen die Touch-Knöpfe). */
-body.touch #top { left: 10px; right: auto; top: 66px; transform: none; flex-wrap: wrap; gap: 4px 10px; max-width: calc(var(--uw, 100vw) * .55); white-space: normal; }
+body.touch #top { left: 10px; right: auto; top: 66px; transform: none; flex-wrap: wrap; gap: 4px 10px; max-width: calc(var(--uw, 100vw) * .5); white-space: normal; }
 body.touch #progress { width: 120px; }
 body.touch #help { top: auto; bottom: calc(var(--hb) / var(--ui, 1) + 10px); left: 50%; transform: translateX(-50%); max-width: calc(var(--uw, 100vw) - 20px); z-index: 2; pointer-events: auto; }
 body.touch #hotbar { bottom: calc(var(--hb) / var(--ui, 1)); pointer-events: auto; }
@@ -82,7 +84,7 @@ body.touch { --hb: var(--sb); }
 body.touch .overlay { touch-action: pan-y; }
 body.touch .overlay * { touch-action: pan-x pan-y; }
 @keyframes tcfade { to { opacity: 0; visibility: hidden; } }
-@media (orientation: portrait) { #tc-rot { display: block !important; } }
+@media (orientation: portrait) and (max-width: 600px) { #tc-rot { display: block !important; } }
 #tc-rot { display: none; animation: tcfade 1s 7s forwards; position: absolute; left: 50%; top: calc(var(--st) + var(--u) * 1.1 + 40px); transform: translateX(-50%); padding: 4px 10px; font-size: clamp(10px, 3vmin, 13px); font-weight: 800;
   background: rgba(255,247,230,.85); border: 2px solid var(--ink); border-radius: 10px; white-space: nowrap; opacity: .85; }
 `;
@@ -115,6 +117,7 @@ export function touchText(s) {
 export function initTouch(api) {
   if (!TOUCH) return null;
   document.body.classList.add('touch');
+  setTouchScale(true);
   // Bis in die Ränder zeichnen (Notch), Zoomen per Doppeltipp/Spreizen verhindern
   const vp = document.querySelector('meta[name=viewport]');
   if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');

@@ -158,14 +158,24 @@ for (const s of candidates) {
 }
 
 // ---------- Ausgabe ----------
+// Kompakt, damit die Spieldatei klein bleibt: Scryfall-IDs als Base64 (22 statt 36 Zeichen), Typen als Nummer,
+// Farben als Buchstaben (W U B R G), Karten je Set als eine Textzeile pro Karte (Felder mit Tab getrennt).
 const q = (t) => JSON.stringify(t);
+const b64 = (h) => (h ? Buffer.from(h, 'hex').toString('base64url') : '');
+const LET = { licht: 'W', flut: 'U', schatten: 'B', glut: 'R', hain: 'G' };
+const types = [...new Set(cards.map((c) => c.type))].sort();
+const tIdx = new Map(types.map((t, i) => [t, i]));
+const bySet = sets.map(() => []);
+for (const c of cards) bySet[c.si].push([c.name, b64(c.sid), c.r, c.cols.map((k) => LET[k]).join(''), tIdx.get(c.type), Math.max(1, Math.round(c.w * 1000)), c.rank || '', b64(c.alt)].join('\t'));
+const setsOut = sets.map((s) => [s[0], s[1], s[2], s[3], s[4], s[5], s[6].map(([sid, artist]) => [b64(sid), artist]), s[7].map((k) => LET[k]).join(''), s[8]]);
 let out = '// Erzeugt von scripts/import-sets.mjs aus MTGJSON (MIT) und Scryfall (Set-Symbole). Nicht von Hand ändern.\n';
 out += '// Magic: The Gathering ist eine Marke von Wizards of the Coast. Inoffizielles Fanprojekt, Bilder werden nur verlinkt.\n';
 out += `// Stand: ${TODAY}\n`;
 out += '// MTG_SETS: [Code, Name, Erscheinungsdatum, Symbol-viewBox, Symbol-Pfade, Mythic-Anteil im Rare-Platz, Packungsmotive [[Scryfall-ID, Künstler]], Hauptfarben, Booster-Art]\n';
-out += 'export const MTG_SETS = [\n' + sets.map((s) => '  ' + q(s)).join(',\n') + '\n];\n';
-out += '// MTG_CARDS: [Set-Index, Name, Scryfall-ID ohne Striche, Seltenheit, Farben, Typ, Gewicht (erwartete Anzahl je 1000 Booster), EDHREC-Rang, Special-Art-ID]\n';
-out += 'export const MTG_CARDS = [\n' + cards.map((c) => '  ' + q([c.si, c.name, c.sid, c.r, c.cols.join(','), c.type, Math.max(1, Math.round(c.w * 1000)), c.rank, c.alt])).join(',\n') + '\n];\n';
+out += 'export const MTG_SETS = [\n' + setsOut.map((s) => '  ' + q(s)).join(',\n') + '\n];\n';
+out += 'export const MTG_TYPES = ' + q(types) + ';\n';
+out += '// MTG_CARDS: je Set ein Text, eine Zeile pro Karte: Name, Scryfall-ID (Base64), Seltenheit, Farben, Typ-Nummer, Gewicht (je 1000 Booster), EDHREC-Rang, Special-Art-ID\n';
+out += 'export const MTG_CARDS = [\n' + bySet.map((rows) => '  ' + q(rows.join('\n'))).join(',\n') + '\n];\n';
 writeFileSync('src/mtgdata.js', out);
 
 const md = `# Importierte Magic-Sets\n\nErzeugt von \`scripts/import-sets.mjs\` am ${TODAY}. ${sets.length} Sets, ${cards.length} Karten, src/mtgdata.js ${(out.length / 1024).toFixed(0)} KB.\n\n${report.join('\n')}\n`;

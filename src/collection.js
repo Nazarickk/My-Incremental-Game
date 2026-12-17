@@ -3,7 +3,7 @@
 import { CARDS, RARITY_NAMES, COL_NAMES, OWN, SET, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
-import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable } from './inventory.js';
+import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
@@ -105,7 +105,7 @@ function renderAlbum() {
     const el = document.createElement('div');
     el.className = `slot r-${r}${placed ? '' : ' empty'}${avail ? ' ready' : ''}`;
     if (placed) {
-      el.appendChild(cardEl(c.id, r, placed.foil));
+      el.appendChild(cardEl(c.id, r, placed.foil, '', true));
       el.insertAdjacentHTML('beforeend', `<span>${fmtMoney(placed.v)} · ${pct(bonusOf(r, placed.foil))}</span>`);
       el.onclick = () => zoom(c.id, r, placed.foil);
       if (avail) { // Foil liegt im Inventar: tauschen
@@ -115,7 +115,7 @@ function renderAlbum() {
         el.appendChild(b);
       }
     } else if (avail) {
-      el.appendChild(cardEl(c.id, r, avail.endsWith('f'), 'ghost'));
+      el.appendChild(cardEl(c.id, r, avail.endsWith('f'), 'ghost', true));
       el.insertAdjacentHTML('beforeend', `<span>Im Inventar · Klick: einlegen</span>`);
       el.onclick = () => { if (place(avail, sfxRef)) renderAlbum(); };
     } else {
@@ -147,6 +147,7 @@ function renderInv() {
   const { st, S } = getCtx();
   for (const b of $('inv-tabs').children) b.classList.toggle('on', b.dataset.tab === invTab);
   $('inv-keep').checked = !!st.keepNew;
+  $('inv-keep').parentElement.style.display = hasMappe(st) ? '' : 'none'; // Option erst mit dem Upgrade „Unikate zurückhalten“
   const list = inventoryList(st);
   const bulk = bulkOf(st);
   const rel = releasable(st);
@@ -164,7 +165,7 @@ function renderInv() {
     const placed = st.binder[e.slot];
     const row = document.createElement('div');
     row.className = `item r-${e.r}${wants ? ' wants' : ''}`;
-    const card = cardEl(e.id, e.r, e.foil);
+    const card = cardEl(e.id, e.r, e.foil, '', true);
     card.onclick = () => zoom(e.id, e.r, e.foil);
     row.appendChild(card);
     const info = document.createElement('div');

@@ -135,74 +135,255 @@ function buildShelf(idx) {
 
 // ---------- Packs in den Regalen ----------
 // Jede Reihe hintereinander stehender Packs (10 tief) ist ein Quader, der beim Herausnehmen kürzer wird.
-// Jedes Regal führt ein Set (drei Motive gemischt). Alle Regale teilen sich 30 InstancedMeshes
-// (10 Sets × 3 Motive): 500.000 Packs in wenigen Draw-Calls.
+// Jedes Regal führt ein Set (drei Motive gemischt).
+// Leistung: Alle 30 Motive liegen in EINER Textur (Atlas), jeder Quader wählt sein Motiv über ein
+// Instanz-Attribut. So reicht ein Material und ein Draw-Call pro Hallenbereich (STACK_CELL × STACK_CELL m).
+// Die Bereiche sind einzelne InstancedMeshes: three.js zeichnet nur die, die im Blickfeld liegen,
+// statt wie früher immer alle 50.000 bis 150.000 Quader der ganzen Etage (auch in die Schattenkarte).
+// Detailstufen: Weiter entfernte Bereiche zeigen statt 100 Quadern pro Regal nur einen Quader pro Regalebene,
+// dessen Vorderseite eine Reihe Packs zeigt (Textur-Streifen pro Set). Das spart dort 95 % der Dreiecke.
 const STACK_STEP = 0.048;
 const STACK_L = (ROWS - 1) * STACK_STEP + PACK_D;
 const SHELF_D = 0.6;
 const STACK_BACK = SHELF_D / 2 - 0.06 - (ROWS - 1) * STACK_STEP - PACK_D / 2;
+const STACK_CELL = 6;
+const ROW_W = (COLS - 1) * 0.118 + PACK_W; // Breite einer Regalebene voller Packs
+const ATLAS_COLS = 6, ATLAS_TILE = 256;
 let STACK_MESHES = null;
 
-function stackMaterials(mi) {
-  const set = SETS[Math.floor(mi / VARIANTS)];
-  const { tex } = canvasTex(128, 32, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
+// Bereiche in einer Kachel des Atlas (Pixel, Ursprung oben links): Vorderseite, Rückseite, Seitenstreifen, Oberseite
+const TILE_PARTS = { front: [4, 4, 120, 196], back: [132, 4, 120, 196], side: [4, 208, 248, 24], top: [4, 238, 248, 14] };
+
+function stackAtlas() {
+  const n = PACK_MATS.length;
+  const rows = Math.ceil(n / ATLAS_COLS);
+  const c = document.createElement('canvas');
+  c.width = ATLAS_COLS * ATLAS_TILE; c.height = rows * ATLAS_TILE;
+  const ctx = c.getContext('2d');
+  // Bild mit 3 px Rand hinter das eigentliche Bild ziehen, damit kleinere Mipmap-Stufen nicht in Nachbarflächen bluten
+  const put = (img, [x, y, w, h], ox, oy) => {
+    ctx.drawImage(img, ox + x - 3, oy + y - 3, w + 6, h + 6);
+    ctx.drawImage(img, ox + x, oy + y, w, h);
+  };
+  PACK_MATS.forEach((mats, mi) => {
+    const ox = (mi % ATLAS_COLS) * ATLAS_TILE, oy = Math.floor(mi / ATLAS_COLS) * ATLAS_TILE;
+    const set = SETS[Math.floor(mi / VARIANTS)];
+    put(mats[4].map.image, TILE_PARTS.front, ox, oy);
+    put(mats[5].map.image, TILE_PARTS.back, ox, oy);
+    // Seitenstreifen: Folienverlauf mit Trennlinien zwischen den 10 hintereinander stehenden Packs
+    const [sx, sy, sw, sh] = TILE_PARTS.side;
+    const g = ctx.createLinearGradient(0, oy + sy, 0, oy + sy + sh);
     g.addColorStop(0, set.c2); g.addColorStop(0.5, set.c3); g.addColorStop(1, set.c2);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(0, 0, w, 4); ctx.fillRect(0, h - 4, w, 4);
+    ctx.fillStyle = g; ctx.fillRect(ox + sx - 3, oy + sy - 3, sw + 6, sh + 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(ox + sx, oy + sy, sw, 3); ctx.fillRect(ox + sx, oy + sy + sh - 3, sw, 3);
     ctx.fillStyle = 'rgba(20,10,30,0.55)';
-    for (let k = 1; k < ROWS; k++) ctx.fillRect((k / ROWS) * w - 1, 0, 2, h);
+    for (let k = 1; k < ROWS; k++) ctx.fillRect(ox + sx + (k / ROWS) * sw - 1, oy + sy, 2, sh);
+    const [tx, ty, tw, th] = TILE_PARTS.top;
+    ctx.fillStyle = set.c2; ctx.fillRect(ox + tx - 3, oy + ty - 3, tw + 6, th + 6);
   });
-  const side = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.2 });
-  const top = new THREE.MeshStandardMaterial({ color: new THREE.Color(set.c2), roughness: 0.35, metalness: 0.2 });
-  const [, , , , front, back] = PACK_MATS[mi];
-  return [side, side, top, top, front, back];
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return { tex, rows };
+}
+
+/** Quader-Geometrie, deren UVs pro Seite auf den passenden Bereich einer Atlas-Kachel zeigen (0..1 = eine Kachel). */
+function stackGeometry() {
+  const geo = new THREE.BoxGeometry(PACK_W, PACK_H, STACK_L);
+  const uv = geo.attributes.uv;
+  // BoxGeometry-Gruppen: +x, -x, +y, -y, +z (vorne), -z (hinten)
+  const parts = ['side', 'side', 'top', 'top', 'front', 'back'];
+  for (const [gi, grp] of geo.groups.entries()) {
+    const [x, y, w, h] = TILE_PARTS[parts[gi]];
+    const u0 = x / ATLAS_TILE, u1 = (x + w) / ATLAS_TILE, v0 = 1 - (y + h) / ATLAS_TILE, v1 = 1 - y / ATLAS_TILE;
+    // Indizes der Gruppe → betroffene Ecken (jede Seite hat eigene Ecken)
+    const seen = new Set();
+    for (let k = grp.start; k < grp.start + grp.count; k++) {
+      const vi = geo.index.getX(k);
+      if (seen.has(vi)) continue;
+      seen.add(vi);
+      uv.setXY(vi, u0 + uv.getX(vi) * (u1 - u0), v0 + uv.getY(vi) * (v1 - v0));
+    }
+  }
+  geo.clearGroups();
+  return geo;
+}
+
+function stackMaterial(atlas) {
+  const m = new THREE.MeshStandardMaterial({ map: atlas.tex, roughness: 0.3, metalness: 0.2 });
+  const cols = ATLAS_COLS.toFixed(1), rows = atlas.rows.toFixed(1);
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float aTile;\n' + sh.vertexShader.replace('#include <uv_vertex>',
+      `#include <uv_vertex>\n  vMapUv = (vec2(mod(aTile, ${cols}), ${rows} - 1.0 - floor(aTile / ${cols})) + vMapUv) / vec2(${cols}, ${rows});`);
+  };
+  m.customProgramCacheKey = () => 'tcg-stack-atlas';
+  return m;
+}
+
+
+// ---------- Detailstufe für entfernte Regale ----------
+// Ein Streifen pro Set: 20 Pack-Vorderseiten nebeneinander (wie eine volle Regalebene), darunter ein Farbband
+// für Oberseite und Seiten. Die Vorderseite einer Ebene zeigt nur den noch gefüllten rechten Teil (aLod.x = Startspalte).
+const LOD_W = 512, LOD_H = 64, LOD_FRONT_V = 0.2;
+function lodAtlas() {
+  const c = document.createElement('canvas');
+  c.width = LOD_W; c.height = LOD_H * SETS.length;
+  const ctx = c.getContext('2d');
+  const slot = LOD_W / COLS, fw = slot * (PACK_W / 0.118);
+  const rand = rng(77);
+  SETS.forEach((set, si) => {
+    const oy = si * LOD_H, fh = LOD_H * (1 - LOD_FRONT_V);
+    ctx.fillStyle = '#2b2530'; ctx.fillRect(0, oy, LOD_W, fh); // Lücken zwischen den Packs
+    for (let k = 0; k < COLS; k++) {
+      const img = PACK_MATS[si * VARIANTS + (Math.floor(rand() * 7) % VARIANTS)][4].map.image;
+      ctx.drawImage(img, k * slot + (slot - fw) / 2, oy, fw, fh);
+    }
+    ctx.fillStyle = set.c2; ctx.fillRect(0, oy + fh, LOD_W, LOD_H - fh);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+function lodGeometry() {
+  const geo = new THREE.BoxGeometry(ROW_W, PACK_H, STACK_L);
+  const uv = geo.attributes.uv;
+  const front = geo.groups[4];
+  const isFront = new Set();
+  for (let k = front.start; k < front.start + front.count; k++) isFront.add(geo.index.getX(k));
+  for (let i = 0; i < uv.count; i++) {
+    if (isFront.has(i)) uv.setY(i, LOD_FRONT_V + uv.getY(i) * (1 - LOD_FRONT_V));
+    else uv.setXY(i, 0.5, LOD_FRONT_V / 2); // übrige Seiten: Farbband
+  }
+  geo.clearGroups();
+  return geo;
+}
+function lodMaterial(tex) {
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.2 });
+  const rows = SETS.length.toFixed(1);
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec2 aLod;\n' + sh.vertexShader.replace('#include <uv_vertex>',
+      `#include <uv_vertex>\n  vMapUv = vec2(mix(aLod.x, 1.0, vMapUv.x), (${rows} - 1.0 - aLod.y + vMapUv.y) / ${rows});`);
+  };
+  m.customProgramCacheKey = () => 'tcg-stack-lod';
+  return m;
 }
 
 function buildStacks(scene, shelves) {
-  const geo = new THREE.BoxGeometry(PACK_W, PACK_H, STACK_L);
-  const counts = PACK_MATS.map(() => 0);
+  const geo = stackGeometry();
+  const mat = stackMaterial(stackAtlas());
+  const lGeo = lodGeometry();
+  const lMat = lodMaterial(lodAtlas());
+  const cells = new Map();
   const rand = rng(50);
   for (const sh of shelves) {
     const set = sh.idx % SETS.length;
+    const p = sh.group.position;
+    const key = Math.floor((p.x - ROOM.minX) / STACK_CELL) + ',' + Math.floor((p.z - ROOM.minZ) / STACK_CELL);
+    if (!cells.has(key)) cells.set(key, { n: 0, tiles: [], im: null, nl: 0, lods: [], lod: null, far: false });
+    const cell = cells.get(key);
+    sh.cell = cell;
+    sh.lodBase = cell.nl;
+    for (let l = LEVELS - 1; l >= 0; l--) { cell.lods.push(set); cell.nl++; }
     for (let l = LEVELS - 1; l >= 0; l--) for (let c = 0; c < COLS; c++) {
       const mi = set * VARIANTS + (Math.floor(rand() * 7) % VARIANTS);
-      sh.stacks.push({ mi, i: counts[mi]++, x: (c - (COLS - 1) / 2) * 0.118, y: 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, n: -1, yaw: (rand() - 0.5) * 0.08, tilt: -0.03 - rand() * 0.03 });
+      cell.tiles.push(mi);
+      sh.stacks.push({ cell, i: cell.n++, x: (c - (COLS - 1) / 2) * 0.118, y: 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, n: -1, yaw: (rand() - 0.5) * 0.08, tilt: -0.03 - rand() * 0.03 });
     }
   }
-  STACK_MESHES = PACK_MATS.map((_, i) => {
-    const im = new THREE.InstancedMesh(geo, stackMaterials(i), Math.max(1, counts[i]));
+  STACK_MESHES = [];
+  STACK_CELLS = [...cells.values()];
+  for (const cell of STACK_CELLS) {
+    const g = geo.clone();
+    g.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(cell.tiles), 1));
+    const im = new THREE.InstancedMesh(g, mat, cell.n);
     im.castShadow = true; im.receiveShadow = true;
+    im.raycast = () => {};
+    cell.im = im; cell.tiles = null;
     scene.add(im);
-    return im;
-  });
-  for (const sh of shelves) { sh.cap = shelfCap(FLOOR, sh.idx); sh.shown = -1; setShelfCount(sh, sh.cap); }
-  for (const im of STACK_MESHES) im.computeBoundingSphere();
+    STACK_MESHES.push(im);
+    const lg = lGeo.clone();
+    const a = new Float32Array(cell.nl * 2);
+    cell.lods.forEach((set, k) => { a[k * 2 + 1] = set; });
+    cell.lodAttr = new THREE.InstancedBufferAttribute(a, 2);
+    lg.setAttribute('aLod', cell.lodAttr);
+    const lm = new THREE.InstancedMesh(lg, lMat, cell.nl);
+    lm.castShadow = true; lm.receiveShadow = true;
+    lm.raycast = () => {};
+    lm.visible = false;
+    cell.lod = lm; cell.lods = null;
+    scene.add(lm);
+  }
+  // Erst alle voll setzen, damit die Hüllkugel jedes Bereichs alle Regalplätze umfasst
+  for (const sh of shelves) { sh.shown = -1; for (const s of sh.stacks) stackMatrix(sh, s, ROWS); for (let l = 0; l < LEVELS; l++) lodMatrix(sh, l, 0); }
+  for (const cell of STACK_CELLS) {
+    cell.im.computeBoundingSphere(); cell.lod.computeBoundingSphere();
+    cell.center = cell.im.boundingSphere.center; cell.radius = cell.im.boundingSphere.radius;
+  }
+  for (const sh of shelves) { sh.cap = shelfCap(FLOOR, sh.idx); setShelfCount(sh, sh.cap); }
+}
+
+let STACK_CELLS = [];
+/**
+ * Detailstufe je Regalbereich wählen: nah = einzelne Pack-Reihen, fern = eine Reihe pro Regalebene.
+ * dist = Abstand in Metern (vom Rand des Bereichs), ab dem vereinfacht gezeichnet wird. Pro Bild aufrufen, kostet fast nichts.
+ */
+export function updateStackLod(pos, dist) {
+  for (const cell of STACK_CELLS) {
+    const d = Math.hypot(cell.center.x - pos.x, cell.center.z - pos.z) - cell.radius;
+    // kleine Schwelle, damit ein Bereich an der Grenze nicht ständig umschaltet
+    const far = cell.far ? d > dist - 0.5 : d > dist + 0.5;
+    if (far === cell.far) continue;
+    cell.far = far;
+    cell.im.visible = !far;
+    cell.lod.visible = far;
+  }
 }
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
+function stackMatrix(shelf, st, n) {
+  st.n = n;
+  // leer: auf Größe 0 an derselben Stelle (bleibt innerhalb der Hüllkugel)
+  const dn = n === 0 ? STACK_L : (n - 1) * STACK_STEP + PACK_D;
+  _p.set(st.x, st.y, STACK_BACK + dn / 2);
+  _q.setFromEuler(_e.set(st.tilt, st.yaw, 0));
+  if (n === 0) _s.set(0, 0, 0); else _s.set(1, 1, dn / STACK_L);
+  _m.compose(_p, _q, _s).premultiply(shelf.group.matrixWorld);
+  const im = st.cell.im;
+  im.setMatrixAt(st.i, _m);
+  im.instanceMatrix.needsUpdate = true;
+}
+/** Vereinfachte Regalebene l: ein Quader über die noch gefüllten Spalten ab Startspalte c0 (COLS = leer). */
+function lodMatrix(shelf, l, c0) {
+  const cell = shelf.cell, k = shelf.lodBase + (LEVELS - 1 - l);
+  const w = (COLS - c0) / COLS;
+  _p.set(((c0 + COLS - 1) / 2 - (COLS - 1) / 2) * 0.118, 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, STACK_BACK + STACK_L / 2);
+  _q.identity();
+  _s.set(c0 >= COLS ? 0 : w, c0 >= COLS ? 0 : 1, c0 >= COLS ? 0 : 1);
+  _m.compose(_p, _q, _s).premultiply(shelf.group.matrixWorld);
+  cell.lod.setMatrixAt(k, _m);
+  cell.lod.instanceMatrix.needsUpdate = true;
+  cell.lodAttr.setX(k, Math.min(c0, COLS - 1) / COLS);
+  cell.lodAttr.needsUpdate = true;
+}
 /** Sichtbare Packs im Regal = verbleibende Packs (oben links vorne wird zuerst genommen). */
 export function setShelfCount(shelf, remaining) {
   if (shelf.shown === remaining) return;
   shelf.shown = remaining;
   // Ein Regal zeigt 1.000 Pack-Plätze; auf höheren Etagen steht jeder Platz für viele Packs
   const taken = remaining <= 0 ? 1000 : Math.min(999, Math.floor((1 - remaining / shelf.cap) * 1000)); // nicht leer = mind. 1 Pack sichtbar
+  let changed = false;
   shelf.stacks.forEach((st, k) => {
     const n = ROWS - Math.max(0, Math.min(ROWS, taken - k * ROWS));
-    if (n === st.n) return;
-    st.n = n;
-    if (n === 0) _m.makeScale(0, 0, 0);
-    else {
-      const dn = (n - 1) * STACK_STEP + PACK_D;
-      _p.set(st.x, st.y, STACK_BACK + dn / 2);
-      _q.setFromEuler(_e.set(st.tilt, st.yaw, 0));
-      _s.set(1, 1, dn / STACK_L);
-      _m.compose(_p, _q, _s).premultiply(shelf.group.matrixWorld);
-    }
-    const im = STACK_MESHES[st.mi];
-    im.setMatrixAt(st.i, _m);
-    im.instanceMatrix.needsUpdate = true;
+    if (n !== st.n) { stackMatrix(shelf, st, n); changed = true; }
   });
+  if (!changed) return;
+  // Vereinfachte Ebenen nachziehen: erste noch gefüllte Spalte pro Ebene
+  for (let li = 0; li < LEVELS; li++) {
+    let c0 = COLS;
+    for (let c = 0; c < COLS; c++) if (shelf.stacks[li * COLS + c].n > 0) { c0 = c; break; }
+    lodMatrix(shelf, LEVELS - 1 - li, c0);
+  }
 }
 
 
@@ -250,8 +431,8 @@ function ceilingLight() {
 // nichts (eine Textur-Abfrage pro Pixel) und wirkt in jedem Grafikmodus, auch weit weg vom Spieler.
 const SHADE_PX = 10; // Pixel pro Meter
 const LAMP_STEP_X = 6, LAMP_STEP_Z = 5;
-function floorShadeTexture(lamps) {
-  const c = document.createElement('canvas');
+function floorShadeTexture(lamps, gone = null, into = null) {
+  const c = into || document.createElement('canvas');
   c.width = RW * SHADE_PX; c.height = RD * SHADE_PX;
   const ctx = c.getContext('2d');
   const px = (x) => (x - ROOM.minX) * SHADE_PX, pz = (z) => (z - ROOM.minZ) * SHADE_PX;
@@ -270,14 +451,16 @@ function floorShadeTexture(lamps) {
   ctx.globalCompositeOperation = 'multiply';
   ctx.filter = `blur(${Math.round(0.35 * SHADE_PX)}px)`;
   ctx.fillStyle = 'rgb(120,120,120)';
-  for (const [x, z] of SHELF_PLACES) ctx.fillRect(px(x - 1.42), pz(z - 0.42), 2.84 * SHADE_PX, 0.84 * SHADE_PX);
+  const live = SHELF_PLACES.filter((_, i) => !gone || !gone.has(i)); // verschrottete Regale werfen keinen Schatten
+  for (const [x, z] of live) ctx.fillRect(px(x - 1.42), pz(z - 0.42), 2.84 * SHADE_PX, 0.84 * SHADE_PX);
   ctx.filter = `blur(${Math.round(0.12 * SHADE_PX)}px)`;
   ctx.fillStyle = 'rgb(90,90,90)';
-  for (const [x, z] of SHELF_PLACES) ctx.fillRect(px(x - 1.3), pz(z - 0.33), 2.6 * SHADE_PX, 0.66 * SHADE_PX);
+  for (const [x, z] of live) ctx.fillRect(px(x - 1.3), pz(z - 0.33), 2.6 * SHADE_PX, 0.66 * SHADE_PX);
   ctx.filter = `blur(${Math.round(0.5 * SHADE_PX)}px)`;
   ctx.lineWidth = 0.9 * SHADE_PX; ctx.strokeStyle = 'rgb(150,150,150)';
   ctx.strokeRect(0, 0, c.width, c.height);
   ctx.filter = 'none'; ctx.globalCompositeOperation = 'source-over';
+  if (into) return null;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.NoColorSpace;
   t.flipY = false; // Zeile 0 = Hallenrückwand (ROOM.minZ)
@@ -352,7 +535,8 @@ export function buildWorld(scene) {
     const l = ceilingLight(); l.position.set(x, ROOM.h - 0.03, z); keep(l);
     lamps.push([x, z]);
   }
-  applyFloorShade(M.floor, floorShadeTexture(lamps));
+  const shadeTex = floorShadeTexture(lamps);
+  applyFloorShade(M.floor, shadeTex);
   // Poster
   const posters = [
     ['ERWACHEN', 'Jetzt neu!', 20, [ROOM.minX + 0.03, 2.6, 8], Math.PI / 2],
@@ -399,7 +583,9 @@ export function buildWorld(scene) {
     s.front = new THREE.Vector3(0, 0, 0.95).applyMatrix4(s.group.matrixWorld);
     s.idx = i;
     hits.push(s.hit);
-    colliders.push(boxCollider(x, z, 1.35, 0.32));
+    const col = boxCollider(x, z, 1.35, 0.32); col.shelf = i;
+    colliders.push(col);
+    s.group.userData.bakeTag = 'shelf' + i;
     static_.push(s.group);
     shelves.push(s);
   });
@@ -625,10 +811,24 @@ export function buildWorld(scene) {
   });
 
   // Statische Teile (Wände, Regalgestelle, Lampen) zu wenigen Meshes zusammenfassen: spart Draw-Calls
-  bakeStatic(static_, scene);
+  const setHidden = bakeStatic(static_, scene);
+
+  /** Verschrottete Regale ausblenden (oder nach einem Neustart wieder zeigen) und den Bodenschatten neu malen. */
+  let shadeGone = new Set();
+  function showScrapped(gone) {
+    shelves.forEach((sh, i) => {
+      const off = gone.has(i);
+      if (sh.scrapped === off) return;
+      sh.scrapped = off;
+      setHidden('shelf' + i, off);
+      sh.group.visible = !off;
+    });
+    const same = gone.size === shadeGone.size && [...gone].every((i) => shadeGone.has(i));
+    if (!same) { shadeGone = new Set(gone); floorShadeTexture(lamps, shadeGone, shadeTex.image); shadeTex.needsUpdate = true; }
+  }
 
   return {
-    hits, colliders, shelves,
+    hits, colliders, shelves, showScrapped,
     chute: { group: chute, label: chuteLabel, glow: glowMat, light: glowLight, mouth: chuteMouth, open: 0 },
     decor,
     door: { group: door, gate, label: doorLabel },

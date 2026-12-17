@@ -6,63 +6,65 @@ import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
 
 const $ = (id) => document.getElementById(id);
 
-// ---------- Töne (WebAudio, ohne Dateien) ----------
-let ac = null;
-function ctx() {
-  if (!ac) {
-    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
-  }
-  if (ac.state === 'suspended') ac.resume();
-  return ac;
-}
-export function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slide = 0) {
-  const a = ctx(); if (!a) return;
-  const t = a.currentTime + delay;
-  const o = a.createOscillator(); const g = a.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
-}
-export function noise(dur, vol = 0.12, type = 'highpass', freq = 1800) {
-  const a = ctx(); if (!a) return;
-  const buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-  const s = a.createBufferSource(); s.buffer = buf;
-  const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq;
-  const g = a.createGain(); g.gain.value = vol;
-  s.connect(f); f.connect(g); g.connect(a.destination); s.start();
-}
+// ---------- Töne (WebAudio, ohne Dateien): Bausteine in audio.js ----------
+import { tone, noise, spatial, settings as audioSettings, setVolume, toggleMute, musicName } from './audio.js';
+export { tone, noise };
+// Weltgeräusch an Position p: leiser mit Abstand, links/rechts verteilt; zu weit weg = still
+const near = (p, fn, range) => { const w = spatial(p, range); if (w.g > 0.02) fn(w.g, w.pan); };
 export const sfx = {
   grab: () => tone(520, 0.08, 'triangle', 0.06, 0, 200),
   drop: () => tone(300, 0.1, 'triangle', 0.06, 0, -120),
-  rip: (combo = 0) => { noise(0.22, 0.1, 'highpass', 1800 + Math.min(40, combo) * 60); tone(180 + Math.min(40, combo) * 12, 0.06, 'triangle', 0.03, 0.02, 120); },
+  // Folie reißt auf: kurzes Ratschen mit fallendem Filter, dann das Knistern der Hülle
+  rip: (combo = 0) => {
+    const c = Math.min(40, combo);
+    noise(0.09, 0.13, 'bandpass', 4200 + c * 60, { q: 0.7, sweep: -2600 });
+    noise(0.22, 0.07, 'highpass', 1800 + c * 60, { delay: 0.05 });
+    for (let i = 0; i < 3; i++) noise(0.03, 0.05, 'bandpass', 3000 + Math.random() * 3000, { delay: 0.1 + i * 0.05 + Math.random() * 0.03, q: 2 });
+    tone(180 + c * 12, 0.06, 'triangle', 0.03, 0.02, 120);
+  },
+  // Helfer am Tisch reißt ein Pack auf (leiser, aus der Richtung des Tisches)
+  ripAt: (p) => near(p, (g, pan) => { noise(0.09, 0.09 * g, 'bandpass', 3800, { q: 0.7, sweep: -2200, pan }); noise(0.18, 0.04 * g, 'highpass', 2000, { delay: 0.05, pan }); }, 18),
+  stampAt: (p) => near(p, (g, pan) => { tone(140, 0.08, 'square', 0.04 * g, 0, 0, { pan }); tone(90, 0.12, 'sine', 0.07 * g, 0.02, 0, { pan }); noise(0.05, 0.05 * g, 'lowpass', 900, { pan }); }, 18),
   // Knistern der Folie, während ein Pack aufgerissen wird
   crinkle: () => noise(0.05, 0.035, 'bandpass', 3500 + Math.random() * 2500),
   // Schritt: dumpfer Absatz + Sohle, abwechselnd links/rechts etwas anders
   step: (i = 0, run = false) => { tone(i % 2 ? 95 : 82, 0.09, 'sine', run ? 0.09 : 0.065, 0, -35); noise(0.07, run ? 0.05 : 0.035, 'lowpass', i % 2 ? 900 : 750); },
-  stamp: () => { tone(140, 0.08, 'square', 0.05); tone(90, 0.12, 'sine', 0.08, 0.02); },
+  stamp: () => { tone(140, 0.08, 'square', 0.05); tone(90, 0.12, 'sine', 0.08, 0.02); noise(0.05, 0.06, 'lowpass', 900); },
   coin: () => { tone(988, 0.08, 'square', 0.04); tone(1319, 0.18, 'square', 0.04, 0.07); },
   rare: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.06, i * 0.07)),
   mythic: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.25, 'square', 0.045, i * 0.06)),
-  buy: () => { tone(660, 0.08, 'triangle', 0.06); tone(880, 0.14, 'triangle', 0.06, 0.08); },
+  // Kasse: Tastenklick, Schublade, „Ka-Tsching“
+  buy: () => {
+    noise(0.03, 0.08, 'bandpass', 2500, { q: 3 });
+    noise(0.12, 0.05, 'lowpass', 700, { delay: 0.05 });
+    tone(1976, 0.5, 'sine', 0.045, 0.1); tone(2637, 0.45, 'sine', 0.03, 0.1); tone(3951, 0.25, 'sine', 0.012, 0.1);
+    tone(660, 0.08, 'triangle', 0.04, 0.02); tone(880, 0.14, 'triangle', 0.04, 0.08);
+  },
   nope: () => tone(160, 0.15, 'sawtooth', 0.04),
   unlock: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.35, 'triangle', 0.07, i * 0.12)),
 };
 
 // ---------- HUD ----------
 const FLOOR_SHORT = ['EG', '1. Stock', '2. Stock', '3. Stock', 'Dachboden'];
+// Nur schreiben, was sich geändert hat: Jeder Schreibzugriff auf Text oder Stil zwingt den Browser,
+// das HUD neu zu setzen und zu zeichnen, und das 60-mal pro Sekunde.
+const hudCache = new Map();
+function setText(id, text) {
+  if (hudCache.get(id) === text) return;
+  hudCache.set(id, text);
+  $(id).textContent = text;
+}
 export function updateHud(st, s, info) {
-  $('money').textContent = fmtMoney(st.money);
-  $('counter').textContent = `${fmtInt(info.left)} Packs übrig`;
+  setText('money', fmtMoney(st.money));
+  setText('counter', `${fmtInt(info.left)} Packs übrig`);
   const pct = info.next ? Math.min(1, info.done / 0.98) : info.done;
-  $('progress-fill').style.width = `${(pct * 100).toFixed(2)}%`;
+  const w = `${(pct * 100).toFixed(2)}%`;
+  if (hudCache.get('pw') !== w) { hudCache.set('pw', w); $('progress-fill').style.width = w; }
   const done = (info.done * 100).toFixed(1).replace('.', ',');
   const here = FLOOR_SHORT[info.floor];
-  $('progress-text').textContent = info.next
+  setText('progress-text', info.next
     ? `${here}: ${done} % von 98 % bis zum ${info.next}`
-    : `${here}: ${done} % geöffnet`;
+    : `${here}: ${done} % geöffnet`);
   const h = st.hands;
   let hand = 'Hände frei';
   if (h.kind === 'packs') hand = `${fmtInt(h.n)} / ${fmtInt(s.carry)} Packs in der Hand`;
@@ -70,25 +72,27 @@ export function updateHud(st, s, info) {
   if (st.inProgress.length) hand += ` · reiße ${fmtInt(st.inProgress.reduce((a, e) => a + e.n, 0))} auf`;
   if (st.pocket.n) hand += ` · Inventar [I]: ${fmtInt(st.pocket.n)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})`;
   if (st.streak > 0) hand += ` · 🍀 Glückssträhne ${st.streak}`;
-  $('hands').textContent = hand;
-  const b = $('build');
-  b.style.display = info.build ? 'block' : 'none';
-  if (info.build && b.textContent !== info.build) b.textContent = info.build;
+  setText('hands', hand);
+  const disp = info.build ? 'block' : 'none';
+  if (hudCache.get('bd') !== disp) { hudCache.set('bd', disp); $('build').style.display = disp; }
+  if (info.build) setText('build', info.build);
 }
 
 export function setPrompt(text) {
+  if (hudCache.get('prompt') === text) return;
+  hudCache.set('prompt', text);
   const el = $('prompt');
-  if (el.textContent !== text) el.textContent = text;
+  el.textContent = text;
   el.style.opacity = text ? 1 : 0;
 }
 
 let toastTimer = null;
-export function toast(text, kind = '') {
+export function toast(text, kind = '', ms = 2200) {
   const el = $('toast');
   el.textContent = text;
   el.className = `show ${kind}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = ''; }, 2200);
+  toastTimer = setTimeout(() => { el.className = ''; }, ms);
 }
 
 export function banner(title, sub) {
@@ -120,7 +124,7 @@ let lastKey = '';
 let currentState = () => null;
 let hooks = {};
 // Zusätzliche Reiter neben den Upgrades: Einrichtung (Stationen kaufen/aufstellen) und Personal (Helfer zuweisen)
-const EXTRA_TABS = [{ id: 'etagen', name: 'Etagen', icon: '🏢' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }];
+const EXTRA_TABS = [{ id: 'etagen', name: 'Etagen', icon: '🏢' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }, { id: 'ton', name: 'Ton', icon: '🔊' }];
 const ctxOf = (st) => ({ opened: st.stats.opened, levels: st.levels, reached: st.reached || 0 });
 
 /** Beim nächsten Öffnen des Menüs diesen Reiter zeigen. */
@@ -188,7 +192,8 @@ function card(u, st, s) {
 export function renderMenu(st) {
   const s = derive(st.levels);
   $('menu-money').textContent = fmtMoney(st.money);
-  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'etagen' ? 'hidden' : '';
+  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'etagen' || tab === 'ton' ? 'hidden' : '';
+  if (tab === 'ton') return renderSound();
   if (tab === 'etagen') return renderFloors(st);
   if (tab === 'einrichtung') return renderFurniture(st);
   if (tab === 'personal') return renderCrew(st);
@@ -279,6 +284,48 @@ export function showWin(stats, onClose) {
   $('win-stats').textContent = `${fmtInt(stats.opened)} Packs geöffnet · ${fmtMoney(stats.earned)} verdient`;
   $('win').classList.add('show');
   $('win-close').onclick = () => { $('win').classList.remove('show'); onClose(); };
+}
+
+// ---------- Reiter „Ton“ ----------
+const SOUND_ROWS = [
+  ['master', 'Gesamt', 'alles zusammen'],
+  ['music', 'Musik', 'ruhiger Groove, jede Etage klingt anders, wird bei Serien und Treffern lebhafter'],
+  ['sfx', 'Effekte', 'Aufreißen, Highlights, Kasse, Schritte'],
+  ['amb', 'Laden', 'Lüftung, Neonröhren und der Reißwolf am Fallrohr'],
+];
+function renderSound() {
+  const list = $('upgrades');
+  if (lastKey === 'ton') return;
+  lastKey = 'ton';
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+  list.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'up note';
+  head.innerHTML = `<b>Ton und Musik</b><div class="up-desc">Alle Töne entstehen direkt im Spiel, ganz ohne Internet. <b>M</b> schaltet den Ton jederzeit an und aus. Gerade läuft: Musik „${musicName()}“.</div>`;
+  list.appendChild(head);
+  const mute = document.createElement('div');
+  mute.className = 'up snd note';
+  const mb = document.createElement('button');
+  const paint = () => { mb.textContent = audioSettings.muted ? '🔇 Ton ist aus – einschalten' : '🔊 Ton ist an – stumm schalten'; };
+  paint();
+  mb.onclick = () => { toggleMute(); paint(); };
+  mute.appendChild(mb);
+  list.appendChild(mute);
+  for (const [k, name, desc] of SOUND_ROWS) {
+    const row = document.createElement('div');
+    row.className = 'up snd';
+    row.innerHTML = `<div class="up-head"><b>${name}</b><small>${Math.round(audioSettings[k] * 100)} %</small></div><div class="up-desc">${desc}</div><input type="range" min="0" max="100" step="1" value="${Math.round(audioSettings[k] * 100)}">`;
+    const inp = row.querySelector('input');
+    const lab = row.querySelector('small');
+    inp.oninput = () => {
+      setVolume(k, inp.value / 100); lab.textContent = `${inp.value} %`;
+      if (audioSettings.muted) { toggleMute(false); paint(); }
+      if (k === 'sfx' || k === 'master') sfx.coin();
+    };
+    inp.onkeydown = (e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) e.stopPropagation(); };
+    row.appendChild(inp);
+    list.appendChild(row);
+  }
 }
 
 // ---------- Reiter „Einrichtung“ ----------

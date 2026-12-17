@@ -7,7 +7,7 @@ import { SETS, VARIANTS, makePackGeometry, packMaterials as makePackMaterials } 
 import { canvasTex, rng, wood, floorTiles, paint, ceilingTiles, pegboard, priceStrip, cardboard, cuttingMat, hazard, streetView } from './textures.js';
 import { FLOOR, CUR, shelfCap } from './floors.js';
 import { ROOM, SHELF_PLACES, SHELF_ROWS, BLOCK_X, DOOR, CHUTE, TERMINAL, DECOR, ENTRANCE, decorBoxId } from './layout.js';
-import { bakeStatic } from './bake.js';
+import { bakeStatic, mergeParts } from './bake.js';
 
 export { ROOM };
 
@@ -87,11 +87,37 @@ function headerSign(text, accent) {
 
 // Je Set ein Material für Preisschiene und Kopfschild (geteilt von allen Regalen des Sets)
 let SET_MATS = null;
+// Alle Preisschienen und Kopfschilder liegen in einer gemeinsamen Textur (Atlas): ein Material statt 20,
+// das spart in der großen Halle Hunderte Draw-Calls (jedes Material zählt je Hallenbereich extra).
 function setMaterials() {
-  return SETS.map((set, i) => ({
-    strip: toon(0xffffff, { map: priceStrip(set.c2, i * 7 + 1), roughness: 0.4 }),
-    sign: toon(0xffffff, { map: headerSign(set.name.toUpperCase(), set.c2), roughness: 0.45 }),
-  }));
+  const PAD = 8, SH = 32, GH = 64;
+  const slots = [];
+  let y = 0;
+  SETS.forEach((set, i) => {
+    slots.push({ img: priceStrip(set.c2, i * 7 + 1).image, y: y + PAD / 2, h: SH }); y += SH + PAD;
+    slots.push({ img: headerSign(set.name.toUpperCase(), set.c2).image, y: y + PAD / 2, h: GH }); y += GH + PAD;
+  });
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = y;
+  const ctx = c.getContext('2d');
+  // Ränder doppelt zeichnen, damit beim Verkleinern (Mipmaps) keine Nachbarfarbe hineinblutet
+  for (const sl of slots) {
+    ctx.drawImage(sl.img, 0, 0, 512, 1, 0, sl.y - PAD / 2, 512, PAD / 2);
+    ctx.drawImage(sl.img, 0, sl.h - 1, 512, 1, 0, sl.y + sl.h, 512, PAD / 2);
+    ctx.drawImage(sl.img, 0, sl.y);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mat = toon(0xffffff, { map: tex, roughness: 0.42 });
+  const range = (sl) => [1 - (sl.y + sl.h - 0.5) / y, 1 - (sl.y + 0.5) / y];
+  return SETS.map((set, i) => ({ mat, strip: range(slots[i * 2]), sign: range(slots[i * 2 + 1]) }));
+}
+/** Ebene mit Ausschnitt [v0, v1] aus dem Schilder-Atlas. */
+function atlasPlane(w, h, [v0, v1]) {
+  const g = new THREE.PlaneGeometry(w, h);
+  const uv = g.attributes.uv;
+  for (let k = 0; k < uv.count; k++) uv.setY(k, v0 + uv.getY(k) * (v1 - v0));
+  return g;
 }
 
 const PACK_W = 0.1, PACK_H = 0.16, PACK_D = 0.035;
@@ -100,6 +126,7 @@ const LEVEL_H = 0.42;
 export const packGeo = makePackGeometry(PACK_W, PACK_H, PACK_D);
 let PACK_MATS = null;
 export function packMaterial(i = 0) { return PACK_MATS[i % PACK_MATS.length]; }
+export const packMaterialCount = () => PACK_MATS.length;
 
 function buildShelf(idx) {
   const g = new THREE.Group();
@@ -116,13 +143,13 @@ function buildShelf(idx) {
     part(new THREE.BoxGeometry(W - 0.04, 0.025, D - 0.04), M.steel, [0, 0.09 + l * LEVEL_H, 0], 0.008, g);
     if (l < LEVELS) {
       part(new THREE.BoxGeometry(W - 0.04, 0.045, 0.012), M.steel, [0, 0.075 + l * LEVEL_H, D / 2 - 0.016], 0, g);
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.04, 0.045), SM.strip);
+      const strip = new THREE.Mesh(atlasPlane(W - 0.04, 0.045, SM.strip), SM.mat);
       strip.position.set(0, 0.075 + l * LEVEL_H, D / 2 - 0.009); g.add(strip);
     }
   }
   // Kopfschild mit Set-Namen
   part(new THREE.BoxGeometry(W + 0.06, 0.26, 0.05), M.steel, [0, H + 0.2, -D / 2 + 0.06], 0.012, g);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.04, 0.24), SM.sign);
+  const sign = new THREE.Mesh(atlasPlane(W + 0.04, 0.24, SM.sign), SM.mat);
   sign.position.set(0, H + 0.2, -D / 2 + 0.0855); g.add(sign);
 
   const hit = new THREE.Mesh(new THREE.BoxGeometry(W, H, D + 0.3), new THREE.MeshBasicMaterial());
@@ -200,10 +227,15 @@ function stackAtlas() {
 
 /** Quader-Geometrie, deren UVs pro Seite auf den passenden Bereich einer Atlas-Kachel zeigen (0..1 = eine Kachel). */
 function stackGeometry() {
-  const geo = new THREE.BoxGeometry(PACK_W, PACK_H, STACK_L);
-  const uv = geo.attributes.uv;
   // BoxGeometry-Gruppen: +x, -x, +y, -y, +z (vorne), -z (hinten)
-  const parts = ['side', 'side', 'top', 'top', 'front', 'back'];
+  return atlasUv(new THREE.BoxGeometry(PACK_W, PACK_H, STACK_L), ['side', 'side', 'top', 'top', 'front', 'back']);
+}
+/** Ein einzelnes (gewölbtes) Pack mit Atlas-UVs: Seiten wie beim Original mit der Rückseite bedruckt. */
+function packAtlasGeometry() {
+  return atlasUv(packGeo.clone(), ['back', 'back', 'back', 'back', 'front', 'back']);
+}
+function atlasUv(geo, parts) {
+  const uv = geo.attributes.uv;
   for (const [gi, grp] of geo.groups.entries()) {
     const [x, y, w, h] = TILE_PARTS[parts[gi]];
     const u0 = x / ATLAS_TILE, u1 = (x + w) / ATLAS_TILE, v0 = 1 - (y + h) / ATLAS_TILE, v1 = 1 - y / ATLAS_TILE;
@@ -278,6 +310,18 @@ function lodMaterial(tex) {
   };
   m.customProgramCacheKey = () => 'tcg-stack-lod';
   return m;
+}
+
+/**
+ * Einzelne Packs aus dem Regal-Atlas als ein InstancedMesh (z. B. alles, was die Roboter gerade tragen):
+ * ein Draw-Call für alle statt 6 Seiten × 6 Packs × Roboter. Kachel je Instanz: geometry.attributes.aTile.
+ */
+export function makePackInstances(max) {
+  const geo = packAtlasGeometry();
+  geo.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(max), 1));
+  const im = new THREE.InstancedMesh(geo, STACK_MATS.mat, max);
+  im.count = 0; im.frustumCulled = false; im.castShadow = true; im.raycast = () => {};
+  return im;
 }
 
 function buildStacks(scene, shelves) {
@@ -848,6 +892,11 @@ export function buildWorld(scene) {
 
   // Statische Teile (Wände, Regalgestelle, Lampen) zu wenigen Meshes zusammenfassen: spart Draw-Calls
   const setHidden = bakeStatic(static_, scene);
+  // Entfernbare Deko, Tür und Schacht bleiben eigene Gruppen (ein-/ausblendbar), ihre Teile werden aber zusammengefasst
+  glowMat.userData.keepMat = true;
+  for (const d of Object.values(decor)) for (const o of d.objs) mergeParts(o);
+  mergeParts(door, new Set([gate])); mergeParts(gate);
+  mergeParts(chute);
 
   /** Verschrottete Regale ausblenden (oder nach einem Neustart wieder zeigen) und den Bodenschatten neu malen. */
   let shadeGone = new Set();
@@ -891,7 +940,11 @@ function buildTable() {
   part(roundBox(0.16, 0.025, 0.035, 0.01), plastic(0xf2c230), [0, 0, 0], 0.006, cutter);
   part(new THREE.BoxGeometry(0.04, 0.012, 0.02), M.chrome, [0.1, 0, 0], 0, cutter);
   // Packstapel (links) auf dem Tisch
-  const pileMeshes = PACK_MATS.map((m) => { const im = new THREE.InstancedMesh(packGeo, m, 20); im.count = 0; im.castShadow = true; table.add(im); return im; });
+  // Alle 100 Plätze in einem InstancedMesh mit Atlas-Textur (früher je Motiv eins mit 6 Materialien: bis zu 180 Draw-Calls je voller Tisch)
+  const pile = makePackInstances(100);
+  pile.castShadow = true; pile.receiveShadow = true;
+  table.add(pile);
+  const tiles = pile.geometry.attributes.aTile;
   const pileSlots = [];
   {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -901,13 +954,11 @@ function buildTable() {
       q.setFromEuler(e);
       p.set(-1.0 + (i % 4) * 0.17 + (Math.random() - 0.5) * 0.04, 0.944 + layer * 0.037, -0.3 + Math.floor(i / 4) * 0.2);
       m4.compose(p, q, one);
-      const mi = (k * 7) % pileMeshes.length;
-      const im = pileMeshes[mi];
-      const slot = pileSlots.filter((s) => s[0] === mi).length;
-      im.setMatrixAt(slot, m4);
-      pileSlots.push([mi, slot]);
+      pile.setMatrixAt(k, m4);
+      tiles.setX(k, (k * 7) % PACK_MATS.length);
+      pileSlots.push(k);
     }
-    pileMeshes.forEach((im) => { im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; });
+    pile.instanceMatrix.needsUpdate = true; tiles.needsUpdate = true;
   }
   // Ablage (rechts vorne): Kunststoff-Schale mit Rand
   const trayMat = plastic(0x3aa58f, 0.4);
@@ -942,7 +993,7 @@ function buildTable() {
   openingPack.castShadow = true;
   openingPack.position.set(-0.2, 1.25, 0.25); openingPack.visible = false; table.add(openingPack);
   shadowsFor(table);
-  return { group: table, hits: [tableHit, trayHit], pileMeshes, pileSlots, trayPile, label, trayLabel, openingPack, shown: -1 };
+  return { group: table, hits: [tableHit, trayHit], pile, pileSlots, trayPile, label, trayLabel, openingPack, shown: -1 };
 }
 
 /** Grading-Station mit Lampe, Lupe und Stempel. */
@@ -1005,7 +1056,16 @@ function shadowsFor(root) {
 
 /** Neues Stationsmodell; Position setzt main.js. */
 export function createStationMesh(type) {
-  return type === 'table' ? buildTable() : type === 'collector' ? buildCollector() : buildGrading();
+  const v = type === 'table' ? buildTable() : type === 'collector' ? buildCollector() : buildGrading();
+  // Feste Teile zusammenfassen; was sich bewegt oder ein-/ausgeblendet wird (Stapel, Stempel, Lupe, Schilder …), bleibt einzeln
+  const stop = new Set();
+  for (const [k, x] of Object.entries(v)) {
+    if (k === 'group') continue;
+    for (const o of Array.isArray(x) ? x : [x]) if (o && o.isObject3D) stop.add(o); else if (o && o.sprite) stop.add(o.sprite);
+  }
+  mergeParts(v.group, stop);
+  if (v.fill) mergeParts(v.fill);
+  return v;
 }
 
 /** Sammelstation: großer Gitterbehälter auf einer Palette, Roboter laden vorne ab, Bänder gehen links/rechts/vorne weg. */
@@ -1068,9 +1128,8 @@ export function setTablePile(table, n) {
   const shown = Math.min(n, table.pileSlots.length);
   if (shown === table.shown) return;
   table.shown = shown;
-  const counts = table.pileMeshes.map(() => 0);
-  for (let k = 0; k < shown; k++) counts[table.pileSlots[k][0]]++;
-  table.pileMeshes.forEach((im, i) => { im.count = counts[i]; im.visible = counts[i] > 0; });
+  table.pile.count = shown;
+  table.pile.visible = shown > 0;
 }
 
 export function setCardPile(mesh, n) {

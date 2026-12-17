@@ -4,6 +4,7 @@
 // sich verjüngende Fingerglieder mit Gelenken, ein dreigliedriger Daumen, Handgelenk und Ärmel.
 // Lokale Achsen: Finger zeigen nach -z, Handfläche nach +y, Daumen liegt rechts (+x).
 import * as THREE from 'three';
+import { skinRig } from './bake.js';
 
 const skin = new THREE.MeshStandardMaterial({
   color: 0xe2ad8d, roughness: 0.58, metalness: 0,
@@ -165,5 +166,6 @@ export function makeHand() {
     ulna.position.set(-0.031 + 0.06 * e, -0.002 + 0.012 * e, 0.012); // Ellenknöchel liegt dann oben außen
   };
 
-  return hand;
+  // Rund 70 Einzelteile zu wenigen Meshes mit Gelenken (Hand, Finger, Daumen, Unterarm) zusammenfassen
+  return skinRig(hand, [hand, top, tb, fore], [ulna]);
 }

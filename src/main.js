@@ -1,4 +1,5 @@
 // TCG Madness – First-Person-Demo (fünf Etagen, siehe floors.js)
+import { TOUCH, stick, initTouch, touchText } from './touch.js';
 import * as THREE from 'three';
 import {
   FLOOR_PACKS, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
@@ -564,6 +565,7 @@ let lockExitAt = -1e9; // Chrome lehnt ~1 s nach Verlassen der Sperre (Esc) jede
 document.addEventListener('pointerlockerror', () => { const f = lockFail; lockFail = null; if (f) f(); });
 let lockBlocked = false; // Seite verbietet den Mausfang grundsätzlich (z. B. abgeschottete Vorschau ohne allow-pointer-lock)
 function requestLock(fromClick = false, retries = 0) {
+  if (TOUCH) return; // Handy: kein Mausfang, Umsehen per Wischen
   if (!canvas.requestPointerLock || lockBlocked) { enableDrag(); return; }
   if (document.pointerLockElement === canvas) return;
   lockWantedAt = performance.now();
@@ -622,6 +624,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 function showPause(on) {
+  if (TOUCH) on = false;
   document.getElementById('pause').classList.toggle('show', on);
 }
 
@@ -636,6 +639,7 @@ function startGame() {
   audio.setFloorMusic(FLOOR);
   audio.setShredderPos(world.chute.mouth);
   audio.startAudio();
+  if (TOUCH && touchUi) touchUi.fullscreen();
 }
 
 let dragDist = 0;
@@ -929,6 +933,17 @@ function use() {
   else interact();
 }
 window.addEventListener('blur', () => keys.clear());
+
+// Handy/Tablet: Joystick, Wischen zum Umsehen, Knöpfe statt Tasten (src/touch.js)
+const touchUi = initTouch({
+  player,
+  started: () => started,
+  active: () => started && !menuOpen,
+  building: () => build.active,
+  useDown: () => { if (!started || menuOpen) return; mouseDown = true; dragDist = 0; holdTimer = 0.28; use(); },
+  useUp: () => { mouseDown = false; },
+  key: (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true })),
+});
 
 // Sammelalbum [K] und Inventar [I]: albumOpen = 'album' | 'inv' | false
 let albumOpen = false;
@@ -1286,15 +1301,16 @@ function movePlayer(dt) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
   if (keys.has('KeyA')) s -= 1;
   if (keys.has('KeyD')) s += 1;
+  if (stick.f || stick.s) { f += stick.f; s += stick.s; } // Touch-Joystick (analog)
   if (keys.has('ArrowLeft')) player.yaw += dt * 2.2;
   if (keys.has('ArrowRight')) player.yaw -= dt * 2.2;
   const wants = (f || s) && !menuOpen;
-  const running = wants && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  const running = wants && (keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run);
   // Beschleunigen und Abbremsen statt sofortiger Geschwindigkeit: wirkt wie ein Körper mit Gewicht
   let wx = 0, wz = 0;
   if (wants) {
-    const speed = (running ? 7 : 4.5) * (S.walkMult || 1);
     const len = Math.hypot(f, s);
+    const speed = (running ? 7 : 4.5) * (S.walkMult || 1) * Math.min(1, len); // Joystick halb ausgelenkt = langsamer
     const ys = Math.sin(player.yaw), yc = Math.cos(player.yaw);
     wx = ((-ys * f + yc * s) / len) * speed;
     wz = ((-yc * f - ys * s) / len) * speed;
@@ -2622,7 +2638,7 @@ function frame(now) {
       ui.setPrompt(promptFor(t));
       document.getElementById('crosshair').classList.toggle('on', !!t);
       // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
-      const holding = (mouseDown && (locked || dragMode)) || S.autoHold;
+      const holding = (mouseDown && (locked || dragMode || TOUCH)) || S.autoHold;
       const repeatable = !!t && ['shelf', 'grading'].includes(t.kind);
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {

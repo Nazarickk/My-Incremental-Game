@@ -14,7 +14,7 @@ import { MTG_SETS } from '../src/mtgdata.js';
 const CACHE = process.argv[2] || '.cache/mtg';
 const API = 'https://mtg.fandom.com/api.php';
 const HEADERS = { 'User-Agent': 'TCGMadnessImporter/1.0 (fan project)' };
-const WIDTH = 180; // Pixel-Breite der eingebauten Bilder (Packungs-Textur ist 256 breit)
+const WIDTH = 160; // Pixel-Breite der eingebauten Bilder (Packungs-Textur ist 256 breit)
 mkdirSync(CACHE, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,7 +55,12 @@ for (const [code] of MTG_SETS) {
   const r = await api({ action: 'query', list: 'allimages', aiprefix: `${code} `, ailimit: '100', aiprop: 'url|size', aiurlwidth: String(WIDTH) }).catch(() => null);
   for (const im of ((r && r.query && r.query.allimages) || [])) {
     if (!/booster|[ _]packs?\b/i.test(im.name) || files.has(im.name.replace(/_/g, ' '))) continue;
-    files.set(im.name.replace(/_/g, ' '), { thumb: im.thumburl || im.url, w: im.thumbwidth || im.width, h: im.thumbheight || im.height });
+    // Vorschaubild in passender Breite über imageinfo holen (allimages liefert nur das Original)
+    const ii = await api({ action: 'query', titles: `File:${im.name}`, prop: 'imageinfo', iiprop: 'url|size', iiurlwidth: String(WIDTH) }).catch(() => null);
+    const pg = ii && ii.query && Object.values(ii.query.pages || {})[0];
+    const inf = pg && pg.imageinfo && pg.imageinfo[0];
+    if (inf && inf.thumburl) files.set(im.name.replace(/_/g, ' '), { thumb: inf.thumburl, w: inf.thumbwidth, h: inf.thumbheight });
+    await sleep(200);
   }
   await sleep(250);
 }
@@ -107,6 +112,7 @@ for (const [code, name, , , , , , , kind] of MTG_SETS) {
   }
   const type = (readFileSync(`${file}.type`, 'utf8').split(';')[0] || 'image/png').trim();
   if (!/^image\/(png|jpeg|webp|gif)$/.test(type)) { report.push(`  - kein Bild (${type})`); continue; }
+  if (readFileSync(file).length > 80 * 1024) { report.push('  - zu groß, ausgelassen'); continue; }
   out.push([code, `data:${type};base64,${readFileSync(file).toString('base64')}`, pick]);
 }
 

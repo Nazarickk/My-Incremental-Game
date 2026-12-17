@@ -304,7 +304,7 @@ export function cardSvg(card, special = false) {
   }
   // Fußzeile
   const no = String(card.no).padStart(3, '0');
-  s += `<text x="31" y="333" font-size="7.5" font-weight="700" fill="#fff" opacity=".9">${no} · ${SET.code}</text>`;
+  s += `<text x="31" y="333" font-size="7.5" font-weight="700" fill="#fff" opacity=".9">${no} · ${card.setCode || SET.code}</text>`;
   s += borderTop(rc);
   s += rarityPlate(rc, card.pt ? 121 : 125);
   s += `</svg>`;

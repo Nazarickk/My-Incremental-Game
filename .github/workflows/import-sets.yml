@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - scripts/import-sets.mjs
+      - scripts/import-boosters.mjs
       - .github/workflows/import-sets.yml
 permissions:
   contents: write
@@ -18,9 +19,10 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/import-sets.mjs .cache/mtg
+      - run: node scripts/import-boosters.mjs .cache/mtg
       - name: Ergebnis zurückschreiben
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add src/mtgdata.js docs/mtg-sets.md
-          git diff --cached --quiet || (git commit -m "Import Magic sets since 2020 (MTGJSON, Scryfall symbols)" && git push)
+          git add src/mtgdata.js docs/mtg-sets.md src/boosterart.js docs/booster-bilder.md
+          git diff --cached --quiet || (git commit -m "Import Magic sets since 2020 and booster images" && git push)

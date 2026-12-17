@@ -9,7 +9,7 @@ import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, m
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
-import { setPackLook } from './packs.js';
+import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { SHADOW_LAYER } from './bake.js';
@@ -30,12 +30,13 @@ import { initUiScale } from './uiscale.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
-import { probeCardImages, COL_NAMES, SET, CARDS } from './cards.js';
-import { BOOSTER_COLORS, GRADES, COLOR_HEX, COLOR_ICON, boosterOf, gradeOpen, boosterName, applyBooster, baseName } from './boosters.js';
+import { probeCardImages, SET, CARDS, MSETS } from './cards.js';
+import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
+import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
 import * as achUi from './achui.js';
-import { ensureCollection, albumMult, setProgress, SET_BONUS, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
+import { ensureCollection, albumMult, setProgress, setMult, SET_STEP, setAlbumProgress, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
@@ -983,18 +984,20 @@ function toggleAlbum(which = false) {
     if (locked) document.exitPointerLock();
   } else if (started) requestLock();
 }
-let setWasDone = setProgress(st).done; // Set-Bonus: Meldung nur beim Komplettieren
+let setsWasDone = setProgress(st).sets; // Set-Bonus: Meldung nur beim Komplettieren eines Sets
 coll.initCollection({
   ctx: () => ({ st, S }),
   restart: () => restartSame(),
-  placed: () => {
+  placed: (key) => {
     recompute(); ui.sfx.drop(); doSave();
-    const done = setProgress(st).done;
-    if (done && !setWasDone) {
-      ui.toast(`🏆 Set komplett! Jede Karte von „${SET.name}“ liegt im Album: Schacht-Erlös ×${SET_BONUS}`, 'good', 8000);
-      ui.banner('🏆 Set komplett!', `Schacht-Erlös ×${SET_BONUS}`);
+    const sets = setProgress(st).sets;
+    if (sets > setsWasDone) {
+      const c = CARDS[parseInt(String(key).replace(/^s/, ''), 10)];
+      const name = c ? MSETS[c.set].name : 'Ein Set';
+      ui.toast(`🏆 Set komplett! Jede Karte von „${name}“ liegt im Album: Schacht-Erlös +${Math.round(SET_STEP * 100)} % (jetzt ×${String(Math.round(setMult(st) * 10) / 10).replace('.', ',')})`, 'good', 8000);
+      ui.banner('🏆 Set komplett!', `${name} · ${sets} von ${MSETS.length} Sets`);
     }
-    setWasDone = done;
+    setsWasDone = sets;
   },
   switchTo: (w) => toggleAlbum(w),
   closeAlbum: () => toggleAlbum(false),
@@ -1506,16 +1509,18 @@ function ripInHand(fromHold = false) {
   if (S.mech && !st.inProgress.some((e) => e.mech)) {
     const n = Math.min(S.mechCap, h.n, room);
     room -= n;
+    const set = heldSet(h);
     h.n -= n; dropLook(h, n);
-    st.inProgress.push({ t: S.mechTime, n, mech: true });
+    st.inProgress.push({ t: S.mechTime, n, mech: true, set });
     ripped = true;
   }
   let slots = S.parallel - st.inProgress.filter((e) => !e.mech).length;
   while (slots-- > 0 && h.n > 0 && room > 0) {
     const n = Math.min(S.packsPerRip, h.n, room);
     room -= n;
+    const set = heldSet(h);
     h.n -= n; dropLook(h, n);
-    st.inProgress.push({ t: S.openTime, n });
+    st.inProgress.push({ t: S.openTime, n, set });
     ripped = true;
   }
   if (!ripped) return false;
@@ -1541,6 +1546,12 @@ function addLook(h, tiles, n) {
     const [a, b] = h.look.splice(0, 2);
     h.look.unshift([a[1] >= b[1] ? a[0] : b[0], a[1] + b[1]]);
   }
+}
+/** Magic-Set des obersten Packs in der Hand (Index in MSETS) oder null, wenn unbekannt. */
+function heldSet(h) {
+  if (!Array.isArray(h.look) || !h.look.length) return null;
+  const si = Math.floor(h.look[h.look.length - 1][0] / VARIANTS) % FLOOR_SETS.length;
+  return FLOOR_SETS[si] ?? null;
 }
 /** n Packs oben vom Stapel in der Hand nehmen (die zuletzt gegriffenen werden zuerst aufgerissen). */
 function dropLook(h, n) {
@@ -1759,8 +1770,10 @@ function bigMoment(tier) {
 }
 
 /** `n` Packs fertig geöffnet. Spieler-Karten (table = null) gehen in die Kartentasche, NPC-Karten in die Tisch-Ablage. */
-function finishOpen(table, n = 1) {
+function finishOpen(table, n = 1, packSet = null) {
   const byPlayer = !table;
+  // Set des Packs: aus der Hand bekannt (Regal, von dem es kam), bei Öffnern am Tisch zufällig eins der Etage
+  const withSet = (o) => (packSet != null && FLOOR_SETS.includes(packSet) ? { ...o, packSet } : o);
   let shown = null;
   const all = [];
   let god = false;
@@ -1778,13 +1791,13 @@ function finishOpen(table, n = 1) {
     // Glücksdruck: nach pityAt() Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
     const forced = byPlayer && (st.dry || 0) >= pityAt();
     const base = lucky ? luckyStats(S) : S;
-    let cards = openPack(forced ? { ...base, mythic: 1 } : base);
+    let cards = openPack(withSet(forced ? { ...base, mythic: 1 } : base));
     if (forceTier === 'multi' && i === 0) {
       const hits = (c) => c.filter((x) => x.r === 'R' || x.r === 'M' || x.r === 'S').length;
-      for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack({ ...S, bonusHit: 0.3 });
+      for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack(withSet({ ...S, bonusHit: 0.3 }));
     } else if (forceTier != null && i === 0) {
       const boost = [{ foil: 0, special: 0, mythic: 0, extraRare: 0, bonusHit: 0, godPack: 0 }, { foil: 0.5, extraRare: 0.5 }, { mythic: 1 }, { mythic: 1, foil: 0.9 }, { special: 1 }, { godPack: 1, special: 0.2 }][forceTier];
-      for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack({ ...S, ...boost });
+      for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack(withSet({ ...S, ...boost }));
     }
     if (byPlayer) {
       if (cards.some((c) => c.r === 'M' || c.r === 'S')) { if (forced) pityHit = true; st.dry = 0; } else st.dry = (st.dry || 0) + 1;
@@ -2408,7 +2421,7 @@ function simulate(dt) {
   for (let i = st.inProgress.length - 1; i >= 0; i--) {
     const e = st.inProgress[i];
     e.t -= dt;
-    if (e.t <= 0) { st.inProgress.splice(i, 1); finishOpen(null, e.n); }
+    if (e.t <= 0) { st.inProgress.splice(i, 1); finishOpen(null, e.n, e.set); }
   }
   // Automatik-Hand: reißt Packs in der Hand selbst auf
   if (S.autoOpen && st.hands.kind === 'packs' && !st.inProgress.some((e) => e.mech)) ripInHand(true);
@@ -2467,7 +2480,7 @@ function unlockFloor(f) {
   ui.refreshMenu();
   if (quiet) return;
   ui.sfx.unlock();
-  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs ${FLOORS[f].booster} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!`);
+  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs aus ${floorSetsLabel(f)} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!`);
   doSave();
 }
 const fullShelvesOf = (f) => Array.from({ length: 2 * FLOORS[f].cols * (1 + 2 * FLOORS[f].doubles) }, (_, i) => shelfCap(f, i));
@@ -2498,40 +2511,58 @@ function restartSame() {
 probeCardImages(restartSame);
 
 // ---------- Booster-Sorten (boosters.js) ----------
-/** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Farben und Qualitätsstufen. */
+/** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Sets und Qualitätsstufen. */
 function boosterInfo() {
   const sel = boosterOf(st, FLOOR);
   return {
-    floor: FLOORS[FLOOR].name, sel, name: boosterName(FLOOR, sel, COL_NAMES),
-    colors: BOOSTER_COLORS.map((c) => ({ id: c, name: c === 'alle' ? 'Gemischt' : COL_NAMES[c === 'farblos' ? 'neutral' : c] })),
-    grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: boosterName(FLOOR, { col: sel.col, grade: g.id }, COL_NAMES).split(' · ')[0] })),
+    floor: FLOORS[FLOOR].name, sel, name: boosterName(FLOOR, sel),
+    sets: boosterSets(FLOOR).map((code) => {
+      if (code === 'alle') return { id: code, name: 'Gemischt', sub: 'jedes Regal sein Set', hex: '#c9b6ff' };
+      const m = MSETS.find((x) => x.code === code);
+      const p = setAlbumProgress(st, m.i);
+      return { id: code, name: m.name, sub: `${m.year} · ${p.have}/${p.total} im Album`, hex: setHex(code), done: p.done };
+    }),
+    grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: GRADES[g.id].name })),
     opened: st.stats.opened || 0,
   };
 }
+// Artwork der Packungen kommt nach und nach von Scryfall: gesammelt neu zeichnen und die Regal-Atlanten nachziehen
+let artTimer = 0;
+onPackArt(() => {
+  clearTimeout(artTimer);
+  artTimer = setTimeout(() => { redrawPacks(); refreshPackAtlases(); }, 400);
+});
 /** Gewählte Booster-Sorte der Etage auf alle Packungen drucken (Regale, Hand, Tische, Roboter). */
 function applyPackLook() {
   const sel = boosterOf(st, FLOOR);
-  const col = sel.col === 'alle' ? null : sel.col;
-  const changed = setPackLook({ label: baseName(FLOOR).toUpperCase(), grade: sel.grade, col, colHex: col ? COLOR_HEX[col] : null, colIcon: col ? COLOR_ICON[col] : '' });
+  const si = sel.set === 'alle' ? null : FLOOR_SETS.findIndex((i) => MSETS[i].code === sel.set);
+  const changed = setPackLook({ grade: sel.grade, set: si != null && si >= 0 ? si : null });
   if (changed) refreshPackAtlases();
 }
 function setBooster(sel) {
   const cur = boosterOf(st, FLOOR);
-  const next = { col: sel.col ?? cur.col, grade: sel.grade ?? cur.grade };
-  if (!BOOSTER_COLORS.includes(next.col) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
+  const next = { set: sel.set ?? cur.set, grade: sel.grade ?? cur.grade };
+  if (!boosterSets(FLOOR).includes(next.set) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
   st.booster = { ...(st.booster || {}), [FLOOR]: next };
   recompute();
   applyPackLook();
   ui.sfx.grab();
-  ui.toast(`Ab jetzt: ${boosterName(FLOOR, next, COL_NAMES)}`, 'good');
+  ui.toast(`Ab jetzt: ${boosterName(FLOOR, next)}`, 'good');
   doSave();
   ui.renderMenu(st);
 }
 
+/** Kurzbeschreibung der Sets einer Etage, z. B. „10 Magic-Sets 2020–2021“. */
+function floorSetsLabel(f) {
+  const l = setsOfFloor(f).map((i) => MSETS[i]);
+  if (!l.length) return FLOORS[f].booster;
+  const y0 = l[0].year, y1 = l[l.length - 1].year;
+  return `${l.length} Magic-Sets ${y0 === y1 ? y0 : `${y0}–${y1}`}`;
+}
 /** Übersicht für den Reiter „Stockwerke“. */
 function floorInfo() {
   return FLOORS.map((fl, f) => ({
-    f, name: fl.name, booster: fl.booster, packs: fl.packs, value: fl.value,
+    f, name: fl.name, booster: floorSetsLabel(f), packs: fl.packs, value: fl.value,
     open: f <= st.reached, here: f === FLOOR,
     left: f <= st.reached ? (f === FLOOR ? leftHere : floorLeft(st, f)) : fl.packs,
   })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won, lead: leadNow ? floorLabel(st.reached + 1) : '' }]);
@@ -2654,7 +2685,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('beforeunload', () => { if (!resetting) doSave(); });
 setInterval(() => { if (!resetting) doSave(); }, 5000);
-if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${FLOORS[FLOOR].booster} · ${fmtInt(leftHere)} Packs`, 'good');
+if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${floorSetsLabel(FLOOR)} · ${fmtInt(leftHere)} Packs`, 'good');
 
 // ---------- Grafik automatisch anpassen ----------
 // Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 45 Bildern pro Sekunde oder ruckelt es,
@@ -2758,4 +2789,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { fullAutomation, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { fullAutomation, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

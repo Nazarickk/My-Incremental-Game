@@ -1,10 +1,14 @@
-// Eigene Sets und ihre Booster-Verpackungen.
-// Benennung im Stil großer Fantasy-TCGs (Ort + Untertitel), aber alles eigene Namen,
-// damit keine fremden Marken verwendet werden.
+// Booster-Verpackungen. Jede Etage zeigt ihre echten Magic-Sets (mtgsets.js): Set-Name, Set-Symbol, Booster-Art,
+// Farben nach den Hauptfarben des Sets und als Motiv das Artwork einer begehrten Karte des Sets (drei Motive pro Set,
+// wie bei echten Boostern; Künstler und Copyright stehen auf der Packung). Lädt das Artwork nicht (offline), malen wir
+// ein eigenes Motiv. Fotos der echten Packungen gibt es in keiner Datenbank.
 import * as THREE from 'three';
 import { canvasTex, rng } from './textures.js';
+import { MSETS, FLOOR_SETS } from './mtgsets.js';
+import { OWN } from './cards.js';
 
-export const SETS = [
+// Eigene Gestaltungen (Hintergrund, Kreatur), je Hauptfarbe eines Sets eine
+const STYLES = [
   { id: 'asch', name: 'Aschenthron', sub: 'Die Glut erwacht', c1: '#3a0a06', c2: '#d9481c', c3: '#ffb347', logo: '#ffd27a', creature: 'dragon', sky: 'fire', symbol: 'flame' },
   { id: 'velm', name: 'Velmora', sub: 'Gezeiten der Tiefe', c1: '#041a33', c2: '#1663a8', c3: '#5fd0ff', logo: '#c9f1ff', creature: 'kraken', sky: 'sea', symbol: 'wave' },
   { id: 'hain', name: 'Hain der Riesen', sub: 'Wildwuchs', c1: '#0b2412', c2: '#2f7d3a', c3: '#b6e36a', logo: '#e9ffc2', creature: 'stag', sky: 'forest', symbol: 'leaf' },
@@ -16,7 +20,45 @@ export const SETS = [
   { id: 'schat', name: 'Schattenreich', sub: 'Zwischen den Welten', c1: '#0d0818', c2: '#3b2466', c3: '#a77dff', logo: '#e6d9ff', creature: 'wraith', sky: 'void', symbol: 'star' },
   { id: 'erw', name: 'Erwachen', sub: 'Grundset', c1: '#1b1026', c2: '#7a3fa8', c3: '#ffd84a', logo: '#ffe9a8', creature: 'phoenix', sky: 'aurora', symbol: 'gem' },
 ];
+const STYLE_OF = { glut: 'asch', flut: 'velm', hain: 'hain', licht: 'sonn', schatten: 'nacht' };
+const byId = (id) => STYLES.find((x) => x.id === id);
+/** Gestaltung einer Packung für ein Magic-Set: Farben nach Hauptfarbe(n), Zweitfarbe färbt das Licht. */
+function designOf(m) {
+  const a = byId(STYLE_OF[m.cols[0]] || 'kris');
+  const b = m.cols[1] ? byId(STYLE_OF[m.cols[1]]) : null;
+  const ALT = ['schat', 'sturm', 'karv', 'kris', 'erw'];
+  const base = m.cols.length ? a : byId(ALT[m.i % ALT.length]);
+  return {
+    ...base, id: m.code, name: m.name, sub: `${m.kind} · ${m.year}`, msi: m.i,
+    c3: b ? b.c3 : base.c3, icon: m.paths.length ? { vb: m.vb.split(/[ ,]+/).map(Number), paths: m.paths } : null,
+    art: m.art, kind: m.kind,
+  };
+}
+/** Packungen dieser Etage: ein Eintrag je Magic-Set der Etage (Index = Set-Nummer auf der Etage). */
+export const SETS = FLOOR_SETS.length ? FLOOR_SETS.map((i) => designOf(MSETS[i])) : STYLES;
 export const VARIANTS = 3; // drei Motive pro Set, wie bei echten Boostern
+
+// ---------- Artwork von Scryfall (Kartenausschnitt, nur verlinkt) ----------
+// Wird mit crossOrigin geladen, damit es auf die Packungs-Textur darf. Lädt es nicht, bleibt das eigene Motiv.
+const ART = new Map(); // Scryfall-ID → HTMLImageElement (geladen) | 'wait' | 'fail'
+let onArt = null;
+/** Rückruf, wenn ein Artwork fertig geladen ist (Packungen neu zeichnen). */
+export function onPackArt(fn) { onArt = fn; }
+function artImage(sid) {
+  if (!sid || OWN || typeof Image === 'undefined') return null;
+  const a = ART.get(sid);
+  if (a && a !== 'wait' && a !== 'fail') return a;
+  if (!a) {
+    ART.set(sid, 'wait');
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => { ART.set(sid, img); if (onArt) onArt(); };
+    img.onerror = () => ART.set(sid, 'fail');
+    img.src = `https://cards.scryfall.io/art_crop/front/${sid[0]}/${sid[1]}/${sid}.jpg`;
+  }
+  return null;
+}
 
 // ---------- Hintergründe ----------
 function sky(ctx, w, h, set, rand, v) {
@@ -176,6 +218,15 @@ function creature(ctx, w, h, set, rand, v) {
 
 // ---------- Set-Symbol ----------
 export function drawSymbol(ctx, x, y, r, set, color) {
+  if (set.icon && typeof Path2D !== 'undefined') { // echtes Set-Symbol (SVG-Pfade von Scryfall)
+    const [vx, vy, vw, vh] = set.icon.vb;
+    const k = (2 * r) / Math.max(vw, vh);
+    ctx.save(); ctx.translate(x - (vw * k) / 2, y - (vh * k) / 2); ctx.scale(k, k); ctx.translate(-vx, -vy);
+    ctx.fillStyle = color;
+    for (const d of set.icon.paths) { try { ctx.fill(new Path2D(d)); } catch (e) { /* kaputter Pfad: auslassen */ } }
+    ctx.restore();
+    return;
+  }
   ctx.save(); ctx.translate(x, y); ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = r * 0.18;
   ctx.beginPath();
   switch (set.symbol) {
@@ -207,20 +258,31 @@ function packFront(set, si, v) {
 
 /**
  * Gewählte Booster-Sorte der Etage, wie sie auf jeder Packung steht (setPackLook):
- * label = Booster-Name in der Infoleiste, grade 0/1/2 = Standard/Premium/Sammler, col = Farbe des Farb-Boosters (null = gemischt).
+ * grade 0/1/2 = Standard/Premium/Sammler, set = Index in SETS, wenn ein bestimmtes Set gewählt ist (alle Packungen zeigen es).
  */
-let LOOK = { label: 'DRAFT-BOOSTER', grade: 0, col: null, colHex: null, colIcon: '' };
+let LOOK = { grade: 0, set: null };
 const GRADE_LOOK = [
   null,
   { name: 'PREMIUM', a: '#eef4fb', b: '#7d93b0', c: '#ffffff', text: '#1b2a40' },
   { name: 'SAMMLER', a: '#fff1a8', b: '#c58a12', c: '#fffbe0', text: '#3a2200' },
 ];
 
-function drawFront(ctx, w, h, set, si, v) {
+function drawFront(ctx, w, h, set0, si0, v) {
   {
+    // Bestimmtes Set gewählt: jede Packung zeigt dieses Set
+    const si = LOOK.set != null && SETS[LOOK.set] ? LOOK.set : si0;
+    const set = SETS[si] || set0;
     const rand = rng(1000 + si * 10 + v);
     sky(ctx, w, h, set, rand, v);
-    creature(ctx, w, h, set, rand, v);
+    // Motiv: Artwork einer begehrten Karte des Sets, sonst eine gemalte Kreatur
+    const art = set.art && set.art.length ? set.art[v % set.art.length] : null;
+    const img = art ? artImage(art.sid) : null;
+    if (img) {
+      const top = 16, bot = h - 70, ah = bot - top;
+      const sc = Math.max(w / img.width, ah / img.height);
+      const dw = img.width * sc, dh = img.height * sc;
+      ctx.drawImage(img, (w - dw) / 2, top + (ah - dh) * 0.35, dw, dh);
+    } else creature(ctx, w, h, set, rand, v);
     // Vignette
     const vg = ctx.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w * 0.95);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');
@@ -244,6 +306,12 @@ function drawFront(ctx, w, h, set, si, v) {
     ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
     ctx.fillText(set.sub, w / 2, lines.length > 1 ? 122 : 96);
     ctx.shadowBlur = 0;
+    if (img) { // Künstler und Rechte zum Artwork (Scryfall-Regeln für Kartenausschnitte)
+      ctx.font = '600 8px "Trebuchet MS", Arial, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.textAlign = 'left'; ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+      ctx.fillText(`Art: ${art.artist} · © Wizards of the Coast`, 8, h - 78);
+      ctx.shadowBlur = 0; ctx.textAlign = 'center';
+    }
     // Set-Symbol mit Ring
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(w - 30, h - 92, 17, 0, 7); ctx.fill();
     ctx.strokeStyle = set.logo; ctx.lineWidth = 2; ctx.stroke();
@@ -256,7 +324,7 @@ function drawFront(ctx, w, h, set, si, v) {
     ctx.fillStyle = '#ffffff';
     // Booster-Sorte der Etage: Name (+ Qualität), Schrift wird kleiner, bis alles passt
     const gl = GRADE_LOOK[LOOK.grade];
-    const label = LOOK.label + (gl ? ` · ${gl.name}` : '');
+    const label = (set.kind || 'Booster').toUpperCase() + (gl ? ` · ${gl.name}` : '');
     let lfs = 15;
     ctx.font = `800 ${lfs}px "Trebuchet MS", Arial, sans-serif`;
     while (ctx.measureText(label).width > w - 16 && lfs > 8) { lfs -= 1; ctx.font = `800 ${lfs}px "Trebuchet MS", Arial, sans-serif`; }
@@ -277,20 +345,9 @@ function drawFront(ctx, w, h, set, si, v) {
   }
 }
 
-/** Kennzeichen der Booster-Sorte: Farbband und Farb-Plakette, Metallrahmen und Schärpe für Premium/Sammler. */
+/** Kennzeichen der Booster-Sorte: Metallrahmen und Schärpe für Premium/Sammler. */
 function drawLook(ctx, w, h, gl) {
   const top = 16, bot = h - 16;
-  if (LOOK.col) {
-    // Farbband über der Infoleiste und Plakette links unten (Gegenstück zum Set-Symbol)
-    ctx.fillStyle = LOOK.colHex; ctx.fillRect(0, h - 80, w, 10);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, h - 71, w, 1);
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(32, h - 104, 24, 0, 7); ctx.fill();
-    ctx.fillStyle = LOOK.colHex; ctx.beginPath(); ctx.arc(32, h - 104, 20, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.font = '22px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(LOOK.colIcon, 32, h - 103);
-  }
   if (!gl) return;
   // Metallrahmen zwischen den Siegelnähten
   const fw = LOOK.grade === 2 ? 12 : 9;
@@ -330,8 +387,12 @@ export function setPackLook(look) {
   const next = { ...LOOK, ...look };
   if (JSON.stringify(next) === JSON.stringify(LOOK)) return false;
   LOOK = next;
-  if (cache) for (const p of cache) p.mats[4].map.userData.redraw();
+  redrawPacks();
   return true;
+}
+/** Alle Packungs-Vorderseiten neu zeichnen (z. B. wenn ein Artwork fertig geladen ist). */
+export function redrawPacks() {
+  if (cache) for (const p of cache) p.mats[4].map.userData.redraw();
 }
 
 /** Rückseite: dunkel mit Set-Farben, Barcode, Hinweise. */
@@ -345,7 +406,7 @@ function packBack(set, si) {
     ctx.textAlign = 'center'; ctx.fillStyle = set.logo;
     ctx.font = '900 22px Georgia, serif'; ctx.fillText(set.name.toUpperCase(), w / 2, 70);
     ctx.fillStyle = '#eee'; ctx.font = '600 11px "Trebuchet MS", sans-serif';
-    ['Enthält 15 zufällige Karten:', '1 Rare oder Mythic · 3 Uncommons', '10 Commons · 1 Land oder Foil'].forEach((t, i) => ctx.fillText(t, w / 2, 110 + i * 16));
+    ['Enthält 15 zufällige Karten:', '1 Rare oder Mythic · 3 Uncommons', '10 Commons · 1 Land oder Foil', '', 'Inoffizielles Fanprojekt.', 'Magic: The Gathering © Wizards of the Coast.'].forEach((t, i) => ctx.fillText(t, w / 2, 110 + i * 16));
     ctx.fillStyle = '#fff'; ctx.fillRect(w / 2 - 50, h - 110, 100, 46);
     ctx.fillStyle = '#000';
     for (let x = w / 2 - 44; x < w / 2 + 44; x += 2) if (rand() > 0.45) ctx.fillRect(x, h - 106, 1.5, 32);

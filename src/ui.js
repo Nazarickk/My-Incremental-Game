@@ -1,6 +1,8 @@
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
-import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText } from './upgrades.js';
+import { COLOR_ICON, COLOR_HEX } from './boosters.js';
+import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText, unlockCtx } from './upgrades.js';
+import { MILESTONES, mileOfUpgrade, mileProgress, milesDone } from './milestones.js';
 import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
 import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
 
@@ -57,13 +59,14 @@ function setText(id, text) {
 export function updateHud(st, s, info) {
   setText('money', fmtMoney(st.money));
   setText('counter', `${fmtInt(info.left)} Packs übrig`);
-  const pct = info.next ? Math.min(1, info.done / 0.98) : info.done;
+  const share = info.share || 0.98;
+  const pct = info.next ? Math.min(1, info.done / share) : info.done;
   const w = `${(pct * 100).toFixed(2)}%`;
   if (hudCache.get('pw') !== w) { hudCache.set('pw', w); $('progress-fill').style.width = w; }
   const done = (info.done * 100).toFixed(1).replace('.', ',');
   const here = FLOOR_SHORT[info.floor];
   setText('progress-text', info.next
-    ? `${here}: ${done} % von 98 % bis zum ${info.next}`
+    ? `${here}: ${done} % von ${Math.round(share * 100)} % bis zum ${info.next}`
     : `${here}: ${done} % geöffnet`);
   const h = st.hands;
   let hand = 'Hände frei';
@@ -124,8 +127,8 @@ let lastKey = '';
 let currentState = () => null;
 let hooks = {};
 // Zusätzliche Reiter neben den Upgrades: Einrichtung (Stationen kaufen/aufstellen) und Personal (Helfer zuweisen)
-const EXTRA_TABS = [{ id: 'etagen', name: 'Etagen', icon: '🏢' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }, { id: 'ton', name: 'Ton', icon: '🔊' }];
-const ctxOf = (st) => ({ opened: st.stats.opened, levels: st.levels, reached: st.reached || 0 });
+const EXTRA_TABS = [{ id: 'booster', name: 'Booster', icon: '📦' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }, { id: 'ton', name: 'Ton', icon: '🔊' }];
+const ctxOf = unlockCtx;
 
 /** Beim nächsten Öffnen des Menüs diesen Reiter zeigen. */
 export function openTab(id) { tab = id; lastKey = ''; }
@@ -153,6 +156,7 @@ export function initMenu(buy, onClose, onReset, getState, extra = {}) {
     amt.appendChild(b);
   }
   $('menu-close').onclick = onClose;
+  $('auto-buy').onclick = () => { const st = currentState(); if (hooks.setAutoBuy) hooks.setAutoBuy(!st.autoBuy); $('auto-buy').blur(); };
   $('menu-reset').onclick = () => {
     if ($('menu-reset').dataset.armed) { onReset(); return; }
     $('menu-reset').dataset.armed = '1';
@@ -169,6 +173,14 @@ function card(u, st, s) {
   el.dataset.id = u.id;
   if (!isUnlocked(u, ctxOf(st))) {
     el.className = 'up locked' + (u.key ? ' key' : '');
+    const m = mileOfUpgrade(u.id);
+    if (m) { // Meilenstein-Upgrade: Ziel und Fortschritt zeigen
+      const p = mileProgress(st, m);
+      el.innerHTML = `<div class="up-head"><b>🔒 ${u.name}</b><small>${m.icon}</small></div>
+        <div class="up-desc">Meilenstein: ${m.name}</div>
+        <div class="up-mile">${milesNum(p.have, p.goal)}<i style="width:${(p.share * 100).toFixed(1)}%"></i></div>`;
+      return el;
+    }
     el.innerHTML = `<div class="up-head"><b>🔒 ${u.key ? 'Gamechanger' : u.name}</b></div>
       <div class="up-desc">Freischalten: ${reqText(u)}</div>`;
     return el;
@@ -192,15 +204,18 @@ function card(u, st, s) {
 export function renderMenu(st) {
   const s = derive(st.levels);
   $('menu-money').textContent = fmtMoney(st.money);
-  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'etagen' || tab === 'ton' ? 'hidden' : '';
+  paintAutoBuy(st);
+  $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'ton' || tab === 'booster' ? 'hidden' : '';
   if (tab === 'ton') return renderSound();
-  if (tab === 'etagen') return renderFloors(st);
+  if (tab === 'booster') return renderBoosters(st);
   if (tab === 'einrichtung') return renderFurniture(st);
   if (tab === 'personal') return renderCrew(st);
   const ctx = ctxOf(st);
   // Freischaltungen ändern sich mit geöffneten Packs; nur neu aufbauen, wenn sich etwas ändert
   const unlockedIds = UPGRADES.filter((u) => isUnlocked(u, ctx)).map((u) => u.id).join(',');
-  const key = `${tab}|${amount}|${JSON.stringify(st.levels)}|${unlockedIds}`;
+  const mileKey = tab === 'meile' ? MILESTONES.map((m) => Math.floor(mileProgress(st, m).share * 200)).join(',') : '';
+  const floorsKey = tab === 'etagen' ? floorsKeyOf() : '';
+  const key = `${tab}|${amount}|${JSON.stringify(st.levels)}|${unlockedIds}|${mileKey}|${floorsKey}`;
   const list = $('upgrades');
   if (key !== lastKey) {
     lastKey = key;
@@ -208,9 +223,19 @@ export function renderMenu(st) {
     for (const b of $('buy-amount').children) b.classList.toggle('on', b.dataset.v === String(amount));
     list.innerHTML = '';
     const ups = UPGRADES.filter((x) => x.cat === tab);
-    // Gamechanger zuerst, gesperrte ans Ende
-    ups.sort((a, b) => (isUnlocked(b, ctx) - isUnlocked(a, ctx)) || ((b.key ? 1 : 0) - (a.key ? 1 : 0)));
+    // Gamechanger zuerst, gesperrte ans Ende (Meilensteine: gesperrte nach Fortschritt)
+    const prog = (u) => { const m = mileOfUpgrade(u.id); return m ? mileProgress(st, m).share : 0; };
+    ups.sort((a, b) => (isUnlocked(b, ctx) - isUnlocked(a, ctx)) || ((b.key ? 1 : 0) - (a.key ? 1 : 0))
+      || (tab === 'meile' && !isUnlocked(a, ctx) ? prog(b) - prog(a) : 0));
+    if (tab === 'meile') {
+      const note = document.createElement('div');
+      note.className = 'up note';
+      note.innerHTML = `<b>🏆 Meilensteine: ${milesDone(st)} von ${MILESTONES.length} erreicht</b><div class="up-desc">Jeder Meilenstein schaltet ein neues Upgrade frei, das du dann hier kaufen kannst. Erreichte Meilensteine bleiben auch nach dem Schichtende.</div>`;
+      list.appendChild(note);
+    }
+    if (tab === 'etagen') renderFloors(list, s);
     for (const u of ups) list.appendChild(card(u, st, s));
+    if (tab === 'etagen') renderFloorList(list, s);
   }
   // Kaufbare Upgrades pro Kategorie als Punkt am Tab
   for (const b of $('tabs').children) {
@@ -236,21 +261,39 @@ export function renderMenu(st) {
   }
 }
 
+/** Schalter „Auto-Kauf“ im Menükopf: an/aus und welches Upgrade als Nächstes dran ist. */
+function paintAutoBuy(st) {
+  const b = $('auto-buy');
+  const next = hooks.cheapest ? hooks.cheapest() : null;
+  const sub = next ? `nächstes: ${next.u.name} · ${fmtMoney(next.cost)}` : 'alles gekauft';
+  const html = `🤖 Auto-Kauf: ${st.autoBuy ? 'an' : 'aus'}<small>${sub}</small>`;
+  if (b.innerHTML !== html) b.innerHTML = html;
+  b.classList.toggle('on', !!st.autoBuy);
+}
+
 export function refreshMenu() { lastKey = ''; }
 
-// ---------- Reiter „Etagen“ ----------
+/** „3.450 / 10.000“ bzw. „12,3 Mio. / 100 Mio.“ für Meilenstein-Fortschritt. */
+function milesNum(have, goal) {
+  const f = (v) => (v >= 1e6 ? `${(v / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : fmtInt(v));
+  return `${f(Math.min(have, goal))} / ${f(goal)}`;
+}
+
+// ---------- Reiter „Stockwerke“ (Etagen-Upgrades + Etagen-Übersicht) ----------
 const big = (v) => (v >= 1e9 ? `${(v / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mrd.`
   : v >= 1e6 ? `${(v / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : fmtInt(v));
-function renderFloors(st) {
-  const list = $('upgrades');
+function floorsInfo() {
   const info = hooks.floorInfo ? hooks.floorInfo() : [];
-  const floors = info.filter((x) => x.name);
-  const end = info.find((x) => !x.name) || {};
-  const key = `etagen|${floors.map((x) => `${x.open}${x.here}${Math.floor(x.left / Math.max(1, x.packs / 1000))}`).join(',')}|${end.grass}|${end.won}`;
-  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
-  if (key === lastKey) return;
-  lastKey = key;
-  list.innerHTML = '';
+  return { floors: info.filter((x) => x.name), end: info.find((x) => !x.name) || {} };
+}
+/** Ändert sich etwas an den Etagen (Fortschritt in Promille, offen, leer), wird der Reiter neu aufgebaut. */
+function floorsKeyOf() {
+  const { floors, end } = floorsInfo();
+  return `${floors.map((x) => `${x.open}${x.here}${Math.floor(x.left / Math.max(1, x.packs / 1000))}${x.left === 0}`).join(',')}|${end.grass}|${end.won}|${end.lead}`;
+}
+/** Kopf des Reiters „Stockwerke“: Gras anfassen (am Ende) und Erklärung. Die Etagen-Upgrades folgen darunter. */
+function renderFloors(list, s) {
+  const { end } = floorsInfo();
   if (end.grass || end.won) {
     const el = document.createElement('div');
     el.className = 'up key grass' + (end.won ? ' maxed' : ' can');
@@ -261,17 +304,27 @@ function renderFloors(st) {
     el.querySelector('button').onclick = () => hooks.touchGrass();
     list.appendChild(el);
   }
+  const share = (s.unlockShare * 100).toFixed(0);
   const note = document.createElement('div');
   note.className = 'up note';
-  note.innerHTML = '<b>Fünf Etagen voller Packs</b><div class="up-desc">Jede Etage ist größer und voller als die darunter, mit teureren Boostern. Bei 98 % geht die Treppe zur nächsten Etage auf, und neue Upgrades werden frei. Deine Upgrades, Stationen und Helfer nimmst du mit. Sind alle Etagen leer, hast du gewonnen.</div>';
+  note.innerHTML = `<b>Fünf Etagen voller Packs</b><div class="up-desc">Jede Etage ist größer und voller als die darunter, mit teureren Boostern. Bei ${share} % geht die Treppe zur nächsten Etage auf, und neue Upgrades werden frei. Deine Upgrades, Stationen und Helfer nimmst du mit. Sind alle Etagen leer, hast du gewonnen.${end.lead ? `<br><span>🛗 Lastenaufzug: Die Grenzen vom ${end.lead} gelten schon.</span>` : ''}</div>`;
   list.appendChild(note);
+}
+/** Übersicht aller Etagen mit „Hingehen“ (unter den Etagen-Upgrades). */
+function renderFloorList(list, s) {
+  const { floors } = floorsInfo();
+  const share = (s.unlockShare * 100).toFixed(0);
+  const head = document.createElement('div');
+  head.className = 'up note';
+  head.innerHTML = '<b>🏢 Die Etagen</b><div class="up-desc">Hingehen lädt die Halle dieser Etage. Komplett leere Etagen tragen ein 🔦 und zählen für die Taschenlampe.</div>';
+  list.appendChild(head);
   for (const x of floors) {
     const done = 1 - x.left / x.packs;
     const el = document.createElement('div');
     el.className = 'up floor' + (x.open ? '' : ' locked') + (x.here ? ' here' : '');
     el.innerHTML = `
-      <div class="up-head"><b>${x.open ? '' : '🔒 '}${x.name}</b></div>
-      <div class="up-desc">${big(x.packs)} Packs · ${x.booster} · Kartenwert ×${x.value}<br><span>${x.open ? `${fmtInt(x.left)} übrig · ${(done * 100).toFixed(1).replace('.', ',')} % geöffnet` : 'Öffnet bei 98 % der Etage darunter'}</span></div>
+      <div class="up-head"><b>${x.open ? '' : '🔒 '}${x.name}</b>${x.open && x.left === 0 ? '<small>🔦 leer</small>' : ''}</div>
+      <div class="up-desc">${big(x.packs)} Packs · ${x.booster} · Kartenwert ×${x.value}<br><span>${x.open ? `${fmtInt(x.left)} übrig · ${(done * 100).toFixed(1).replace('.', ',')} % geöffnet` : `Öffnet bei ${share} % der Etage darunter`}</span></div>
       <div class="up-mile"><i style="width:${(done * 100).toFixed(2)}%"></i></div>
       <button ${x.open && !x.here ? '' : 'disabled'}>${x.here ? 'Du bist hier' : x.open ? 'Hingehen' : 'Gesperrt'}</button>`;
     el.querySelector('button').onclick = () => hooks.travel(x.f);
@@ -279,9 +332,51 @@ function renderFloors(st) {
   }
 }
 
+// ---------- Reiter „Booster“ (Sorten dieser Etage, boosters.js) ----------
+const times = (v) => `×${String(Math.round(v * 10) / 10).replace('.', ',')}`;
+function renderBoosters() {
+  const list = $('upgrades');
+  const b = hooks.boosterInfo ? hooks.boosterInfo() : null;
+  for (const x of $('tabs').children) x.classList.toggle('on', x.dataset.tab === tab);
+  if (!b) return;
+  const key = `booster|${b.sel.col}|${b.sel.grade}|${b.grades.map((g) => (g.open ? 1 : 0)).join('')}`;
+  if (key === lastKey) return;
+  lastKey = key;
+  list.innerHTML = '';
+  const note = document.createElement('div');
+  note.className = 'up note';
+  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Ein Pack bleibt ein Pack: Wertvollere Sorten bringen mehr Geld pro Pack und pro Sekunde, öffnen sich aber langsamer, damit wird die Etage langsamer leer. Farb-Booster enthalten nur Karten einer Farbe und füllen gezielt dein Album. Die Wahl gilt nur für diese Etage.</div>`;
+  list.appendChild(note);
+  const colors = document.createElement('div');
+  colors.className = 'up note booster-cols';
+  colors.innerHTML = '<b>Farbe</b><div class="up-desc">Kostet nichts extra und ändert nicht die Öffnungsdauer.</div><div class="opts"></div>';
+  for (const c of b.colors) {
+    const btn = document.createElement('button');
+    btn.className = c.id === b.sel.col ? 'on' : '';
+    btn.style.setProperty('--c', COLOR_HEX[c.id]);
+    btn.textContent = `${COLOR_ICON[c.id]} ${c.name}`;
+    btn.onclick = () => hooks.setBooster({ col: c.id });
+    colors.querySelector('.opts').appendChild(btn);
+  }
+  list.appendChild(colors);
+  for (const g of b.grades) {
+    const on = g.id === b.sel.grade;
+    const el = document.createElement('div');
+    el.className = 'up booster-grade' + (g.open ? '' : ' locked') + (on ? ' here' : '') + (g.id === 2 ? ' key' : '');
+    const perks = g.id ? `Öffnen dauert ${times(g.time)} so lang · Kartenwert ${times(g.value)} · Mythic +${Math.round(g.mythic * 100)} % · Foil +${Math.round(g.foil * 100)} % · Bonus-Treffer ${times(g.hit)} · Special Art ${times(g.special)}` : 'Die normale Sorte: schnell geöffnet, Etage wird am schnellsten leer.';
+    el.innerHTML = `${g.id === 2 ? '<div class="badge">SAMMLER</div>' : ''}
+      <div class="up-head"><b>${g.open ? '' : '🔒 '}${g.name}</b><small>⏱ ${times(g.time)}</small></div>
+      <div class="up-desc">${perks}${g.open ? '' : `<br><span>Freischalten: ${fmtInt(g.req)} Packs geöffnet (${fmtInt(b.opened)} bisher) oder 1. Stock erreicht</span>`}</div>
+      <button ${g.open && !on ? '' : 'disabled'}>${on ? 'Wird geöffnet' : g.open ? 'Diese Sorte öffnen' : 'Gesperrt'}</button>`;
+    el.querySelector('button').onclick = () => hooks.setBooster({ grade: g.id });
+    list.appendChild(el);
+  }
+}
+
 /** Abschluss: „Gras anfassen“ gekauft. */
 export function showWin(stats, onClose) {
   $('win-stats').textContent = `${fmtInt(stats.opened)} Packs geöffnet · ${fmtMoney(stats.earned)} verdient`;
+  if (stats.achAll) $('win-ach-count').textContent = `Erfolge: ${fmtInt(stats.ach)} von ${fmtInt(stats.achAll)}.`;
   $('win').classList.add('show');
   $('win-close').onclick = () => { $('win').classList.remove('show'); onClose(); };
 }

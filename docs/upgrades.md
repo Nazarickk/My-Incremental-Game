@@ -15,6 +15,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 - **Gamechanger**: eine Stufe, teuer, ändern den Ablauf.
 - **Freischaltungen**: gesperrte Upgrades zeigen, was man dafür braucht (geöffnete Packs oder andere Upgrades).
 - Kaufen in ×1, ×10 oder Max.
+- **Auto-Kauf** (Einstellung, kein Upgrade, von Anfang an da): Schalter oben im Upgrade-Menü. Ist er an, kauft das Spiel laufend die günstigste bezahlbare Upgrade-Stufe aus allen Reitern (auch Gamechanger), höchstens etwa zwei Käufe pro Sekunde. Einrichtung zählt nicht mit, weil man sie selbst aufstellt. Der Schalter zeigt das nächste Upgrade samt Preis, wird gespeichert und bleibt beim Schichtende erhalten.
 
 ## Übersicht
 
@@ -26,7 +27,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch |
 | Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4), Unikate zurückhalten (fürs Album fehlende Karten bleiben beim Verkaufen je einmal zurück, im Inventar an/aus; ohne Upgrade wird alles verkauft) |
 | Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare, mehr Bonus-Treffer), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
-| Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 2. Stock Schulung, ab 3. Stock Roboter Mk II, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
+| Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 1. Stock Stempeluhr, ab 2. Stock Schulung, ab 3. Stock Roboter Mk II und Doppelschicht, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
 
 Kartenstapel (Tasche, Ablage, Grading) speichern nur Anzahl und Gesamtwert, damit auch sehr große Etagen mit Millionen Karten flüssig laufen.
 
@@ -51,6 +52,7 @@ Gemessen mit 200.000 simulierten Packs (Stufen wie in `src/hype.js`):
 - Ein Pack bringt so im Schnitt ~10,40 $ statt früher ~6,30 $. Alle Upgrade- und Einrichtungskosten sind deshalb ×1,6 (`COST_SCALE` in `src/upgrades.js`), das Tempo bleibt gleich.
 - Selbst geöffnete Karten landen im **Inventar** [I], nach Preis sortiert. Ins **Album** [K] kommen sie nur, wenn du sie einzeln einlegst.
 - Jede eingelegte Karte gibt dauerhaft Bonus auf den Schacht-Erlös: Common +0,2 %, Uncommon +0,5 %, Rare +1 %, Mythic +3 %, Special Art +2 %, Foil doppelt. Komplettes Album ≈ +135 %.
+- **Set-Bonus:** Liegt jede Karte des aktiven Sets im Album (normale Plätze, Foil egal, Special Arts zählen nicht), wird der Schacht-Erlös zusätzlich **×3**. Gilt nur für das Set, dessen Karten gerade aus den Packs kommen (Deckbibliothek oder Erwachen); jedes Set merkt sich sein Album. Fortschritt steht oben im Album. Dev-Cheat „Album bis auf 1 Karte füllen“ zum Testen.
 - Schacht und Grading-Tisch halten auf Wunsch je eine Kopie jeder Karte zurück, die im Album noch fehlt. NPC-Öffner legen dir fehlende Karten ebenfalls beiseite.
 
 ## Balance
@@ -62,12 +64,22 @@ Abgestimmt auf ein Erdgeschoss mit etwa 500.000 Packs. Eine Simulation (kauft im
 | Etage | Packs | Regale | Kartenwert | Neu freigeschaltet |
 | --- | --- | --- | --- | --- |
 | Erdgeschoss | 500.000 | 500 | ×1 | Fokus Handarbeit: Hände, Staubsauger, mechanische Hand, Grading, Schacht, Glück; dazu wenige Helfer (Obergrenzen) |
-| 1. Stock | 5 Mio. | 744 | ×4 | höhere Helfer-Grenzen, Laufschuhe, Kartenfächer, Automatik-Hand, Industriesauger, Saugroboter (leert untere Etagen), Förderbänder und Sammelstation, Stapelriss, Auktionshaus, Götterpack, Glückssträhne, Autoklick-Handschuh |
+| 1. Stock | 5 Mio. | 744 | ×4 | höhere Helfer-Grenzen, Laufschuhe, Kartenfächer, Automatik-Hand, Industriesauger, Saugroboter (leert untere Etagen), Förderbänder und Sammelstation, Stapelriss, Auktionshaus, Götterpack, Glückssträhne, Autoklick-Handschuh, Stempeluhr |
 | 2. Stock | 50 Mio. | 962 | ×15 | Schnellgriff, Fingerspitzengefühl, Reihen-Düse, Hydraulikpresse, Online-Börse, Schulung, Nachtschicht |
-| 3. Stock | 500 Mio. | 1.204 | ×60 | Meisterhände, Turbinen-Sauger, Titan-Hand, Roboter Mk II |
+| 3. Stock | 500 Mio. | 1.204 | ×60 | Meisterhände, Turbinen-Sauger, Titan-Hand, Roboter Mk II, Doppelschicht |
 | Dachboden | 5 Mrd. | 1.470 | ×250 | Götterhände, Schwarzes-Loch-Sauger, Helfer-KI |
 
-Jede Etage ist eine größere Halle (mehr Regalspalten nach außen, mehr Reihen nach hinten); der vordere Bereich mit Schacht und Stationen ist überall gleich, deshalb nimmt man Stationen und Helfer mit. Die nächste Etage öffnet bei 98 % der höchsten. Gewechselt wird über die Treppe hinten im Laden oder im Upgrade-Menü, Reiter „Etagen“ (das Spiel lädt dabei die neue Halle). Sind alle fünf Etagen leer, erscheint dort das kostenlose letzte Upgrade „Gras anfassen“: Abschluss-Achievement, Spiel gewonnen. Die Balance der oberen Etagen ist eine erste Schätzung.
+Jede Etage ist eine größere Halle (mehr Regalspalten nach außen, mehr Reihen nach hinten); der vordere Bereich mit Schacht und Stationen ist überall gleich, deshalb nimmt man Stationen und Helfer mit. Die nächste Etage öffnet bei 98 % der höchsten (mit dem Generalschlüssel früher). Gewechselt wird über die Treppe hinten im Laden oder im Upgrade-Menü, Reiter „Stockwerke“ (das Spiel lädt dabei die neue Halle). Sind alle fünf Etagen leer, erscheint dort das kostenlose letzte Upgrade „Gras anfassen“: Abschluss-Achievement, Spiel gewonnen. Die Balance der oberen Etagen ist eine erste Schätzung.
+
+## Reiter „Stockwerke“
+
+Oben die Etagen-Upgrades, darunter die Übersicht aller Etagen mit „Hingehen“ (früher eigener Reiter „Etagen“).
+
+| Upgrade | Stufen | Kosten ab | Frei ab | Wirkung |
+| --- | --- | --- | --- | --- |
+| Generalschlüssel | 8 | 4.800 $ (×3,5 je Stufe) | 1.000 Packs geöffnet | Treppe zur nächsten Etage öffnet 1 % früher je Stufe: 98 % → 90 %. Den Rest räumt später der Saugroboter. |
+| Lastenaufzug | 3 | 32.000 $ (×12 je Stufe) | 20.000 Packs geöffnet | Die Obergrenzen (Helfer, Einrichtung) der nächsten Etage gelten schon ab 75 / 50 / 25 % der höchsten Etage, also vor der Treppe. Die Preise dieser Stufen bleiben wie gehabt. |
+| Taschenlampe | 10 | 3,2 Mio. $ (×3 je Stufe) | 1. Stock erreicht | In komplett leeren Etagen findet man vergessene Kartenkisten: +25 % Kartenwert je Stufe und leerer Etage (z. B. Stufe 4 und zwei leere Etagen: ×3). |
 
 ## Obergrenzen je Etage (Helfer und Einrichtung)
 
@@ -97,3 +109,39 @@ Staubsauger und mechanische Hand sind Werkzeuge, keine Dauer-Effekte. Unten in d
 - **Hand:** Klick am Regal greift Packs, Rechtsklick/R reißt so viele auf, wie Hände und Teppichmesser schaffen. Wie viele Packs in die Hand passen, bestimmt das Upgrade **Handgröße** (Kategorie Hände, 30 Stufen, ×2 alle 10 Stufen; früher „Einkaufskorb“, alte Stufen bleiben erhalten).
 - **Staubsauger:** Gedrückt halten am Regal saugt ein, Reichweite über Saugrohr. Der Sauger hat einen eigenen Beutel: Handgröße × XXL-Saugbeutel × Industriesauger (× Turbine, Schwarzes Loch).
 - **Mechanische Hand:** R/Rechtsklick reißt bis zu Greifkraft-Packs auf einmal auf; mit Automatik-Hand passiert das von selbst, aber nur, solange sie gewählt ist.
+
+## Booster-Sorten (Menü → Booster, `src/boosters.js`)
+
+Auf jeder Etage wählt man, welche Packs man und alle Öffner aufreißen. Die Wahl wird pro Etage gespeichert (`st.booster`) und bleibt beim Schichtende.
+
+**Farbe:** Gemischt oder ein Farb-Booster (Weiß/Licht, Blau/Flut, Schwarz/Schatten, Rot/Glut, Grün/Hain, Farblos). Ein Farb-Booster enthält nur Karten dieser Farbe (mehrfarbige Karten in jeder ihrer Farben). Kein Aufpreis, gleiche Öffnungsdauer: Damit füllt man gezielt das Album.
+
+**Qualität:** Ein Pack bleibt ein Pack. Wertvollere Sorten bringen mehr pro Pack und etwas mehr pro Sekunde, leeren die Etage aber langsamer.
+
+| Qualität | Öffnen dauert | Kartenwert | Mythic | Foil | Bonus-Treffer | Special Art | frei ab | Wert/Pack | Wert/Sekunde | Packs mit Highlight |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Standard | ×1 | ×1 | – | – | ×1 | ×1 | Start | ×1 | ×1 | ~27 % |
+| Premium | ×2,2 | ×2,2 | +6 % | +15 % | ×2,5 | ×1,5 | 500 Packs | ~×2,6 | ~×1,2 | ~39 % |
+| Sammler-Edition | ×6 | ×5,1 | +15 % | +35 % | ×6 | ×3 | 5.000 Packs | ~×8 | ~×1,35 | ~57 % |
+
+Ab dem 1. Stock sind alle Qualitäten frei. Die Öffnungsdauer gilt für die Hand, die mechanische Hand und die Öffner am Tisch. Gemessen mit 40.000 Packs ohne Upgrades. Cheat-Menü → Etagen → „Alle Booster-Sorten freischalten“.
+
+## Meilensteine (`src/milestones.js`, Reiter „Meilensteine“)
+
+Ein Meilenstein gibt keinen Bonus direkt. Er schaltet ein neues Upgrade frei, das dann ganz normal mit Geld gekauft wird. Erreichte Meilensteine stehen in `st.miles` und bleiben für immer, auch nach dem Schichtende (die Upgrade-Stufen werden dabei wie alle anderen zurückgesetzt). Gesperrte Meilenstein-Upgrades zeigen ihr Ziel und einen Fortschrittsbalken.
+
+| Meilenstein | schaltet frei | Wirkung je Stufe | Stufen | Grundpreis |
+|---|---|---|---|---|
+| 1.000 Packs geöffnet | Common-Kenner | Commons +50 % Wert | 10 | 2.000 $ |
+| Erste Mythic gezogen | Mythic-Jäger | Mythics +25 % Wert | 10 | 600 $ |
+| Erste Special Art gezogen | Holo-Sammler | Special-Art-Chance +20 % | 10 | 3.000 $ |
+| 10.000 Packs geöffnet | Uncommon-Kenner | Uncommons +50 % Wert | 10 | 20.000 $ |
+| 50 Karten im Album | Sammlerstolz | Album-Bonus +50 % | 6 | 15.000 $ |
+| 100 Mythics gezogen | Glücksdruck-Ventil | Glücksdruck greift 2 Packs früher (30 → 10) | 10 | 30.000 $ |
+| 100.000 Packs geöffnet | Rare-Kenner | Rares +30 % Wert | 10 | 250.000 $ |
+| 1 Million $ am Schacht verdient | Goldener Schacht | Schacht-Erlös +20 % | 15 | 100.000 $ |
+| Eine Etage komplett leer | Ausverkauft-Schild | alle Karten +50 % Wert | 10 | 2 Mio. $ |
+| 1 Million Packs geöffnet | Fließbandgriff | Aufreißen und mechanische Hand ×1,11 schneller | 15 | 5 Mio. $ |
+| 100 Millionen Packs geöffnet | Ladenlegende | ×1,5 auf Kartenwert, Greifen, Handgröße, Öffnen, Graden, Helfer | 10 | 5 Mrd. $ |
+
+Die Grundpreise werden wie alle Upgrades noch mit `COST_SCALE` multipliziert. Mythic- und Special-Art-Zähler kommen aus dem Gesehen-Zähler `st.album`, gelten also auch für alte Spielstände. Dev-Cheats: „Alle Meilensteine erreichen“ und „Meilensteine zurücksetzen“.

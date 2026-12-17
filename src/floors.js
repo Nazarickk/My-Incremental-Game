@@ -32,14 +32,14 @@ export const fullShelves = (f) => Array.from({ length: shelfCount(f) }, (_, i) =
 
 function readFloor() {
   try {
-    if (typeof window !== 'undefined' && window.name && window.name.startsWith(HANDOFF)) {
+    if (typeof window !== 'undefined' && window.name && window.name.length < 50e6 && window.name.startsWith(HANDOFF)) {
       const d = JSON.parse(window.name.slice(HANDOFF.length));
-      return d.floor | 0;
+      return Math.max(0, Math.min(LAST_FLOOR, d.floor | 0));
     }
   } catch (e) { /* egal */ }
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return JSON.parse(raw).floor | 0;
+    if (raw) return Math.max(0, Math.min(LAST_FLOOR, JSON.parse(raw).floor | 0));
   } catch (e) { /* egal */ }
   return 0;
 }
@@ -51,7 +51,7 @@ export const CUR = FLOORS[FLOOR];
 /** Spielstand, der beim Etagenwechsel über window.name mitgegeben wurde (einmalig). */
 export function takeHandoff() {
   try {
-    if (window.name && window.name.startsWith(HANDOFF)) {
+    if (window.name && window.name.length < 50e6 && window.name.startsWith(HANDOFF)) {
       const d = JSON.parse(window.name.slice(HANDOFF.length));
       window.name = '';
       return d;

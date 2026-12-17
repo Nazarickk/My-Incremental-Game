@@ -26,6 +26,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
+import { initUiScale } from './uiscale.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
@@ -197,6 +198,7 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+initUiScale();
 
 const world = buildWorld(scene);
 worldBuilt = true;

@@ -19,11 +19,14 @@ export const TOUCH = /[?&]touch=1\b/.test(q) || (coarse && !/[?&]touch=0\b/.test
 export const stick = { f: 0, s: 0, run: false };
 
 const CSS = `
-body.touch { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+body.touch { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   --u: clamp(38px, 10.5vmin, 76px); --gap: calc(var(--u) * .16);
   --sl: max(env(safe-area-inset-left, 0px), 8px); --sr: max(env(safe-area-inset-right, 0px), 8px);
   --st: max(env(safe-area-inset-top, 0px), 8px); --sb: max(env(safe-area-inset-bottom, 0px), 8px); }
 body.touch #help-hint { display: none !important; }
+/* Werkzeugleiste und Hilfe liegen über der Wisch-Fläche, sonst kommen Tipps dort nicht an; Menüs liegen über allem */
+body.touch #hud { z-index: 2; }
+body.touch .overlay { z-index: 3; }
 #tc { position: fixed; inset: 0; pointer-events: none; font-family: inherit; color: var(--ink); }
 #tc.off { display: none; }
 #tc-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
@@ -45,11 +48,13 @@ body.touch #help-hint { display: none !important; }
 #tc-use.down { background: #ffd23f !important; }
 #tc-rip { right: calc(var(--u) * 1.95); bottom: calc(var(--u) * .15); border-radius: 50% !important; background: rgba(255,93,143,.88) !important; }
 #tc-belt { right: calc(var(--u) * .4); bottom: calc(var(--u) * 1.95); border-radius: 50% !important; }
-#tc-build { position: absolute; right: calc(var(--sr) + var(--u) * 3.3); bottom: var(--sb); display: none; flex-wrap: wrap-reverse; justify-content: flex-end; gap: var(--gap);
-  max-width: calc(100vw - var(--sl) - var(--sr) - var(--u) * 7); }
+#tc-build { position: absolute; right: calc(var(--sr) + var(--u) * 3.3); bottom: var(--sb); display: none; flex-wrap: nowrap; gap: var(--gap);
+  overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding-top: 4px;
+  max-width: calc(100vw - var(--sl) - var(--sr) - var(--u) * 6.5); }
+#tc-build .tb { flex: 0 0 auto; }
 body.building #tc-build { display: flex; }
 body.building #tc-rip { display: none; }
-#tc-build .tb { width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.05); background: rgba(217,255,244,.92); }
+#tc-build .tb { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.05); background: rgba(217,255,244,.92); }
 #tc-stick { position: absolute; left: calc(var(--sl) + var(--u) * 1.5); top: calc(100% - var(--sb) - var(--u) * 1.5); width: calc(var(--u) * 2.4); height: calc(var(--u) * 2.4); margin: calc(-1.2 * var(--u)) 0 0 calc(-1.2 * var(--u));
   border-radius: 50%; background: rgba(255,255,255,.22); border: 3px solid rgba(43,33,64,.55); box-shadow: inset 0 0 0 calc(var(--u) * .05) rgba(255,255,255,.35); }
 #tc-stick i { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 1.05); height: calc(var(--u) * 1.05); margin: calc(var(--u) * -.525) 0 0 calc(var(--u) * -.525);
@@ -57,35 +62,24 @@ body.building #tc-rip { display: none; }
 #tc-stick.run i { background: var(--pop); }
 #tc-stick.idle { opacity: .55; }
 
-/* HUD auf kleinen Touch-Bildschirmen: Geld und Etagen-Leiste links oben untereinander, Knöpfe rechts oben */
-body.touch #money { top: var(--st); left: var(--sl); font-size: clamp(14px, 4.6vmin, 26px); padding: .25em .7em; border-width: 3px; border-radius: 12px; box-shadow: 0 3px 0 var(--ink); }
-body.touch #top { top: calc(var(--st) + clamp(14px, 4.6vmin, 26px) * 1.9 + 4px); left: var(--sl); right: auto; transform: none; font-size: clamp(10px, 2.8vmin, 14px); gap: 8px; padding: 3px 10px; }
-body.touch #top #progress { width: clamp(50px, 16vmin, 160px); }
-body.touch #counter { font-size: clamp(11px, 3.6vmin, 18px); }
-body.touch #progress-text { font-size: clamp(9px, 2.6vmin, 12px); }
-@media (max-width: 720px) { body.touch #progress-text { display: none; } }
+/* HUD (zoomt in main mit --ui, siehe src/uiscale.js): Abstände hier in gezoomten Pixeln, also / var(--ui).
+   Geld oben links, Etagen-Leiste darunter (oben rechts sitzen die Touch-Knöpfe). */
+body.touch #top { left: 10px; right: auto; top: 66px; transform: none; flex-wrap: wrap; gap: 4px 10px; max-width: calc(var(--uw, 100vw) * .55); white-space: normal; }
+body.touch #progress { width: 120px; }
+body.touch #help { top: auto; bottom: calc(var(--hb) / var(--ui, 1) + 10px); left: 50%; transform: translateX(-50%); max-width: calc(var(--uw, 100vw) - 20px); z-index: 2; pointer-events: auto; }
+body.touch #hotbar { bottom: calc(var(--hb) / var(--ui, 1)); pointer-events: auto; }
+body.touch #hotbar .slot b { display: none; }
+body.touch #hands { bottom: calc(var(--hb) / var(--ui, 1) + 80px); white-space: normal; text-align: center; max-width: calc(var(--uw, 100vw) * .72); }
+body.touch #prompt { white-space: normal; text-align: center; max-width: calc(var(--uw, 100vw) * .7); }
+body.touch #build { display: none !important; } /* Bau-Knöpfe ersetzen die Tasten-Liste */
+body.touch.building #hotbar, body.touch.building #hands { display: none; }
+/* Niedrige Bildschirme (Handy quer): Hände-Anzeige kleiner, damit sie den Hinweis in der Mitte nicht verdeckt */
+@media (max-height: 430px) { body.touch #hands { font-size: 14px; padding: 4px 12px; bottom: calc(var(--hb) / var(--ui, 1) + 72px); max-width: calc(var(--uw, 100vw) * .5); } }
 /* Höhe der Werkzeugleiste: quer ganz unten zwischen Joystick und Knöpfen, hochkant über den Knöpfen */
 body.touch { --hb: var(--sb); }
 @media (orientation: portrait) { body.touch { --hb: calc(var(--sb) + var(--u) * 3.3); } }
-body.touch #help { top: auto; bottom: calc(var(--hb) + 10px); left: 50%; transform: translateX(-50%); max-width: min(94vw, 560px); font-size: clamp(11px, 3vmin, 14px); z-index: 2; pointer-events: auto; }
-body.touch #hotbar { bottom: var(--hb); pointer-events: auto; gap: 6px; }
-body.touch #hotbar .slot { width: clamp(46px, 13vmin, 74px); height: clamp(40px, 11vmin, 62px); }
-body.touch #hotbar .slot .ico { font-size: clamp(18px, 5.5vmin, 26px); }
-body.touch #hotbar .slot .nm { font-size: clamp(8px, 2.3vmin, 11px); }
-body.touch #hotbar .slot b { display: none; }
-body.touch #hands { bottom: calc(var(--hb) + clamp(40px, 11vmin, 62px) + 10px); font-size: clamp(11px, 3.4vmin, 18px); padding: .3em .9em; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
-body.touch #prompt { font-size: clamp(11px, 3.4vmin, 16px); white-space: normal; text-align: center; max-width: min(80vw, 520px); }
-body.touch #build { top: auto; bottom: calc(var(--hb) + clamp(40px, 11vmin, 62px) * 2 + 20px); margin: 0; font-size: clamp(10px, 3vmin, 14px); white-space: normal; max-width: 70vw; text-align: center; }
-body.touch #toast { max-width: 80vw; }
-body.touch #build { display: none !important; } /* Bau-Knöpfe ersetzen die Tasten-Liste */
-body.touch.building #hotbar { display: none; }
-/* Menüs: passen ins Fenster und lassen sich mit dem Finger scrollen */
+/* Menüs mit dem Finger scrollen */
 body.touch .overlay { touch-action: pan-y; }
-/* --mz: Verkleinerung der Menüs, damit die PC-Menüs auf jedes Handy passen (setzt fitMenus) */
-body.touch .overlay > .panel { zoom: var(--mz, 1); max-width: calc((100vw - 12px) / var(--mz, 1)); max-height: calc((100vh - 12px) / var(--mz, 1)); max-height: calc((100dvh - 12px) / var(--mz, 1)); overflow: auto; -webkit-overflow-scrolling: touch; }
-/* Menüs mit eigener Scroll-Liste: volle Höhe, Kopf und Fuß bleiben stehen, nur die Liste scrollt */
-body.touch #menu .panel, body.touch #shift .panel, body.touch #ach .panel, body.touch #album .panel, body.touch #inventory .panel {
-  height: calc((100vh - 12px) / var(--mz, 1)); height: calc((100dvh - 12px) / var(--mz, 1)); max-height: none; overflow: hidden; }
 body.touch .overlay * { touch-action: pan-x pan-y; }
 @keyframes tcfade { to { opacity: 0; visibility: hidden; } }
 @media (orientation: portrait) { #tc-rot { display: block !important; } }
@@ -127,13 +121,6 @@ export function initTouch(api) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
-  // Menüs (für PC gebaut, ca. 1100×760) auf die Bildschirmgröße verkleinern, aber lesbar lassen
-  const fitMenus = () => {
-    const z = Math.max(0.62, Math.min(1, window.innerWidth / 900, window.innerHeight / 620));
-    document.body.style.setProperty('--mz', z.toFixed(3));
-  };
-  fitMenus();
-  window.addEventListener('resize', fitMenus);
   for (const el of document.querySelectorAll('#start p')) el.innerHTML = el.innerHTML.replace('reiß sie mit Rechtsklick in der Hand auf', 'reiß sie mit 💥 in der Hand auf');
   const help = document.getElementById('help');
   if (help) help.innerHTML = HELP;
@@ -156,10 +143,10 @@ export function initTouch(api) {
       <button class="tb" data-key="F8">🛠️<small>Cheats</small></button>
     </div>
     <div id="tc-build">
-      <button class="tb" data-key="KeyR">↻<small>Drehen</small></button><button class="tb" data-key="KeyX">🗑<small>Abbauen</small></button>
+      <button class="tb" data-key="KeyB">✔<small>Fertig</small></button><button class="tb" data-key="KeyR">↻<small>Drehen</small></button>
+      <button class="tb" data-key="KeyQ">✖<small>Abbrechen</small></button><button class="tb" data-key="KeyX">🗑<small>Abbauen</small></button>
       <button class="tb" data-key="Digit1">🪑<small>Tisch</small></button><button class="tb" data-key="Digit2">🔍<small>Grading</small></button>
-      <button class="tb" data-key="Digit3">📥<small>Sammel</small></button><button class="tb" data-key="KeyQ">✖<small>Abbrechen</small></button>
-      <button class="tb" data-key="KeyB">✔<small>Fertig</small></button>
+      <button class="tb" data-key="Digit3">📥<small>Sammel</small></button>
     </div>
     <div id="tc-act">
       <button class="tb" id="tc-belt" data-key="KeyF">🛤</button>

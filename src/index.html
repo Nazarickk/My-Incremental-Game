@@ -2,6 +2,10 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<!-- Sicherheit: Die Seite darf nur ihren eigenen eingebetteten Code ausführen, keine Daten senden (connect-src 'none'),
+     keine Formulare abschicken und nur Kartenbilder von Scryfall nachladen. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: https://cards.scryfall.io; font-src data:; media-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TCG Madness – Demo</title>
 <meta name="claude:search" content="Spielbare 3D-Demo eines Incremental Games in First-Person-Perspektive. Man läuft durch eine riesige, stilisiert-realistische Kartenladen-Halle mit 500.000 Booster-Packs, reißt Packs in der Hand auf, sammelt über 1.200 Karten aus der Deckbibliothek des Commander Playtesters im Album, gradet und wirft Karten in einen Schacht für Geld, kauft Upgrades und Helfer und stellt Stationen im Bau-Modus auf. Idle-Game, Clicker, Sammelkarten.">
@@ -246,6 +250,54 @@
   #shift footer button, #menu-shift { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #c9b6ff !important; cursor: pointer; }
   #win .panel { text-align: center; max-width: 560px; background: linear-gradient(160deg, #e6ffd9, #fff4c4); }
   #win h1 { font-size: 40px; margin: 6px 0; }
+  /* ── Skalierung (src/uiscale.js): Leisten und Menüs zoomen mit der Fenstergröße (--ui).
+     Unter `zoom` werden auch vw/vh mitgezoomt, deshalb Fenstermaße über --uw/--uh (Fenster geteilt durch --ui). */
+  #money, #top, #hotbar, #hands, #help, #help-hint, #toast, #banner, #prompt, #build, #travel-text, .overlay > .panel { zoom: var(--ui, 1); }
+  /* Schwebende Zahlen sitzen an Bildschirmpunkten (left/top in px): nur die Schrift skalieren, nicht die Position. */
+  .float { font-size: calc(24px * var(--ui, 1)); }
+  .float.money { font-size: calc(30px * var(--ui, 1)); }
+  .float.big { font-size: calc(36px * var(--ui, 1)); }
+  .float.grade { font-size: calc(20px * var(--ui, 1)); }
+  .float.pack { font-size: calc(20px * var(--ui, 1)); }
+  #toast, #prompt { max-width: calc(var(--uw, 100vw) * .92); }
+  #banner span { max-width: min(520px, calc(var(--uw, 100vw) * .8)); }
+  #cheat .panel { width: min(620px, calc(var(--uw, 100vw) * .92)); max-height: calc(var(--uh, 100vh) - 24px); }
+  #album .panel, #inventory .panel { width: min(1100px, calc(var(--uw, 100vw) * .96)); height: calc(var(--uh, 100vh) * .9); }
+  #menu .panel, #shift .panel { width: min(760px, calc(var(--uw, 100vw) * .94)); max-height: calc(var(--uh, 100vh) * .86); }
+  #ach .panel { width: min(860px, calc(var(--uw, 100vw) * .95)); max-height: calc(var(--uh, 100vh) * .88); }
+  #start .panel, #win .panel { max-width: min(560px, calc(var(--uw, 100vw) * .94)); max-height: calc(var(--uh, 100vh) * .94); overflow-y: auto; overscroll-behavior: contain; }
+  #album-zoom .zoomcard { max-width: 92vw; height: min(84vh, 700px, 128vw); }
+  #menu .panel > *, #shift .panel > *, #ach .panel > * { flex-shrink: 0; }
+  #menu .panel > #upgrades, #shift .panel > #shift-body, #ach .panel > #ach-body { flex-shrink: 1; min-height: 0; }
+  #menu footer, #shift footer, #ach footer, #album .foot, #inventory .foot { flex-wrap: wrap; gap: 8px; }
+
+  /* Kompakt (Handy, kleine Fenster): große Menüs füllen das Fenster, Spalten werden schmaler. */
+  body.ui-compact #menu .panel, body.ui-compact #shift .panel, body.ui-compact #ach .panel, body.ui-compact #album .panel,
+  body.ui-compact #inventory .panel, body.ui-compact #cheat .panel {
+    width: var(--uw, 100vw); max-width: none; height: var(--uh, 100vh); max-height: none; border-radius: 0; border-width: 0; box-shadow: none; padding: 10px 12px;
+  }
+  body.ui-compact #start .panel, body.ui-compact #win .panel { padding: 16px 18px; max-width: min(820px, calc(var(--uw, 100vw) * .96)); }
+  body.ui-compact #start h1 { font-size: 40px; }
+  body.ui-compact #start p { margin: 8px 0; }
+  body.ui-compact #menu h2, body.ui-compact #shift h2, body.ui-compact #ach h2, body.ui-compact #album h2, body.ui-compact #inventory h2 { font-size: 24px; }
+  body.ui-compact #tabs, body.ui-compact #album-tabs, body.ui-compact #inv-tabs, body.ui-compact #shift-tabs { margin: 8px 0; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; padding: 6px 2px 4px; scrollbar-width: thin; }
+  body.ui-compact #tabs button, body.ui-compact #album-tabs button, body.ui-compact #inv-tabs button, body.ui-compact #shift-tabs button { flex: 0 0 auto; }
+  body.ui-compact #upgrades, body.ui-compact #shift-body { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); }
+  body.ui-compact #ach-body { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  body.ui-compact #album-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  body.ui-compact #inv-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+  body.ui-compact #album .hint, body.ui-compact #inventory .hint { font-size: 13px; }
+  body.ui-compact #ach-total { min-width: 0; }
+
+  /* Schmal (Handy hochkant, schmale Fenster): Etagen-Leiste unter das Geld, Hinweise darunter. */
+  body.ui-narrow #top { left: 10px; right: auto; top: 66px; transform: none; flex-wrap: wrap; gap: 4px 10px; max-width: calc(var(--uw, 100vw) - 20px); white-space: normal; }
+  body.ui-narrow #progress { width: 120px; }
+  body.ui-narrow #help, body.ui-narrow #help-hint { top: 124px; left: 10px; max-width: calc(var(--uw, 100vw) - 20px); }
+  body.ui-narrow #money { top: 10px; left: 10px; }
+  body.ui-narrow #toast { top: 124px; }
+  body.ui-narrow #prompt, body.ui-narrow #toast, body.ui-narrow #build { white-space: normal; text-align: center; }
+  body.ui-narrow #hands { white-space: normal; text-align: center; max-width: calc(var(--uw, 100vw) - 20px); }
+  body.ui-narrow #build { max-width: calc(var(--uw, 100vw) - 20px); }
 </style>
 </head>
 <body>

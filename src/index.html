@@ -140,7 +140,7 @@
   #pause .panel { padding: 20px 30px; font-size: 24px; font-weight: 900; cursor: pointer; }
 
   #menu .panel { width: min(760px, 94vw); max-height: 86vh; display: flex; flex-direction: column; padding: 18px 20px; }
-  #menu header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #menu header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   #menu h2 { margin: 0; font-size: 30px; }
   #menu-money { font-size: 24px; font-weight: 900; background: var(--pop); border: 3px solid var(--ink); border-radius: 12px; padding: 4px 12px; }
   #tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
@@ -163,6 +163,9 @@
   #buy-amount { display: flex; gap: 4px; }
   #buy-amount button { font: inherit; font-weight: 800; padding: 3px 9px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; cursor: pointer; }
   #buy-amount button.on { background: var(--mint); }
+  #auto-buy { font: inherit; font-weight: 800; font-size: 14px; padding: 3px 9px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; cursor: pointer; line-height: 1.15; text-align: left; }
+  #auto-buy.on { background: var(--mint); }
+  #auto-buy small { display: block; font-size: 11px; font-weight: 700; opacity: .75; }
   .up { position: relative; }
   .up.key { background: linear-gradient(135deg, #fff6d6, #ffe0f5); border-width: 4px; }
   .up.key.can { background: linear-gradient(135deg, #fff2a8, #ffc8ec); box-shadow: 0 0 0 3px #ffd84a; }
@@ -255,7 +258,7 @@
 <div id="pause" class="overlay"><div class="panel">Pause – klicken zum Weiterspielen</div></div>
 <div id="menu" class="overlay">
   <div class="panel">
-    <header><h2>Upgrades</h2><div id="buy-amount"></div><div id="menu-money"></div></header>
+    <header><h2>Upgrades</h2><div id="buy-amount"></div><button id="auto-buy" title="Einstellung: kauft laufend die günstigste bezahlbare Upgrade-Stufe aus allen Reitern (ohne Einrichtung)"></button><div id="menu-money"></div></header>
     <div id="tabs"></div>
     <div id="upgrades"></div>
     <footer><button id="menu-reset">Spielstand zurücksetzen</button><button id="menu-shift">🌙 Schichtende (P)</button><button id="menu-close">Weiter (U)</button></footer>

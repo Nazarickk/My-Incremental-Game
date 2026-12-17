@@ -15,6 +15,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 - **Gamechanger**: eine Stufe, teuer, ändern den Ablauf.
 - **Freischaltungen**: gesperrte Upgrades zeigen, was man dafür braucht (geöffnete Packs oder andere Upgrades).
 - Kaufen in ×1, ×10 oder Max.
+- **Auto-Kauf** (Einstellung, kein Upgrade, von Anfang an da): Schalter oben im Upgrade-Menü. Ist er an, kauft das Spiel laufend die günstigste bezahlbare Upgrade-Stufe aus allen Reitern (auch Gamechanger), höchstens etwa zwei Käufe pro Sekunde. Einrichtung zählt nicht mit, weil man sie selbst aufstellt. Der Schalter zeigt das nächste Upgrade samt Preis, wird gespeichert und bleibt beim Schichtende erhalten.
 
 ## Übersicht
 

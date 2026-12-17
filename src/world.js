@@ -431,8 +431,8 @@ function ceilingLight() {
 // nichts (eine Textur-Abfrage pro Pixel) und wirkt in jedem Grafikmodus, auch weit weg vom Spieler.
 const SHADE_PX = 10; // Pixel pro Meter
 const LAMP_STEP_X = 6, LAMP_STEP_Z = 5;
-function floorShadeTexture(lamps) {
-  const c = document.createElement('canvas');
+function floorShadeTexture(lamps, gone = null, into = null) {
+  const c = into || document.createElement('canvas');
   c.width = RW * SHADE_PX; c.height = RD * SHADE_PX;
   const ctx = c.getContext('2d');
   const px = (x) => (x - ROOM.minX) * SHADE_PX, pz = (z) => (z - ROOM.minZ) * SHADE_PX;
@@ -451,14 +451,16 @@ function floorShadeTexture(lamps) {
   ctx.globalCompositeOperation = 'multiply';
   ctx.filter = `blur(${Math.round(0.35 * SHADE_PX)}px)`;
   ctx.fillStyle = 'rgb(120,120,120)';
-  for (const [x, z] of SHELF_PLACES) ctx.fillRect(px(x - 1.42), pz(z - 0.42), 2.84 * SHADE_PX, 0.84 * SHADE_PX);
+  const live = SHELF_PLACES.filter((_, i) => !gone || !gone.has(i)); // verschrottete Regale werfen keinen Schatten
+  for (const [x, z] of live) ctx.fillRect(px(x - 1.42), pz(z - 0.42), 2.84 * SHADE_PX, 0.84 * SHADE_PX);
   ctx.filter = `blur(${Math.round(0.12 * SHADE_PX)}px)`;
   ctx.fillStyle = 'rgb(90,90,90)';
-  for (const [x, z] of SHELF_PLACES) ctx.fillRect(px(x - 1.3), pz(z - 0.33), 2.6 * SHADE_PX, 0.66 * SHADE_PX);
+  for (const [x, z] of live) ctx.fillRect(px(x - 1.3), pz(z - 0.33), 2.6 * SHADE_PX, 0.66 * SHADE_PX);
   ctx.filter = `blur(${Math.round(0.5 * SHADE_PX)}px)`;
   ctx.lineWidth = 0.9 * SHADE_PX; ctx.strokeStyle = 'rgb(150,150,150)';
   ctx.strokeRect(0, 0, c.width, c.height);
   ctx.filter = 'none'; ctx.globalCompositeOperation = 'source-over';
+  if (into) return null;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.NoColorSpace;
   t.flipY = false; // Zeile 0 = Hallenrückwand (ROOM.minZ)
@@ -533,7 +535,8 @@ export function buildWorld(scene) {
     const l = ceilingLight(); l.position.set(x, ROOM.h - 0.03, z); keep(l);
     lamps.push([x, z]);
   }
-  applyFloorShade(M.floor, floorShadeTexture(lamps));
+  const shadeTex = floorShadeTexture(lamps);
+  applyFloorShade(M.floor, shadeTex);
   // Poster
   const posters = [
     ['ERWACHEN', 'Jetzt neu!', 20, [ROOM.minX + 0.03, 2.6, 8], Math.PI / 2],
@@ -580,7 +583,9 @@ export function buildWorld(scene) {
     s.front = new THREE.Vector3(0, 0, 0.95).applyMatrix4(s.group.matrixWorld);
     s.idx = i;
     hits.push(s.hit);
-    colliders.push(boxCollider(x, z, 1.35, 0.32));
+    const col = boxCollider(x, z, 1.35, 0.32); col.shelf = i;
+    colliders.push(col);
+    s.group.userData.bakeTag = 'shelf' + i;
     static_.push(s.group);
     shelves.push(s);
   });
@@ -806,10 +811,24 @@ export function buildWorld(scene) {
   });
 
   // Statische Teile (Wände, Regalgestelle, Lampen) zu wenigen Meshes zusammenfassen: spart Draw-Calls
-  bakeStatic(static_, scene);
+  const setHidden = bakeStatic(static_, scene);
+
+  /** Verschrottete Regale ausblenden (oder nach einem Neustart wieder zeigen) und den Bodenschatten neu malen. */
+  let shadeGone = new Set();
+  function showScrapped(gone) {
+    shelves.forEach((sh, i) => {
+      const off = gone.has(i);
+      if (sh.scrapped === off) return;
+      sh.scrapped = off;
+      setHidden('shelf' + i, off);
+      sh.group.visible = !off;
+    });
+    const same = gone.size === shadeGone.size && [...gone].every((i) => shadeGone.has(i));
+    if (!same) { shadeGone = new Set(gone); floorShadeTexture(lamps, shadeGone, shadeTex.image); shadeTex.needsUpdate = true; }
+  }
 
   return {
-    hits, colliders, shelves,
+    hits, colliders, shelves, showScrapped,
     chute: { group: chute, label: chuteLabel, glow: glowMat, light: glowLight, mouth: chuteMouth, open: 0 },
     decor,
     door: { group: door, gate, label: doorLabel },

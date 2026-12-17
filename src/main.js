@@ -7,7 +7,7 @@ import {
 } from './state.js';
 import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf } from './upgrades.js';
 import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
-import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem } from './layout.js';
+import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
 import { makeHand } from './hand.js';
@@ -303,13 +303,91 @@ function rebuildViews() {
   layoutChanged();
 }
 
+// ---------- Verschrottete Regale ----------
+// Leere Regale kann man im Bau-Modus gegen eine kleine Gebühr verschrotten (Entf / X).
+// Ihre Fläche wird frei für Stationen und Förderbänder. Gespeichert je Etage in st.scrapped;
+// das Schichtende lässt sie (wie die geöffneten Packs) verschrottet.
+let scrapSet = new Set();
+let shelfMask = shelfZoneMask(scrapSet);
+/** feste Hindernisse ohne entfernte Deko und ohne verschrottete Regale */
+function staticColliders() {
+  const gone = new Set(st.removed || []);
+  return world.colliders.filter((c) => !gone.has(c.decor) && !(c.shelf != null && scrapSet.has(c.shelf)));
+}
+/** Verschrottete Regale aus dem Spielstand übernehmen (Start, neues Spiel, nach dem Verschrotten). */
+function syncScrapped() {
+  const list = (st.scrapped && st.scrapped[FLOOR]) || [];
+  scrapSet = new Set(list.filter((i) => i >= 0 && i < SHELF_PLACES.length));
+  shelfMask = shelfZoneMask(scrapSet);
+  world.showScrapped(scrapSet);
+}
+/** Gebühr fürs Verschrotten eines leeren Regals: wenig, wächst mit dem Wert der Etage. */
+const scrapCost = () => 250 * FLOORS[FLOOR].value;
+const shelfName = (i) => {
+  const [x, z] = SHELF_PLACES[i];
+  let row = SHELF_ROWS[0];
+  for (const r of SHELF_ROWS) if (Math.abs(r.z - z) < Math.abs(row.z - z)) row = r;
+  return `Regal ${row.name}${x < 0 ? 'L' : 'R'}`;
+};
+/** Leere Regale derselben Reihe und Seite, die mit Umschalt mitverschrottet werden (zusammenhängend). */
+function scrapGroup(i) {
+  const [x0, z0] = SHELF_PLACES[i];
+  const same = (k) => SHELF_PLACES[k][1] === z0 && Math.sign(SHELF_PLACES[k][0]) === Math.sign(x0);
+  const ok = (k) => same(k) && !scrapSet.has(k) && st.shelves[k] === 0;
+  const out = [i];
+  for (let k = i - 1; k >= 0 && ok(k); k--) out.push(k);
+  for (let k = i + 1; k < SHELF_PLACES.length && ok(k); k++) out.push(k);
+  return out;
+}
+function scrapShelves(i, all) {
+  if (scrapSet.has(i)) return;
+  if (st.shelves[i] > 0) { ui.toast(`${shelfName(i)} ist noch nicht leer (${fmtInt(st.shelves[i])} Packs) – nur leere Regale lassen sich verschrotten`); ui.sfx.nope(); return; }
+  let list = all ? scrapGroup(i) : [i];
+  const cost = scrapCost();
+  const afford = Math.floor(st.money / cost);
+  if (afford < 1) { ui.toast(`Zu wenig Geld: Verschrotten kostet ${fmtMoney(cost)} pro Regal`); ui.sfx.nope(); return; }
+  if (list.length > afford) list = list.slice(0, afford);
+  st.money -= cost * list.length;
+  const arr = (st.scrapped[FLOOR] = st.scrapped[FLOOR] || []);
+  for (const k of list) arr.push(k);
+  syncScrapped();
+  for (const k of list) {
+    const f = world.shelves[k].front;
+    burst(new THREE.Vector3(f.x, 1, f.z), 10, 0x9aa3ad, 2);
+  }
+  layoutChanged();
+  ui.sfx.drop();
+  ui.toast(list.length > 1 ? `${fmtInt(list.length)} leere Regale verschrottet (−${fmtMoney(cost * list.length)}) – Platz frei für Stationen und Bänder` : `${shelfName(i)} verschrottet (−${fmtMoney(cost)}) – Platz frei für Stationen und Bänder`);
+  doSave();
+}
+/** Packs dürfen nie in verschrotteten Regalen landen (z. B. beim Zurücklegen): in andere Regale umräumen. */
+function rehomeScrapped() {
+  for (const i of scrapSet) {
+    let n = st.shelves[i];
+    if (!n) continue;
+    st.shelves[i] = 0;
+    for (let k = st.shelves.length - 1; k >= 0 && n > 0; k--) {
+      if (scrapSet.has(k)) continue;
+      const room = Math.max(0, shelfCap(FLOOR, k) - st.shelves[k]);
+      const m = Math.min(room, n); st.shelves[k] += m; n -= m;
+    }
+    if (n > 0) { const k = st.shelves.findIndex((_, j) => !scrapSet.has(j)); if (k >= 0) st.shelves[k] += n; }
+  }
+}
+/** Blockiert eine Station an dieser Stelle den Weg zu Regalen mit Packs oder zur Treppe? */
+function blocksShelves(cand) {
+  const targets = [{ x: DOOR.x, z: DOOR.z + 1.2 }];
+  world.shelves.forEach((sh, i) => { if (!scrapSet.has(i) && st.shelves[i] > 0) targets.push(sh.front); });
+  return !nav.reachable(stationRect(cand, 0.05), PLAYER_START, targets);
+}
+
 /** Nach jeder Änderung am Grundriss: Kollision, Wegfindung, Hitboxen und laufende Wege neu. */
 function layoutChanged() {
   const rects = st.stations.map((s) => stationRect(s, 0.05));
   const gone = new Set(st.removed || []);
-  colliders = [...world.colliders.filter((c) => !gone.has(c.decor)), ...rects];
+  colliders = [...staticColliders(), ...rects];
   nav.rebuild(colliders);
-  hitList = world.hits.filter((h) => !(gone.has('terminal') && h === world.decor.terminal.useHit));
+  hitList = world.hits.filter((h) => !(gone.has('terminal') && h === world.decor.terminal.useHit) && !(h.userData.kind === 'shelf' && scrapSet.has(h.userData.idx)));
   for (const v of views.values()) hitList.push(...v.hits);
   for (const a of agents) {
     hitList.push(a.hit);
@@ -608,7 +686,7 @@ window.addEventListener('keydown', (e) => {
       if (e.code === 'Digit1') build.takeFromStorage('table');
       if (e.code === 'Digit2') build.takeFromStorage('grading');
       if (e.code === 'Digit3') build.takeFromStorage('collector');
-      if (e.code === 'Delete' || e.code === 'KeyX') build.remove();
+      if (e.code === 'Delete' || e.code === 'KeyX') build.remove(e.shiftKey);
     }
   }
   keys.add(e.code);
@@ -673,6 +751,13 @@ const CHEATS = [
     ['Etage bis auf 50 Packs leeren', () => {
       const n = packsFromShelves(Math.max(0, floorLeft(st, FLOOR) - 50));
       st.stats.opened += n;
+    }],
+    ['Vordere 3 Regalreihen leeren (zum Verschrotten)', () => {
+      const line = (k) => SHELF_PLACES[k][1];
+      const zs = [...new Set(SHELF_PLACES.map((p) => p[1]))].sort((a, b) => b - a).slice(0, 3);
+      let want = 0;
+      st.shelves.forEach((v, k) => { if (zs.includes(line(k))) want += v; });
+      st.stats.opened += packsFromShelves(want);
     }],
   ]],
   ['Werkzeuge', [
@@ -789,7 +874,7 @@ function toggleMenu(force) {
 function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
-  st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); rebuildViews();
+  st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
   ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
 }
@@ -840,7 +925,7 @@ function ensureStations() {
   if (added) { layoutChanged(); fillNewStation(); }
 }
 function freeSpot(type) {
-  const ok = (c) => !placementProblem({ type, ...c }, st.stations, null, st.removed || []);
+  const ok = (c) => !placementProblem({ type, ...c }, st.stations, null, st.removed || []); // automatisch nur vorne, nie zwischen Regale
   for (const c of AUTO_SPOTS[type]) if (ok(c)) return c;
   for (let z = 22; z >= 2; z -= 1) for (let x = 0; x <= 26; x += 1) for (const sx of [-1, 1]) {
     const c = { x: sx * x, z, rot: 0 };
@@ -1795,7 +1880,8 @@ belts = createBelts({
   quiet: () => quiet,
   toast: ui.toast,
   // feste Hindernisse für Bänder: Regale, Schacht, Wände, nicht entfernte Deko
-  staticRects: () => { const gone = new Set(st.removed || []); return world.colliders.filter((c) => !gone.has(c.decor)); },
+  staticRects: staticColliders,
+  shelfFree: (x, z) => scrapSet.size > 0 && maskFree(shelfMask, x, z, true), // Fläche verschrotteter Regale + Mittelgang
   // Karten fallen am Anschluss ins Rohr
   cashIn: (n, v, b, port) => {
     cashIn(n, v, false, true);
@@ -1827,6 +1913,11 @@ const build = createBuildMode({
   },
   decorHits: () => Object.values(world.decor).filter((d) => !(st.removed || []).includes(d.id)).flatMap((d) => d.hits),
   decorName,
+  shelfHits: () => world.shelves.filter((sh, i) => !scrapSet.has(i)).map((sh) => sh.hit),
+  shelfInfo: (i) => ({ name: shelfName(i), left: st.shelves[i], cost: scrapCost(), group: scrapGroup(i).length }),
+  scrapShelves,
+  shelfMask: () => shelfMask,
+  blocksShelves,
   removeStation: (sid) => { const s = stationById(sid); if (s) removeStation(s); },
   removeDecor,
   scene, camera,
@@ -1846,6 +1937,7 @@ const build = createBuildMode({
 
 // ---------- Spiel-Update ----------
 function simulate(dt) {
+  if (scrapSet.size) rehomeScrapped();
   // Öffnungen des Spielers (in der Hand)
   for (let i = st.inProgress.length - 1; i >= 0; i--) {
     const e = st.inProgress[i];
@@ -2028,6 +2120,7 @@ function catchUp(seconds) {
 
 // ---------- Start ----------
 applyRemoved();
+syncScrapped();
 rebuildViews();
 quiet = true;
 ensureStations();
@@ -2142,4 +2235,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };
+window.__tcg = { belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

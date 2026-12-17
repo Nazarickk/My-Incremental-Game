@@ -225,6 +225,7 @@ export function newState() {
     binder: {}, // Sammelalbum: Album-Platz → { foil, v } (selbst eingelegt)
     keepNew: true, // fürs Album fehlende Karten beim Einwerfen zurückhalten
     removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
+    scrapped: {}, // Etage -> Nummern verschrotteter (leerer) Regale; bleibt auch beim Schichtende
     belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)
     nextBelt: 0,
     cardSet: CARD_SET, // welches Kartenset die Karten-IDs meinen
@@ -296,6 +297,7 @@ function migrate(data) {
     ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
     : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
   st.removed = st.removed || [];
+  st.scrapped = st.scrapped && typeof st.scrapped === 'object' ? st.scrapped : {};
   st.belts = st.belts || [];
   st.nextBelt = st.nextBelt || 0;
   // Schacht-Helfer gibt es nicht mehr (Karten laufen jetzt über Förderbänder): Geld für das Upgrade zurück

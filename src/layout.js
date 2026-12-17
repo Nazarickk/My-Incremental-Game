@@ -154,11 +154,71 @@ export const RESERVED = [
   ...DECOR.plants.map(([x, z], i) => ({ ...boxRect(x, z, 0.4, 0.4), id: `plant${i}` })),
 ];
 
-/** Grund, warum eine Station hier nicht stehen darf, oder null. */
-export function placementProblem(cand, stations, ignoreId, removed = []) {
+// ---------- Verschrottete Regale: Platz im Regalbereich ----------
+// Leere Regale kann man im Bau-Modus verschrotten. Ihr Platz (Regal + halber Gang davor) wird frei.
+// Noch stehende Regale behalten ihre Fläche und 1 m Gang davor, der Mittelgang bleibt immer frei.
+const HALF_PITCH = 2.65 / 2;
+const ACCESS = 1.0; // Gang vor einem stehenden Regal, der frei bleiben muss
+const AISLE_HALF = 3.2; // Mittelgang zur Treppe (reicht etwas über die Regalkanten, damit Bänder nahtlos herauskommen)
+/** Fläche, die ein verschrottetes Regal freigibt. */
+export function shelfTile(i) {
+  const [x, z, ry] = SHELF_PLACES[i];
+  const f = ry === 0 ? 1 : -1; // Vorderseite zeigt nach +z (0) oder -z (π)
+  const back = z - f * (SHELF_D / 2 + 0.02), front = z + f * (SHELF_D / 2 + 1.55);
+  return { minX: x - HALF_PITCH, maxX: x + HALF_PITCH, minZ: Math.min(back, front), maxZ: Math.max(back, front) };
+}
+/** Fläche, die ein stehendes Regal braucht (Regal + Zugang davor). */
+export function shelfKeepout(i) {
+  const [x, z, ry] = SHELF_PLACES[i];
+  const f = ry === 0 ? 1 : -1;
+  const back = z - f * (SHELF_D / 2 + 0.05), front = z + f * (SHELF_D / 2 + ACCESS);
+  return { minX: x - SHELF_W / 2 - 0.05, maxX: x + SHELF_W / 2 + 0.05, minZ: Math.min(back, front), maxZ: Math.max(back, front) };
+}
+
+const MASK = 0.25;
+const MW = Math.ceil((ROOM.maxX - ROOM.minX) / MASK);
+const MH = Math.max(1, Math.ceil((SHELF_ZONE_FRONT - ROOM.minZ) / MASK));
+/**
+ * Raster (0,25 m) über den Regalbereich: 1 = dort darf gebaut werden (verschrottet, kein Gang, kein Regal),
+ * 2 = nur Förderbänder (Mittelgang: Bänder sind begehbar, so kommen sie aus den Regalgängen heraus).
+ * Wird nach jedem Verschrotten neu berechnet. Ohne verschrottete Regale ist alles gesperrt.
+ */
+export function shelfZoneMask(scrapped) {
+  const m = new Uint8Array(MW * MH);
+  if (!scrapped || !scrapped.size) return m;
+  const stamp = (r, v) => {
+    const i0 = Math.max(0, Math.ceil((r.minX - ROOM.minX) / MASK - 0.5)), i1 = Math.min(MW - 1, Math.floor((r.maxX - ROOM.minX) / MASK - 0.5));
+    const j0 = Math.max(0, Math.ceil((r.minZ - ROOM.minZ) / MASK - 0.5)), j1 = Math.min(MH - 1, Math.floor((r.maxZ - ROOM.minZ) / MASK - 0.5));
+    for (let j = j0; j <= j1; j++) m.fill(v, j * MW + i0, j * MW + i1 + 1);
+  };
+  for (const i of scrapped) stamp(shelfTile(i), 1);
+  for (let i = 0; i < SHELF_PLACES.length; i++) if (!scrapped.has(i)) stamp(shelfKeepout(i), 0);
+  stamp({ minX: -AISLE_HALF, maxX: AISLE_HALF, minZ: ROOM.minZ, maxZ: SHELF_ZONE_FRONT }, 2);
+  stamp(boxRect(DOOR.x, DOOR.z + 1.5, 2.2, 1.6), 0);
+  return m;
+}
+/** Liegt der Punkt im Regalbereich auf freigegebener Fläche? belt = auch Mittelgang (nur für Förderbänder). */
+export function maskFree(mask, x, z, belt = false) {
+  if (!mask) return false;
+  const i = Math.floor((x - ROOM.minX) / MASK), j = Math.floor((z - ROOM.minZ) / MASK);
+  if (i < 0 || j < 0 || i >= MW || j >= MH) return false;
+  const v = mask[j * MW + i];
+  return v === 1 || (belt && v === 2);
+}
+/** Rechteck vollständig auf freigegebener Fläche (nur der Teil im Regalbereich zählt)? */
+function rectInMask(mask, r) {
+  const z1 = Math.min(r.maxZ, SHELF_ZONE_FRONT);
+  for (let z = r.minZ + MASK / 2; z < z1; z += MASK / 2) for (let x = r.minX + MASK / 2; x < r.maxX; x += MASK / 2) if (!maskFree(mask, x, z)) return false;
+  return true;
+}
+
+/** Grund, warum eine Station hier nicht stehen darf, oder null. mask = shelfZoneMask der verschrotteten Regale. */
+export function placementProblem(cand, stations, ignoreId, removed = [], mask = null) {
   const ring = stationRect(cand, 1.0); // Platz für Helfer rundherum
   if (ring.minX < ROOM.minX || ring.maxX > ROOM.maxX || ring.minZ < ROOM.minZ || ring.maxZ > ROOM.maxZ) return 'zu nah an der Wand';
-  if (ring.minZ < SHELF_ZONE_FRONT) return 'Regalgänge müssen frei bleiben';
+  if (ring.minZ < SHELF_ZONE_FRONT && !rectInMask(mask, ring)) {
+    return mask && mask.includes(1) ? 'zu nah an Regalen oder am Mittelgang' : 'Regalgänge müssen frei bleiben – leere Regale kannst du verschrotten (Entf)';
+  }
   for (const z of RESERVED) if ((!z.id || !removed.includes(z.id)) && rectsOverlap(ring, z)) return 'Platz ist reserviert';
   for (const o of stations) {
     if (o.id === ignoreId) continue;

@@ -135,7 +135,8 @@ export function createBelts(o) {
     portOwner.clear();
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const z = ROOM.minZ + (j + 0.5) * CELL;
-      if (i === 0 || j === 0 || i === W - 1 || j === H - 1 || z < SHELF_ZONE_FRONT) blocked[j * W + i] = 1;
+      // Im Regalbereich nur dort, wo verschrottete Regale Platz gemacht haben
+      if (i === 0 || j === 0 || i === W - 1 || j === H - 1 || (z < SHELF_ZONE_FRONT && !(o.shelfFree && o.shelfFree(ROOM.minX + (i + 0.5) * CELL, z)))) blocked[j * W + i] = 1;
     }
     const block = (r, m) => {
       const i0 = Math.max(0, Math.floor((r.minX - m - ROOM.minX) / CELL)), i1 = Math.min(W - 1, Math.floor((r.maxX + m - ROOM.minX) / CELL));

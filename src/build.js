@@ -1,7 +1,7 @@
 // Bau-Modus [B]: Stationen aufnehmen, verschieben, drehen und neue aus dem Lager aufstellen.
 // Dazu Förderbänder [F]: von einer Station zur Grading-Station oder zu einem der 6 Anschlüsse am Fallrohr.
 import * as THREE from 'three';
-import { STATION_TYPES, placementProblem, stationRect } from './layout.js';
+import { STATION_TYPES, SHELF_ZONE_FRONT, placementProblem, stationRect } from './layout.js';
 import { createGhost } from './world.js';
 
 const SNAP = 0.5;
@@ -29,6 +29,7 @@ export function createBuildMode(o) {
     lookSid: null,
     lookDecor: null,
     lookBid: null,
+    lookShelf: null, // Regal-Nummer (leere Regale lassen sich verschrotten)
     belt: null, // { from: { kind: 'out', sid } } während ein Band gelegt wird
     plan: null,
   };
@@ -54,6 +55,7 @@ export function createBuildMode(o) {
     belts.ghost.hide();
     m.held = null;
     m.cand = null;
+    m.reachKey = '';
     hideGhosts();
   };
 
@@ -83,10 +85,12 @@ export function createBuildMode(o) {
     ray.far = m.belt ? 16 : 8;
     const hits = [...o.decorHits(), ...belts.hits(), o.chuteHit];
     for (const v of o.views.values()) hits.push(...v.hits);
+    if (!m.belt) hits.push(...o.shelfHits());
     const h = ray.intersectObjects(hits, false)[0];
-    const none = { sid: null, decor: null, bid: null, port: null, chute: false };
+    const none = { sid: null, decor: null, bid: null, port: null, chute: false, shelf: null };
     if (!h) return none;
     const d = h.object.userData;
+    if (d.kind === 'shelf') return { ...none, shelf: d.idx };
     if (d.kind === 'decor') return { ...none, decor: d.id };
     if (d.kind === 'belt') return { ...none, bid: d.bid };
     if (d.kind === 'chutePort') return { ...none, port: d.port, chute: true };
@@ -182,7 +186,7 @@ export function createBuildMode(o) {
     belts.ghost.hide();
     if (!m.held) {
       const t = lookTarget();
-      m.lookSid = t.sid; m.lookDecor = t.decor; m.lookBid = t.bid;
+      m.lookSid = t.sid; m.lookDecor = t.decor; m.lookBid = t.bid; m.lookShelf = t.shelf;
       const s = m.lookSid != null ? o.stationById(m.lookSid) : null;
       if (s) {
         const free = belts.freeOuts(s.id).length;
@@ -197,11 +201,23 @@ export function createBuildMode(o) {
         return `Fallrohr-Anschluss ${t.port + 1}: ${b ? 'belegt' : 'frei'} · ${belts.freePorts()} von 6 frei`;
       }
       if (m.lookDecor) return `Entf / X: ${o.decorName(m.lookDecor)} entfernen`;
-      return 'Schau auf eine Station (versetzen, F: Förderband) oder auf Deko zum Entfernen';
+      if (m.lookShelf != null) {
+        const i = o.shelfInfo(m.lookShelf);
+        if (i.left > 0) return `${i.name}: noch ${i.left.toLocaleString('de-DE')} Packs – nur leere Regale lassen sich verschrotten`;
+        const more = i.group > 1 ? ` · Umschalt + Entf: alle ${i.group} leeren Regale dieser Reihe (${o.money(i.cost * i.group)})` : '';
+        return `Entf / X: leeres ${i.name} verschrotten (${o.money(i.cost)}) – Platz für Stationen${more}`;
+      }
+      return 'Schau auf eine Station (versetzen, F: Förderband), auf Deko oder ein leeres Regal zum Entfernen';
     }
     const { x, z } = floorTarget();
     const cand = { type: m.held.type, x, z, rot: m.held.rot };
-    let problem = placementProblem(cand, st.stations, m.held.sid, st.removed || []);
+    let problem = placementProblem(cand, st.stations, m.held.sid, st.removed || [], o.shelfMask());
+    // Zwischen den Regalen: Weg zu Regalen mit Packs und zur Treppe muss frei bleiben (nur bei neuer Position prüfen)
+    if (!problem && stationRect(cand, 1.0).minZ < SHELF_ZONE_FRONT) {
+      const key = `${cand.type},${x},${z},${cand.rot},${m.held.sid}`;
+      if (key !== m.reachKey) { m.reachKey = key; m.reachBad = o.blocksShelves(cand); }
+      if (m.reachBad) problem = 'versperrt den Weg zu Regalen mit Packs';
+    }
     const p = o.getPlayer();
     const r = stationRect(cand, 0.35);
     if (!problem && p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ) problem = 'du stehst im Weg';
@@ -215,11 +231,12 @@ export function createBuildMode(o) {
     return problem ? `Hier nicht: ${problem}` : 'Klick: hier abstellen · R drehen · Q abbrechen';
   };
 
-  m.hasTarget = () => !!m.held || !!m.belt || m.lookSid != null || !!m.lookDecor || m.lookBid != null;
+  m.hasTarget = () => !!m.held || !!m.belt || m.lookSid != null || !!m.lookDecor || m.lookBid != null || m.lookShelf != null;
 
-  /** Entf / X: Station abbauen oder Deko entfernen. */
-  m.remove = () => {
+  /** Entf / X: Station abbauen, Deko entfernen oder leeres Regal verschrotten (Umschalt: ganze leere Reihe). */
+  m.remove = (all = false) => {
     if (m.held || m.belt) return;
+    if (m.lookShelf != null) { o.scrapShelves(m.lookShelf, all); m.lookShelf = null; m.reachKey = ''; return; }
     if (m.lookBid != null) { o.removeBelt(m.lookBid); m.lookBid = null; }
     else if (m.lookSid != null) { o.removeStation(m.lookSid); m.lookSid = null; }
     else if (m.lookDecor) { o.removeDecor(m.lookDecor); m.lookDecor = null; }
@@ -257,6 +274,7 @@ export function createBuildMode(o) {
     }
     m.held = null;
     m.cand = null;
+    m.reachKey = '';
     hideGhosts();
   };
 
@@ -264,7 +282,7 @@ export function createBuildMode(o) {
   m.hud = () => {
     const st = o.getState();
     if (m.belt) return ['BAU-MODUS · FÖRDERBAND', 'aufs Ziel schauen', 'Klick: bauen', 'Q / Rechtsklick abbrechen', `${belts.freePorts()}/6 Anschlüsse am Rohr frei`].join(' · ');
-    const parts = ['BAU-MODUS', 'Klick: aufnehmen / abstellen', 'F Förderband', 'R drehen', 'Entf / X abbauen', 'Q / Rechtsklick abbrechen'];
+    const parts = ['BAU-MODUS', 'Klick: aufnehmen / abstellen', 'F Förderband', 'R drehen', 'Entf / X abbauen · leere Regale verschrotten', 'Q / Rechtsklick abbrechen'];
     if (st.storage.table) parts.push(`1: Tisch aus dem Lager (${st.storage.table})`);
     if (st.storage.grading) parts.push(`2: Grading aus dem Lager (${st.storage.grading})`);
     if (st.storage.collector) parts.push(`3: Sammelstation aus dem Lager (${st.storage.collector})`);

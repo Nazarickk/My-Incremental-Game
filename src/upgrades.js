@@ -136,6 +136,8 @@ export const UPGRADES = [
     next: (s, n) => `→ +${pct(n.bulk * Math.log2(1 + 1000 / 15), 0)}` },
   { id: 'sammler', cat: 'schacht', name: 'Sammlerbörse', base: 5000, factor: 1.95, max: 15, req: { opened: 3000 },
     desc: (s) => `Rares, Mythics und Special Arts ${x(s.rareMult)}`, next: (s, n) => `→ ${x(n.rareMult)}` },
+  { id: 'sammelmappe', cat: 'schacht', key: true, name: 'Unikate zurückhalten', base: 3000, req: { opened: 500 },
+    desc: () => 'Beim Einwerfen und Graden bleibt je 1 Stück jeder Karte zurück, die im Album noch fehlt, statt alles zu verkaufen. Nach dem Kauf im Inventar [I] an- und ausschaltbar.', next: () => '' },
   { id: 'auktion', cat: 'schacht', key: true, name: 'Auktionshaus', base: 2000000, req: { up: ['sammler', 8], floor: 1 },
     desc: () => 'Mythics und Special Arts werden versteigert statt verramscht: Wert ×2.', next: () => '' },
   { id: 'saugroboter', cat: 'schacht', key: true, name: 'Saugroboter', base: 5000000, req: { floor: 1 },
@@ -266,8 +268,17 @@ export function nextMilestone(u, lvl) {
 
 const ms = (lvl, every) => 2 ** Math.floor(lvl / every);
 
-/** Aus den gekauften Stufen alle Spielwerte berechnen. */
+// Dauerhafte Boni (Erfahrung und Dauerhafte Upgrades aus shift.js), von main.js gesetzt
+let boost = null;
+export function setBoost(fn) { boost = fn; }
+
+/** Aus den gekauften Stufen alle Spielwerte berechnen (inklusive dauerhafter Boni). */
 export function derive(levels) {
+  const s = baseDerive(levels);
+  return boost ? boost(s) : s;
+}
+
+function baseDerive(levels) {
   const L = (id) => levels[id] || 0;
   const hands = L('beidhaendig') ? 2 + L('extrahand') : 1;
   // Handarbeit-Upgrades der oberen Etagen

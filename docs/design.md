@@ -34,7 +34,7 @@ Es gibt eine Hauptwährung (Geld) und zwei Nebenressourcen, die erst später wic
 | --- | --- | --- |
 | Geld | Kartenwert × Grading-Note, beim Einwurf in den Schacht | Upgrades, neue Booster-Sorten |
 | Sammlungspunkte | Erste Kopie jeder Karte | Set-Boni (Set komplett = dauerhafter Multiplikator) |
-| Erfahrung | Schichtende (siehe Prestige) | Talentbaum |
+| Erfahrung | Schichtende (siehe Prestige) | Dauerhafte Upgrades |
 
 Jeder Booster hat 15 Karten. Die Seltenheit bestimmt den Grundwert, ein Zufallsfaktor von 0,8 bis 1,5 sorgt für Schwankung.
 
@@ -94,7 +94,7 @@ Jede der vier Stationen wird einzeln automatisiert, so wird aus dem Klickspiel n
 
 ### Laden selbst einrichten
 
-Jede Etage ist eine große Halle: hinten stehen die Regale in langen Reihen mit Gängen dazwischen, vorne ist freie Fläche. Der Schacht ist fest in eine Seitenwand eingebaut, weit weg von den Tischen, damit die Wege zählen. Öffnungstische und Grading-Stationen stellt der Spieler selbst auf: im Bau-Modus aufnehmen, verschieben, drehen. Weitere Stationen kauft er im Reiter „Einrichtung“; sie landen im Lager, bis er ihnen einen Platz gibt. Die Regalgänge müssen frei bleiben.
+Jede Etage ist eine große Halle: hinten stehen die Regale in langen Reihen mit Gängen dazwischen, vorne ist freie Fläche. Der Schacht ist fest in eine Seitenwand eingebaut, weit weg von den Tischen, damit die Wege zählen. Öffnungstische und Grading-Stationen stellt der Spieler selbst auf: im Bau-Modus aufnehmen, verschieben, drehen. Weitere Stationen kauft er im Reiter „Einrichtung“; sie landen im Lager, bis er ihnen einen Platz gibt. Die Regalgänge müssen frei bleiben. **Leere Regale verschrotten:** Ein leeres Booster-Regal lässt sich im Bau-Modus gegen eine kleine Gebühr verschrotten (Entf / X; Umschalt + Entf nimmt alle zusammenhängenden leeren Regale derselben Reihe). Die Gebühr ist 250 $ × Wert-Faktor der Etage (Erdgeschoss 250 $, Dachboden 62.500 $). Die Fläche des Regals und der halbe Gang davor werden frei: Dort dürfen Stationen stehen, solange sie 1 m Abstand zu noch stehenden Regalen (2 m vor deren Front) und zum Mittelgang halten und keinen Weg zu Regalen mit Packs oder zur Treppe versperren. Förderbänder dürfen zusätzlich durch den Mittelgang laufen, damit sie aus den Regalgängen herauskommen. Verschrottete Regale bleiben je Etage gespeichert, auch über das Schichtende hinweg (wie die geöffneten Packs). Mehr freie Fläche zu kaufen gibt es bewusst nicht.
 
 Jeder Helfer gehört zu einer Station. Öffner arbeiten für einen Tisch, Regal-Roboter für eine Sammelstation, Graderinnen für eine Grading-Station. Ein Tisch hat 5 Plätze für Öffner, eine Grading-Station 4 für Graderinnen. Zugewiesen wird im Reiter „Personal“ oder per Klick auf den Helfer im Laden. Wer keinen Platz hat, wartet in der Pausenecke. Die Helfer finden ihren Weg selbst um alle Stationen herum, so wird das Layout selbst zur Optimierung: kurze Wege zwischen Regal und Tisch bringen mehr Durchsatz.
 
@@ -108,14 +108,29 @@ Die Stationen bilden eine Kette: ist eine zu langsam, staut es sich davor. Der S
 
 Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt kurzzeitig einen Bonus, den Roboter und NPCs nicht bekommen.
 
-## Prestige-Idee: Schichtende
+## Prestige: Schichtende
 
-Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Geld und Upgrades werden zurückgesetzt, aber geöffnete Packs bleiben geöffnet: der Laden wird mit jeder Schicht leerer, kein Fortschritt zum Ziel geht verloren.
+Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Geld und Upgrades werden zurückgesetzt, aber geöffnete Packs bleiben geöffnet: der Laden wird mit jeder Schicht leerer, kein Fortschritt zum Ziel geht verloren. Eingebaut in `src/shift.js` (Logik) und `src/shiftui.js` (Menü), geöffnet mit **P** oder im Upgrade-Menü über „🌙 Schichtende“.
 
-- **Belohnung:** Erfahrungspunkte, berechnet aus den in dieser Schicht geöffneten Packs (zum Beispiel Wurzel aus Packs / 1 Mio.).
-- **Erfahrung** gibt jeweils +2 % auf Kartenwert und Öffnungstempo und wird in einem eigenen Talentbaum ausgegeben.
-- **Talentbaum:** Startgeld, erster NPC-Helfer von Anfang an, freigeschaltete Stockwerke bleiben offen, höhere Mythic-Chance.
-- **Was immer bleibt:** geöffnete Packs, freigeschaltete Stockwerke und die Sammlung (Set-Boni).
+- **Kleines Extra-Menü** mit zwei Punkten: „Schicht beenden“ und „Dauerhafte Upgrades“.
+- **Belohnung:** Erfahrung insgesamt = Wurzel aus (insgesamt verdientem Geld / 1.000), abzüglich der Erfahrung, die man schon bekommen hat. 400.000 $ ergeben 20 Erfahrung, 5 Mio. $ (ein leeres Erdgeschoss) etwa 70.
+- **Erfahrung** gibt je Punkt dauerhaft +2 % auf Kartenwert und Tempo (Aufreißen, mechanische Hand, Helfer), auch nachdem man sie ausgegeben hat.
+- **Weg beim Schichtende:** Geld, gekaufte Upgrades und Einrichtung, Stationen, Förderbänder, Helfer, Karten in Hand, Tasche und an Stationen. Ungeöffnete Packs in der Hand oder an den Stationen gehen zurück ins Regal.
+- **Bleibt immer:** geöffnete Packs, freigeschaltete Etagen (man arbeitet auf der Etage weiter, auf der man steht), Sammelalbum und Inventar, Statistik, Erfahrung und Dauerhafte Upgrades.
+- **Dauerhafte Upgrades** (Kosten in Erfahrung):
+
+| Upgrade | Wirkung je Stufe | Stufen |
+| --- | --- | --- |
+| Kennerblick | Kartenwert ×1,2 | 25 |
+| Routine | Aufreißen, Greifen, Graden, Helfer ×1,15 schneller | 25 |
+| Trinkgeld vom Chef | Startgeld 300 $ ×6 je Stufe, mal Kartenwert der höchsten Etage | 8 |
+| Eigene Werkzeugkiste | behält Staubsauger, dann mechanische Hand, dann Automatik-Hand | 3 |
+| Stammpersonal | Grading-Tisch und je 1 Regal-Roboter und NPC-Öffner mehr von Anfang an | 4 |
+| Gutes Gedächtnis | 10 % der Upgrade-Stufen bleiben (ohne Einrichtung) | 5 |
+| Glückspilz | Mythic-Chance +5 %, Special Art +10 % | 10 |
+| Schnelle Auffassung | +20 % Erfahrung | 10 |
+
+Ein Hinweis erscheint einmal pro Schicht, sobald das Schichtende mindestens so viel neue Erfahrung bringt wie man schon hat (mindestens 10). Dev-Cheats: „+25 Erfahrung“, „+1.000 Erfahrung“, „Dauerhafte Upgrades zurücksetzen“, „Schichtende-Menü öffnen“.
 
 ## Offene Fragen und nächste Schritte
 

@@ -5,9 +5,11 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf } from './upgrades.js';
-import { buildWorld, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
-import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem } from './layout.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf, byId, setBoost } from './upgrades.js';
+import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
+import * as shiftUi from './shiftui.js';
+import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
+import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
 import { makeHand } from './hand.js';
@@ -23,13 +25,25 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as ui from './ui.js';
 import * as hype from './hype.js';
+import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages } from './cards.js';
 import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// Grafikstufe vor dem Renderer lesen: Kantenglättung lässt sich nur beim Anlegen festlegen.
+const GFX_ORDER = ['high', 'mid', 'low', 'min'];
+let gfxTier = 'high', gfxAuto = true;
+try {
+  const v = localStorage.getItem('tcg-gfx'), mode = localStorage.getItem('tcg-gfx-mode');
+  if (GFX_ORDER.includes(v)) gfxTier = v;
+  // Im Playtester-Fenster (F12) teilt sich das Spiel den Rechner mit dem Playtester: ohne gespeicherte Wahl mit „Mittel“ beginnen
+  else if (window.tcgEmbed) gfxTier = 'mid';
+  // ältere Spielstände kannten nur „high“ (Standard) und „low“ (von Hand gewählt)
+  gfxAuto = mode ? mode === 'auto' : v !== 'low';
+} catch (e) { /* egal */ }
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: gfxTier === 'high' || gfxTier === 'mid', powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Filmischer Look: weiche Schatten, Tone-Mapping, Spiegelungen über eine Raum-Umgebung
@@ -43,6 +57,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdfe9f0);
 // leichter Dunst, damit die 80 m lange Halle Tiefe bekommt
 scene.fog = new THREE.Fog(0xd9dfe3, 32, 88);
+const BG_HIGH = scene.background.clone();
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -67,13 +82,22 @@ scene.add(sun.target);
 // zwei schwache Fülllichter, die mit dem Spieler mitgehen, damit Gesichter und Regale nicht absaufen
 const fillA = new THREE.PointLight(0xffe6c4, 3, 12, 1.6); scene.add(fillA);
 const fillB = new THREE.PointLight(0xdbeaff, 2.5, 12, 1.6); scene.add(fillB);
-// Grafikstufen: „Hoch“ = scharfe, weite Echtzeitschatten + Umgebungsverdeckung, „Schnell“ =
-// keine Echtzeitschatten, kein AO, einfache Pixeldichte. Das gebackene Bodenlicht (Lichtkegel, Kontaktschatten) gibt es immer.
+// Grafikstufen (Taste G schaltet durch, „Auto“ senkt die Stufe selbst, wenn das Spiel ruckelt):
+// „Hoch“ = scharfe, weite Echtzeitschatten + Umgebungsverdeckung (AO),
+// „Mittel“ = kleinere Schattenkarte, kein AO, etwas geringere Sichtweite,
+// „Schnell“ = keine Echtzeitschatten, einfache Pixeldichte, Sichtweite 46 m (dahinter Dunst),
+// „Sparsam“ = wie Schnell, dazu geringere Auflösung, ohne Fülllichter, Sichtweite 32 m.
+// Hinter dem Dunst wird nichts gezeichnet (camera.far), dadurch fallen ferne Regalbereiche ganz weg.
+// lod = ab dieser Entfernung (m) zeigen Regale eine vereinfachte Pack-Reihe pro Ebene statt einzelner Stapel.
+// bump = Relief-Texturen (Fliesenfugen, Holzmaserung). Kosten auf großen Flächen (Boden, Wände, Decke) viel Pixel-Rechenzeit.
+// Das gebackene Bodenlicht (Lichtkegel, Kontaktschatten) gibt es in jeder Stufe.
 const GFX = {
-  high: { map: 4096, half: 22, snap: 2, radius: 3, pixel: 2, ao: true },
-  low: { map: 0, half: 13, snap: 3, radius: 1, pixel: 1, ao: false },
+  high: { name: 'Hoch', desc: 'scharfe Schatten, Umgebungsverdeckung', map: 4096, half: 22, snap: 2, radius: 3, pixel: 2, ao: true, fog: [32, 88], every: 4, fill: true, lod: 16, bump: true },
+  mid: { name: 'Mittel', desc: 'weiche Schatten, ohne Umgebungsverdeckung', map: 2048, half: 16, snap: 2, radius: 2, pixel: 1.25, ao: false, fog: [26, 66], every: 10, fill: true, lod: 12, bump: true },
+  low: { name: 'Schnell', desc: 'ohne Echtzeitschatten, kürzere Sichtweite', map: 0, half: 13, snap: 3, radius: 1, pixel: 1, ao: false, fog: [18, 46], every: 6, fill: true, lod: 9, bump: false },
+  min: { name: 'Sparsam', desc: 'geringere Auflösung, kurze Sichtweite', map: 0, half: 13, snap: 3, radius: 1, pixel: 0.7, ao: false, fog: [12, 32], every: 6, fill: false, lod: 6, bump: false },
 };
-let gfx = GFX.high;
+let gfx = GFX[gfxTier];
 let lastSnap = '';
 function followLights(p) {
   // in festen Schritten nachziehen, damit die Schatten nicht flimmern
@@ -86,29 +110,58 @@ function followLights(p) {
   if (key !== lastSnap) { lastSnap = key; renderer.shadowMap.needsUpdate = true; }
 }
 function applyGfx() {
-  gfx = hiQuality ? GFX.high : GFX.low;
+  gfx = GFX[gfxTier];
+  hiQuality = gfx.ao;
+  scene.fog.near = gfx.fog[0]; scene.fog.far = gfx.fog[1];
+  camera.far = gfx.fog[1] + 3;
+  camera.updateProjectionMatrix();
+  // Hinter der Sichtweite sieht man den Hintergrund: in Dunstfarbe, damit kein Rand auffällt
+  scene.background = gfxTier === 'high' ? BG_HIGH : scene.fog.color;
+  fillA.visible = fillB.visible = gfx.fill;
   const sc = sun.shadow;
   sun.castShadow = gfx.map > 0; // „Schnell“: keine Echtzeitschatten (nur gebackene Boden- und Figurenschatten)
   if (gfx.map && sc.mapSize.x !== gfx.map) { sc.mapSize.set(gfx.map, gfx.map); sc.map?.dispose(); sc.map = null; }
+  if (!gfx.map && sc.map) { sc.map.dispose(); sc.map = null; } // Speicher freigeben
   sc.camera.left = -gfx.half; sc.camera.right = gfx.half;
   sc.camera.top = gfx.half; sc.camera.bottom = -gfx.half;
   sc.camera.near = 2; sc.camera.far = 40;
   sc.camera.updateProjectionMatrix();
   sc.radius = gfx.radius;
   lastSnap = '';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, gfx.pixel));
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(gfx.pixel >= 1 ? Math.min(dpr, gfx.pixel) : Math.min(dpr, 1) * gfx.pixel);
   renderer.shadowMap.needsUpdate = true;
+  setBumps(gfx.bump);
+}
+let bumpsOn = true, worldBuilt = false;
+/** Relief-Texturen aller Materialien an- oder abschalten (Original merkt sich das Material selbst). */
+function setBumps(on) {
+  if (on === bumpsOn || !worldBuilt) return;
+  bumpsOn = on;
+  const done = new Set();
+  scene.traverse((o) => {
+    if (!o.material) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (done.has(m)) continue;
+      done.add(m);
+      if (!on && m.bumpMap) { m.userData.bumpMap = m.bumpMap; m.bumpMap = null; m.needsUpdate = true; }
+      else if (on && m.userData.bumpMap) { m.bumpMap = m.userData.bumpMap; m.userData.bumpMap = null; m.needsUpdate = true; }
+    }
+  });
 }
 
 // Nachbearbeitung: Umgebungsverdeckung (dunkle Ecken, Kontaktschatten) für einen realistischeren Look.
-// Mit [G] umschaltbar, falls der Rechner zu langsam ist.
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, 1, 1);
-gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
-gtao.blendIntensity = 0.9;
-// Schilder (Sprites) und Glas sollen keine AO-Flecken bekommen: beim Normalen-Rendern ausblenden
-{
+// Nur in der Stufe „Hoch“. Wird erst angelegt, wenn sie gebraucht wird: Die Render-Ziele (Kantenglättung,
+// Normalen, AO) kosten sonst auch in den schnellen Stufen Speicher und Zeit beim Start.
+let composer = null;
+function ensureComposer() {
+  if (composer) return composer;
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  composer.addPass(new RenderPass(scene, camera));
+  const gtao = new GTAOPass(scene, camera, 1, 1);
+  gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
+  gtao.blendIntensity = 0.9;
+  // Schilder (Sprites) und Glas sollen keine AO-Flecken bekommen: beim Normalen-Rendern ausblenden
   const orig = gtao._overrideVisibility.bind(gtao);
   gtao._overrideVisibility = function () {
     orig();
@@ -116,18 +169,23 @@ gtao.blendIntensity = 0.9;
       if ((o.isSprite || o.userData.noAO) && o.visible) { o.visible = false; this._visibilityCache.push(o); }
     });
   };
+  composer.addPass(gtao);
+  composer.addPass(new OutputPass());
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(window.innerWidth, window.innerHeight);
+  return composer;
 }
-composer.addPass(gtao);
-composer.addPass(new OutputPass());
-let hiQuality = true;
-try { hiQuality = localStorage.getItem('tcg-gfx') !== 'low'; } catch (e) { /* egal */ }
+let hiQuality = gfx.ao;
 applyGfx();
 
+let lastSize = '';
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  const key = w + 'x' + h + '@' + renderer.getPixelRatio();
+  if (key === lastSize) return; // gleiche Größe: Render-Ziele nicht neu anlegen
+  lastSize = key;
   renderer.setSize(w, h, false);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(w, h);
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -135,10 +193,14 @@ window.addEventListener('resize', resize);
 resize();
 
 const world = buildWorld(scene);
+worldBuilt = true;
+setBumps(gfx.bump);
 
 // ---------- Spielzustand ----------
 let st = ensureCollection(load() || freshState());
 let S;
+// Erfahrung und Dauerhafte Upgrades (Schichtende) wirken auf alle Spielwerte, auch in der Menü-Vorschau
+setBoost((s) => applyPerks(s, st.perm));
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
 const recompute = () => {
@@ -246,13 +308,103 @@ function rebuildViews() {
   layoutChanged();
 }
 
+// ---------- Verschrottete Regale ----------
+// Leere Regale kann man im Bau-Modus gegen eine kleine Gebühr verschrotten (Entf / X).
+// Ihre Fläche wird frei für Stationen und Förderbänder. Gespeichert je Etage in st.scrapped;
+// das Schichtende lässt sie (wie die geöffneten Packs) verschrottet.
+let scrapSet = new Set();
+let shelfMask = shelfZoneMask(scrapSet);
+/** feste Hindernisse ohne entfernte Deko und ohne verschrottete Regale */
+function staticColliders() {
+  const gone = new Set(st.removed || []);
+  return world.colliders.filter((c) => !gone.has(c.decor) && !(c.shelf != null && scrapSet.has(c.shelf)));
+}
+/** Verschrottete Regale aus dem Spielstand übernehmen (Start, neues Spiel, nach dem Verschrotten). */
+function syncScrapped() {
+  const list = (st.scrapped && st.scrapped[FLOOR]) || [];
+  scrapSet = new Set(list.filter((i) => i >= 0 && i < SHELF_PLACES.length));
+  shelfMask = shelfZoneMask(scrapSet);
+  world.showScrapped(scrapSet);
+}
+/** Gebühr fürs Verschrotten eines leeren Regals: wenig, wächst mit dem Wert der Etage. */
+const scrapCost = () => 250 * FLOORS[FLOOR].value;
+const shelfName = (i) => {
+  const [x, z] = SHELF_PLACES[i];
+  let row = SHELF_ROWS[0];
+  for (const r of SHELF_ROWS) if (Math.abs(r.z - z) < Math.abs(row.z - z)) row = r;
+  return `Regal ${row.name}${x < 0 ? 'L' : 'R'}`;
+};
+/** Leere Regale derselben Reihe und Seite, die mit Umschalt mitverschrottet werden (zusammenhängend). */
+function scrapGroup(i) {
+  const [x0, z0] = SHELF_PLACES[i];
+  const same = (k) => SHELF_PLACES[k][1] === z0 && Math.sign(SHELF_PLACES[k][0]) === Math.sign(x0);
+  const ok = (k) => same(k) && !scrapSet.has(k) && st.shelves[k] === 0;
+  const out = [i];
+  for (let k = i - 1; k >= 0 && ok(k); k--) out.push(k);
+  for (let k = i + 1; k < SHELF_PLACES.length && ok(k); k++) out.push(k);
+  return out;
+}
+function scrapShelves(i, all) {
+  if (scrapSet.has(i)) return;
+  if (st.shelves[i] > 0) { ui.toast(`${shelfName(i)} ist noch nicht leer (${fmtInt(st.shelves[i])} Packs) – nur leere Regale lassen sich verschrotten`); ui.sfx.nope(); return; }
+  let list = all ? scrapGroup(i) : [i];
+  const cost = scrapCost();
+  const afford = Math.floor(st.money / cost);
+  if (afford < 1) { ui.toast(`Zu wenig Geld: Verschrotten kostet ${fmtMoney(cost)} pro Regal`); ui.sfx.nope(); return; }
+  if (list.length > afford) list = list.slice(0, afford);
+  st.money -= cost * list.length;
+  const arr = (st.scrapped[FLOOR] = st.scrapped[FLOOR] || []);
+  for (const k of list) arr.push(k);
+  syncScrapped();
+  for (const k of list) {
+    const f = world.shelves[k].front;
+    burst(new THREE.Vector3(f.x, 1, f.z), 10, 0x9aa3ad, 2);
+  }
+  layoutChanged();
+  ui.sfx.drop();
+  ui.toast(list.length > 1 ? `${fmtInt(list.length)} leere Regale verschrottet (−${fmtMoney(cost * list.length)}) – Platz frei für Stationen und Bänder` : `${shelfName(i)} verschrottet (−${fmtMoney(cost)}) – Platz frei für Stationen und Bänder`);
+  doSave();
+}
+/** Packs dürfen nie in verschrotteten Regalen landen (z. B. beim Zurücklegen): in andere Regale umräumen. */
+function rehomeScrapped() {
+  for (const i of scrapSet) {
+    let n = st.shelves[i];
+    if (!n) continue;
+    st.shelves[i] = 0;
+    for (let k = st.shelves.length - 1; k >= 0 && n > 0; k--) {
+      if (scrapSet.has(k)) continue;
+      const room = Math.max(0, shelfCap(FLOOR, k) - st.shelves[k]);
+      const m = Math.min(room, n); st.shelves[k] += m; n -= m;
+    }
+    if (n > 0) { const k = st.shelves.findIndex((_, j) => !scrapSet.has(j)); if (k >= 0) st.shelves[k] += n; }
+  }
+}
+/**
+ * Stationen gelten auf allen Etagen. Steht eine zwischen Regalen, die hier (andere Etage) noch nicht verschrottet sind,
+ * kommt sie beim Betreten der Etage ins Lager.
+ */
+function evictFromShelfZone() {
+  const out = st.stations.filter((s) => stationRect(s, 1.0).minZ < SHELF_ZONE_FRONT && placementProblem(s, st.stations, s.id, st.removed || [], shelfMask));
+  if (!out.length) return;
+  quiet = true;
+  for (const s of out) removeStation(s);
+  quiet = false;
+  setTimeout(() => ui.toast(`${out.length === 1 ? '1 Station stand' : `${out.length} Stationen standen`} hier zwischen Regalen und ${out.length === 1 ? 'liegt' : 'liegen'} jetzt im Lager (Bau-Modus: 1/2/3)`), 1500);
+}
+/** Blockiert eine Station an dieser Stelle den Weg zu Regalen mit Packs oder zur Treppe? */
+function blocksShelves(cand) {
+  const targets = [{ x: DOOR.x, z: DOOR.z + 1.2 }];
+  world.shelves.forEach((sh, i) => { if (!scrapSet.has(i) && st.shelves[i] > 0) targets.push(sh.front); });
+  return !nav.reachable(stationRect(cand, 0.05), PLAYER_START, targets);
+}
+
 /** Nach jeder Änderung am Grundriss: Kollision, Wegfindung, Hitboxen und laufende Wege neu. */
 function layoutChanged() {
   const rects = st.stations.map((s) => stationRect(s, 0.05));
   const gone = new Set(st.removed || []);
-  colliders = [...world.colliders.filter((c) => !gone.has(c.decor)), ...rects];
+  colliders = [...staticColliders(), ...rects];
   nav.rebuild(colliders);
-  hitList = world.hits.filter((h) => !(gone.has('terminal') && h === world.decor.terminal.useHit));
+  hitList = world.hits.filter((h) => !(gone.has('terminal') && h === world.decor.terminal.useHit) && !(h.userData.kind === 'shelf' && scrapSet.has(h.userData.idx)));
   for (const v of views.values()) hitList.push(...v.hits);
   for (const a of agents) {
     hitList.push(a.hit);
@@ -387,28 +539,50 @@ function updateViewmodel(dt, moving) {
 // versucht, die Sperre zu bekommen.
 let lockClickFails = 0;
 let lockWantedAt = -1e9;
+let lockFail = null; // Rückruf der laufenden Anfrage (für Browser, die nur 'pointerlockerror' melden)
+let lockReason = ''; // letzte Begründung des Browsers, wird im Hinweis angezeigt
+let lockExitAt = -1e9; // Chrome lehnt ~1 s nach Verlassen der Sperre (Esc) jede neue Anfrage ab
+document.addEventListener('pointerlockerror', () => { const f = lockFail; lockFail = null; if (f) f(); });
+let lockBlocked = false; // Seite verbietet den Mausfang grundsätzlich (z. B. abgeschottete Vorschau ohne allow-pointer-lock)
 function requestLock(fromClick = false, retries = 0) {
-  if (!canvas.requestPointerLock) { enableDrag(); return; }
+  if (!canvas.requestPointerLock || lockBlocked) { enableDrag(); return; }
   if (document.pointerLockElement === canvas) return;
   lockWantedAt = performance.now();
-  const fail = () => {
+  let done = false;
+  const fail = (err) => {
+    if (done) return;
+    done = true; lockFail = null;
+    if (err) lockReason = String(err.name && err.message ? err.name + ': ' + err.message : err);
+    // Abgeschottete Vorschau (iframe ohne allow-pointer-lock): klappt nie, also gleich freies Umsehen ohne Taste
+    if (/sandbox/i.test(lockReason)) { lockBlocked = true; enableDrag(); return; }
     if (locked || menuOpen) return;
+    // Abgelehnt, weil die Sperre gerade erst verlassen wurde: kurz warten und selbst nochmal versuchen
+    if (performance.now() - lockExitAt < 1300 && retries < 3) {
+      setTimeout(() => { if (!locked && !menuOpen && started) requestLock(false, retries + 1); }, 1300 - (performance.now() - lockExitAt));
+      if (started) showPause(true);
+      return;
+    }
     if (fromClick && ++lockClickFails >= 3) { enableDrag(); return; }
     // Kurz nach dem Schließen eines Menüs lehnt der Browser oft ab: noch ein paar Mal nachfassen,
     // solange der Tastendruck/Klick als Nutzergeste gilt, sonst „Klicken zum Weiterspielen“.
     if (!fromClick && retries < 8) { setTimeout(() => { if (!locked && !menuOpen && started) requestLock(false, retries + 1); }, 200); return; }
     if (!dragMode && started) showPause(true);
   };
+  lockFail = fail;
   try {
     const r = canvas.requestPointerLock();
     if (r && r.catch) r.catch(fail);
-  } catch (e) { fail(); }
+  } catch (e) { fail(e); }
 }
+// Ersatz ohne Mausfang („freies Umsehen“): Die Maus dreht die Sicht schon beim Bewegen, ohne Taste.
+// Der Zeiger ist über dem Spiel ausgeblendet; stößt er an den linken oder rechten Rand, dreht sich die Sicht weiter.
 function enableDrag() {
   if (dragMode) return;
   dragMode = true;
   showPause(false);
-  ui.toast('Maus ziehen zum Umsehen (Mauszeiger-Sperre nicht verfügbar)');
+  if (lockBlocked) ui.toast('Diese Vorschau erlaubt keinen Mausfang. Umsehen: Maus einfach bewegen, am Rand dreht sich die Sicht weiter. Am besten die Datei direkt im Browser öffnen.', '', 8000);
+  else ui.toast('Der Browser verweigert den Mausfang' + (lockReason ? ` (${lockReason})` : '') + '. Umsehen: Maus einfach bewegen, am Rand dreht sich die Sicht weiter. Klick ins Bild versucht es erneut.', '', 8000);
+  console.warn('TCG Madness: Mauszeiger-Sperre nicht verfügbar', lockReason);
   document.body.classList.add('drag');
 }
 function disableDrag() {
@@ -417,8 +591,10 @@ function disableDrag() {
   document.body.classList.remove('drag');
 }
 document.addEventListener('pointerlockchange', () => {
+  const was = locked;
   locked = document.pointerLockElement === canvas;
-  if (locked) { lockClickFails = 0; lockWantedAt = -1e9; disableDrag(); showPause(false); mouseDown = false; return; }
+  if (was && !locked) lockExitAt = performance.now();
+  if (locked) { lockFail = null; lockClickFails = 0; lockWantedAt = -1e9; disableDrag(); showPause(false); mouseDown = false; return; }
   if (!started || menuOpen || dragMode) return;
   // Sperre ging verloren, während wir sie gerade wieder angefordert haben (Menü wurde schnell
   // geschlossen, Freigabe kam erst danach an): erneut anfordern statt Pause zu zeigen.
@@ -438,28 +614,35 @@ function startGame() {
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
   requestLock(true);
+  audio.setFloorMusic(FLOOR);
+  audio.setShredderPos(world.chute.mouth);
+  audio.startAudio();
 }
 
 let dragDist = 0;
 let holdTimer = 0;
+let ripTimer = 0.28;
 canvas.addEventListener('mousedown', (e) => {
   if (!started || menuOpen) return;
   if (!locked && !dragMode) { requestLock(true); return; }
-  if (dragMode) requestLock(true); // Sperre ist evtl. wieder verfügbar
-  if (e.button === 2) { if (build.active) build.cancel(); else if (locked) ripInHand(); return; }
+  if (dragMode && !lockBlocked) requestLock(true); // Sperre ist evtl. wieder verfügbar
+  if (e.button === 2) { if (build.active) build.cancel(); else ripInHand(); return; }
   if (e.button !== 0) return;
   mouseDown = true; dragDist = 0; holdTimer = 0.28;
-  if (locked) use();
+  use();
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button !== 0) return;
-  if (dragMode && mouseDown && dragDist < 6 && started && !menuOpen) use();
   mouseDown = false;
 });
+// Freies Umsehen: wo steht der Zeiger über dem Spiel (für das Weiterdrehen am Rand)
+let freeX = -1;
+canvas.addEventListener('mouseleave', () => { freeX = -1; });
 window.addEventListener('mousemove', (e) => {
   if (!started || menuOpen) return;
-  if (locked || (dragMode && mouseDown)) {
-    const k = locked ? 0.0022 : 0.005;
+  if (dragMode) { const r = canvas.getBoundingClientRect(); freeX = (e.composedPath ? e.composedPath()[0] : e.target) === canvas && r.width ? (e.clientX - r.left) / r.width : -1; }
+  if (locked || dragMode) {
+    const k = locked ? 0.0022 : 0.004;
     player.yaw -= e.movementX * k;
     player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * k));
     player.lookX -= Math.max(-60, Math.min(60, e.movementX)) * k * 0.6;
@@ -475,6 +658,17 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (cheatOpen) return;
+  // Schichtende-Menü [P]
+  if (shiftOpen) {
+    if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); toggleShift(false); }
+    else if (e.code === 'KeyU') { e.preventDefault(); toggleShift(false); toggleMenu(true); }
+    return;
+  }
+  if (e.code === 'KeyP' && !e.repeat && started && !albumOpen && !build.active) {
+    e.preventDefault();
+    toggleShift(true);
+    return;
+  }
   if (e.code === 'KeyK' || e.code === 'KeyI' || (e.code === 'Escape' && albumOpen)) {
     if (!started || (menuOpen && !albumOpen)) return;
     e.preventDefault();
@@ -494,11 +688,16 @@ window.addEventListener('keydown', (e) => {
     toggleMenu();
     return;
   }
-  if (e.code === 'KeyG') {
-    hiQuality = !hiQuality;
-    try { localStorage.setItem('tcg-gfx', hiQuality ? 'high' : 'low'); } catch (err) { /* egal */ }
-    applyGfx(); resize();
-    ui.toast(hiQuality ? 'Grafik: Hoch (scharfe Schatten, Umgebungsverdeckung)' : 'Grafik: Schnell (ohne Echtzeitschatten und AO)');
+  if (e.code === 'KeyG' && !e.repeat) {
+    // Hoch → Mittel → Schnell → Sparsam → Auto (startet bei Hoch) → Hoch …
+    if (gfxAuto) { gfxAuto = false; setGfx('high'); }
+    else if (gfxTier === 'min') { gfxAuto = true; setGfx('high'); }
+    else setGfx(GFX_ORDER[GFX_ORDER.indexOf(gfxTier) + 1]);
+    ui.toast(`Grafik: ${gfxAuto ? 'Auto (' + gfx.name + ', senkt bei Ruckeln selbst)' : gfx.name + ' (' + gfx.desc + ')'}`);
+  }
+  if (e.code === 'KeyM' && !e.repeat) {
+    const m = audio.toggleMute();
+    ui.toast(m ? '🔇 Ton aus (M)' : '🔊 Ton an (M) · Lautstärke im Upgrade-Menü unter „Ton“');
   }
   if (e.code === 'KeyE' && started && !menuOpen) use();
   if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
@@ -522,7 +721,7 @@ window.addEventListener('keydown', (e) => {
       if (e.code === 'Digit1') build.takeFromStorage('table');
       if (e.code === 'Digit2') build.takeFromStorage('grading');
       if (e.code === 'Digit3') build.takeFromStorage('collector');
-      if (e.code === 'Delete' || e.code === 'KeyX') build.remove();
+      if (e.code === 'Delete' || e.code === 'KeyX') build.remove(e.shiftKey);
     }
   }
   keys.add(e.code);
@@ -547,6 +746,7 @@ toggleHelp(helpOn);
 let cheatOpen = false;
 function toggleCheat(force) {
   if (albumOpen) toggleAlbum(false);
+  if (shiftOpen) toggleShift(false);
   if (menuOpen && !cheatOpen) toggleMenu(false);
   cheatOpen = force ?? !cheatOpen;
   menuOpen = cheatOpen;
@@ -588,6 +788,13 @@ const CHEATS = [
       const n = packsFromShelves(Math.max(0, floorLeft(st, FLOOR) - 50));
       st.stats.opened += n;
     }],
+    ['Vordere 3 Regalreihen leeren (zum Verschrotten)', () => {
+      const line = (k) => SHELF_PLACES[k][1];
+      const zs = [...new Set(SHELF_PLACES.map((p) => p[1]))].sort((a, b) => b - a).slice(0, 3);
+      let want = 0;
+      st.shelves.forEach((v, k) => { if (zs.includes(line(k))) want += v; });
+      st.stats.opened += packsFromShelves(want);
+    }],
   ]],
   ['Werkzeuge', [
     ['Staubsauger + mech. Hand geben', () => { st.levels.sauger = 1; st.levels.arm = 1; recompute(); }],
@@ -624,6 +831,10 @@ const CHEATS = [
       recompute(); ensureStations(); syncAgents();
     }],
     ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
+    ['+25 Erfahrung', () => { st.perm.xp += 25; recompute(); }],
+    ['+1.000 Erfahrung', () => { st.perm.xp += 1000; recompute(); }],
+    ['Dauerhafte Upgrades zurücksetzen', () => { st.perm.levels = {}; st.perm.spent = 0; recompute(); }],
+    ['Schichtende-Menü öffnen', () => { toggleCheat(false); toggleShift(true); }],
     ['10 Min. vorspulen', () => fastForward(600)],
     ['1 Std. vorspulen', () => fastForward(3600)],
   ]],
@@ -688,7 +899,7 @@ coll.initCollection({
 });
 
 function toggleMenu(force) {
-  if (albumOpen || cheatOpen) return;
+  if (albumOpen || cheatOpen || shiftOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -703,7 +914,8 @@ function toggleMenu(force) {
 function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
-  st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); rebuildViews();
+  for (const b of [...st.belts]) belts.remove(b.id, false);
+  st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
   ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
 }
@@ -716,6 +928,84 @@ function askReset() {
   ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
   ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
 }
+// ---------- Schichtende (Prestige, shift.js) ----------
+let shiftOpen = false;
+function toggleShift(force) {
+  if (albumOpen || cheatOpen) return;
+  const want = force ?? !shiftOpen;
+  if (want && menuOpen && !shiftOpen) { menuOpen = false; document.getElementById('menu').classList.remove('show'); }
+  shiftOpen = want;
+  menuOpen = want; // Steuerung pausiert wie im Upgrade-Menü
+  document.getElementById('shift').classList.toggle('show', want);
+  if (want) { shiftUi.refresh(); shiftUi.render(st); if (locked) document.exitPointerLock(); } else if (started) requestLock();
+}
+/** Packs, die noch nicht geöffnet sind, zurück in die Regale der aktuellen Etage (vorderste Regale zuerst). */
+function packsToShelves(n) {
+  for (let i = st.shelves.length - 1; i >= 0 && n > 0; i--) {
+    if (scrapSet.has(i)) continue; // verschrottete Regale bleiben leer
+    const k = Math.min(n, Math.max(0, shelfCap(FLOOR, i) - st.shelves[i]));
+    st.shelves[i] += k; n -= k;
+  }
+}
+let shiftHinted = false, shiftHintTimer = 3;
+/** Einmal pro Schicht Bescheid geben, wenn sich ein Schichtende richtig lohnt. */
+function shiftHintTick(dt) {
+  shiftHintTimer -= dt;
+  if (shiftHintTimer > 0) return;
+  shiftHintTimer = 3;
+  if (shiftHinted || !started) return;
+  const g = xpGain(st);
+  if (g >= Math.max(10, st.perm.got || 0)) {
+    shiftHinted = true;
+    ui.toast(`🌙 Schichtende lohnt sich: +${fmtInt(g)} Erfahrung – P drücken`, 'good', 6000);
+  }
+}
+/** Schicht beenden: Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu. Geöffnete Packs und Etagen bleiben. */
+function endShift() {
+  const gain = xpGain(st);
+  if (gain <= 0) { ui.sfx.nope(); return; }
+  build.exit();
+  // Was unterwegs ist, an die Stationen zurück; ungeöffnete Packs wandern danach zurück ins Regal
+  for (const a of agents) releaseWork(a);
+  for (const b of [...st.belts]) belts.remove(b.id, false);
+  let back = (st.hands.kind === 'packs' ? st.hands.n : 0) + st.inProgress.reduce((a, e) => a + e.n, 0);
+  for (const s of st.stations) if (s.type !== 'grading') back += s.queue || 0;
+  packsToShelves(back);
+  const p = st.perm;
+  p.xp += gain; p.got = (p.got || 0) + gain; p.shifts = (p.shifts || 0) + 1;
+  const start = startLevels(st.levels, p, st.reached, (id, lvl) => Math.min(lvl, byId[id] ? maxOf(byId[id]) : lvl));
+  const fresh = freshState();
+  Object.assign(st, {
+    money: start.money, levels: start.levels, hands: fresh.hands, pocket: fresh.pocket, inProgress: [],
+    streak: 0, dry: 0, stations: [], storage: fresh.storage, crew: fresh.crew, belts: [], tool: 'hand',
+  });
+  vacuumAcc = 0;
+  resetAgents();
+  recompute();
+  rebuildViews();
+  quiet = true; ensureStations(); syncAgents(); fillNewStation(); quiet = false;
+  leftHere = floorLeft(st, FLOOR);
+  shiftHinted = false;
+  ui.refreshMenu();
+  toggleShift(false);
+  doSave();
+  ui.sfx.unlock();
+  ui.banner(`Schicht ${fmtInt(p.shifts + 1)} beginnt!`, `+${fmtInt(gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(p.xp * 2)} %. Dauerhafte Upgrades: P`);
+}
+shiftUi.initShiftMenu({
+  endShift,
+  close: () => toggleShift(false),
+  getState: () => st,
+  buyPerk: (id) => {
+    if (!buyPerk(st.perm, id)) { ui.sfx.nope(); return; }
+    ui.sfx.buy();
+    recompute();
+    shiftUi.refresh(); shiftUi.render(st);
+    doSave();
+  },
+});
+document.getElementById('menu-shift').onclick = () => toggleShift(true);
+
 ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   travel: (f) => travel(f),
   touchGrass: () => touchGrass(),
@@ -754,7 +1044,7 @@ function ensureStations() {
   if (added) { layoutChanged(); fillNewStation(); }
 }
 function freeSpot(type) {
-  const ok = (c) => !placementProblem({ type, ...c }, st.stations, null, st.removed || []);
+  const ok = (c) => !placementProblem({ type, ...c }, st.stations, null, st.removed || []); // automatisch nur vorne, nie zwischen Regale
   for (const c of AUTO_SPOTS[type]) if (ok(c)) return c;
   for (let z = 22; z >= 2; z -= 1) for (let x = 0; x <= 26; x += 1) for (const sx of [-1, 1]) {
     const c = { x: sx * x, z, rot: 0 };
@@ -1014,7 +1304,8 @@ function takeFromShelf(idx, want) {
 function interact(fromHold = false) {
   const t = look();
   const h = st.hands;
-  if (!t) return ripInHand(fromHold);
+  // Ins Leere klicken reißt nichts mehr auf (Marius): Aufreißen nur mit R oder Rechtsklick
+  if (!t) return false;
   const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
     case 'shelf': {
@@ -1148,6 +1439,8 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
     if (pipeTimer > 0) return;
     pipeTimer = 0.6;
   }
+  // Reißwolf: vom Spieler laut, über Förderbänder leiser (und gedrosselt)
+  audio.shred(n, byPlayer ? 1 : 0.55);
   ui.sfx.coin();
   world.chute.open = 1;
   const [x, y] = screenOf(world.chute.group, 3.2);
@@ -1591,7 +1884,7 @@ function think(a, dt) {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed * S.openerSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet) ui.sfx.rip(); }
+        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet) ui.sfx.ripAt(own); }
         return;
       }
       if (!atHome(a)) return;
@@ -1609,7 +1902,7 @@ function think(a, dt) {
         if (a.work <= 0) {
           a.working = false;
           gradeBatch(own, a.batch);
-          if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; ui.sfx.stamp(); }
+          if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; ui.sfx.stampAt(own); }
         }
         return;
       }
@@ -1708,7 +2001,8 @@ belts = createBelts({
   quiet: () => quiet,
   toast: ui.toast,
   // feste Hindernisse für Bänder: Regale, Schacht, Wände, nicht entfernte Deko
-  staticRects: () => { const gone = new Set(st.removed || []); return world.colliders.filter((c) => !gone.has(c.decor)); },
+  staticRects: staticColliders,
+  shelfFree: (x, z) => scrapSet.size > 0 && maskFree(shelfMask, x, z, true), // Fläche verschrotteter Regale + Mittelgang
   // Karten fallen am Anschluss ins Rohr
   cashIn: (n, v, b, port) => {
     cashIn(n, v, false, true);
@@ -1740,6 +2034,11 @@ const build = createBuildMode({
   },
   decorHits: () => Object.values(world.decor).filter((d) => !(st.removed || []).includes(d.id)).flatMap((d) => d.hits),
   decorName,
+  shelfHits: () => world.shelves.filter((sh, i) => !scrapSet.has(i)).map((sh) => sh.hit),
+  shelfInfo: (i) => ({ name: shelfName(i), left: st.shelves[i], cost: scrapCost(), group: scrapGroup(i).length }),
+  scrapShelves,
+  shelfMask: () => shelfMask,
+  blocksShelves,
   removeStation: (sid) => { const s = stationById(sid); if (s) removeStation(s); },
   removeDecor,
   scene, camera,
@@ -1759,6 +2058,7 @@ const build = createBuildMode({
 
 // ---------- Spiel-Update ----------
 function simulate(dt) {
+  if (scrapSet.size) rehomeScrapped();
   // Öffnungen des Spielers (in der Hand)
   for (let i = st.inProgress.length - 1; i >= 0; i--) {
     const e = st.inProgress[i];
@@ -1941,7 +2241,9 @@ function catchUp(seconds) {
 
 // ---------- Start ----------
 applyRemoved();
+syncScrapped();
 rebuildViews();
+evictFromShelfZone();
 quiet = true;
 ensureStations();
 syncAgents();
@@ -1962,6 +2264,38 @@ window.addEventListener('beforeunload', () => { if (!resetting) doSave(); });
 setInterval(() => { if (!resetting) doSave(); }, 5000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${FLOORS[FLOOR].booster} · ${fmtInt(leftHere)} Packs`, 'good');
 
+// ---------- Grafik automatisch anpassen ----------
+// Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 45 Bildern pro Sekunde oder ruckelt es,
+// geht die Grafik eine Stufe herunter. Die Stufe wird gespeichert, der nächste Start beginnt gleich dort.
+function setGfx(tier) {
+  gfxTier = tier;
+  try { localStorage.setItem('tcg-gfx', tier); localStorage.setItem('tcg-gfx-mode', gfxAuto ? 'auto' : 'manual'); } catch (err) { /* egal */ }
+  applyGfx(); resize();
+  fpsWin.length = 0; fpsWait = 2;
+}
+const fpsWin = [];
+let fpsLast = 0, fpsWait = 3;
+function watchFps(now) {
+  const d = (now - fpsLast) / 1000;
+  fpsLast = now;
+  if (!gfxAuto || gfxTier === 'min' || document.hidden) return;
+  if (d <= 0 || d > 0.5) return; // Hänger (Tab gewechselt, Speichern, Fenster verschoben) nicht mitzählen
+  if (fpsWait > 0) { fpsWait -= d; return; } // nach Start oder Umschalten erst einschwingen lassen
+  fpsWin.push(d);
+  let sum = 0;
+  for (const x of fpsWin) sum += x;
+  if (sum < 4) return;
+  const sorted = fpsWin.slice().sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1];
+  const p90 = sorted[Math.floor(sorted.length * 0.9)];
+  fpsWin.length = 0;
+  // zu langsam (unter 45 Bildern pro Sekunde) oder ruckelig (jedes zehnte Bild hängt länger als 1/28 s)
+  if (median > 1 / 45 || p90 > 1 / 28) {
+    setGfx(GFX_ORDER[GFX_ORDER.indexOf(gfxTier) + 1]);
+    ui.toast(`Grafik automatisch auf „${gfx.name}“ gesenkt, damit das Spiel flüssig läuft (G: selbst wählen)`);
+  }
+}
+
 let last = performance.now();
 let menuTimer = 0;
 let floatTimer = 0;
@@ -1971,6 +2305,7 @@ function frame(now) {
   last = now;
   const moving = started ? movePlayer(dt) : (camera.position.set(player.pos.x, 1.6, player.pos.z), camera.rotation.set(player.pitch, player.yaw + Math.sin(now / 4000) * 0.25, 0, 'YXZ'), false);
   simulate(dt);
+  if (started) audio.setListener(player.pos.x, player.pos.z, player.yaw);
   particles.update(dt);
   updateWorldVisuals(dt);
   updateViewmodel(dt, moving);
@@ -1985,12 +2320,17 @@ function frame(now) {
       document.getElementById('crosshair').classList.toggle('on', !!t);
       // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
       const holding = (mouseDown && (locked || dragMode)) || S.autoHold;
-      const repeatable = t ? ['shelf', 'grading'].includes(t.kind) : st.hands.kind === 'packs';
+      const repeatable = !!t && ['shelf', 'grading'].includes(t.kind);
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {
         holdTimer -= dt;
         if (holdTimer <= 0) { holdTimer = S.holdInterval; interact(true); }
       }
+      // R gedrückt halten: wiederholt aufreißen (wie früher gedrückter Klick)
+      if (keys.has('KeyR') && st.hands.kind === 'packs') {
+        ripTimer -= dt;
+        if (ripTimer <= 0) { ripTimer = S.holdInterval; ripInHand(true); }
+      } else ripTimer = 0.28;
       if (vacuumFloat) {
         floatTimer -= dt;
         if (floatTimer <= 0) { ui.floatText(`+${fmtInt(vacuumFloat)} 📦`, window.innerWidth / 2, window.innerHeight / 2 - 40, 'pack'); vacuumFloat = 0; floatTimer = 0.35; ui.sfx.grab(); }
@@ -1999,16 +2339,24 @@ function frame(now) {
   } else ui.setPrompt('');
   ray.far = S.reach;
   ui.updateHud(st, S, { left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null });
-  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; ui.renderMenu(st); } }
+  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
+  shiftHintTick(dt);
 
+  // Freies Umsehen: Zeiger am linken/rechten Rand dreht die Sicht weiter
+  if (dragMode && started && !menuOpen && freeX >= 0) {
+    if (freeX < 0.06) player.yaw += dt * 1.6 * (1 - freeX / 0.06);
+    else if (freeX > 0.94) player.yaw -= dt * 1.6 * ((freeX - 0.94) / 0.06);
+  }
   followLights(player.pos);
-  // Schatten neu zeichnen: sofort wenn der Bereich mitwandert, sonst alle 4 Bilder (Helfer, Packs, Stationen)
-  shadowTick = (shadowTick + 1) % 4;
+  updateStackLod(camera.position, gfx.lod);
+  // Schatten neu zeichnen: sofort wenn der Bereich mitwandert, sonst alle paar Bilder (je nach Grafikstufe)
+  shadowTick = (shadowTick + 1) % gfx.every;
   if (shadowTick === 0) renderer.shadowMap.needsUpdate = true;
-  if (hiQuality) composer.render(); else renderer.render(scene, camera);
+  if (hiQuality) ensureComposer().render(); else renderer.render(scene, camera);
+  watchFps(now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { belts, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, world, get colliders() { return colliders; } };
+window.__tcg = { audio, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, catchUp, build, agents, assign, nav, renderer, doSave, ripInHand, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };

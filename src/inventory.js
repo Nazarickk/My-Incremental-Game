@@ -5,9 +5,12 @@
 //   ist „Bulk“ ohne Einzelnachweis (z. B. Karten, die du von einer Tisch-Ablage aufnimmst).
 // • Album: Karten landen nicht mehr automatisch darin. Du legst sie einzeln aus dem Inventar ein.
 //   Jede eingelegte Karte erhöht dauerhaft den Schacht-Erlös (Album-Bonus); dafür wird sie nicht verkauft.
-// • Beim Einwerfen in den Schacht oder Abgeben am Grading-Tisch hält die Tasche auf Wunsch je eine Kopie
-//   jeder Karte zurück, die im Album noch fehlt, damit nichts Neues aus Versehen verkauft wird.
+// • Beim Einwerfen in den Schacht oder Abgeben am Grading-Tisch wird alles verkauft. Mit dem Upgrade
+//   „Unikate zurückhalten“ lässt sich einschalten, dass die Tasche je eine Kopie jeder Karte zurückhält, die im Album noch fehlt.
 import { CARDS } from './cards.js';
+
+/** Zurückhalten fürs Album gibt es erst mit dem Upgrade „Unikate zurückhalten“. */
+export const hasMappe = (st) => !!(st.levels && st.levels.sammelmappe);
 
 /** Album-Platz einer Karte: Karten-ID, Special Art mit „s“ davor. */
 export const albumKey = (c) => (c.r === 'S' ? `s${c.id}` : String(c.id));
@@ -105,7 +108,7 @@ export function placeInAlbum(st, key) {
 
 /** Was in der Tasche zurückgehalten wird: je eine Kopie jeder Karte, die das Album noch braucht. */
 function heldKeys(st) {
-  if (!st.keepNew) return [];
+  if (!st.keepNew || !hasMappe(st)) return [];
   const held = [];
   const slots = new Set();
   // Foils zuerst, damit eine Foil-Kopie den Platz belegt
@@ -144,6 +147,7 @@ export function releasePocket(st) {
 /** Karten aus NPC-Packs, die das Album noch braucht und die nicht schon im Inventar liegen,
  *  legen die Helfer für dich beiseite. Rückgabe: Karten, die normal auf die Ablage gehen. */
 export function divertForAlbum(st, cards) {
+  if (!st.keepNew || !hasMappe(st)) { const all = cards.slice(); all.diverted = []; return all; }
   const rest = [];
   const taken = [];
   for (const c of cards) {

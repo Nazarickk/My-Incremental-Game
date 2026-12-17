@@ -2,6 +2,10 @@
 
 TCG Madness läuft als Nebenprogramm im Commander Playtester (mi3kk1/MTG-playtester, Branch `Eicler_Multiplayer`).
 F12 öffnet das Spiel als schwebendes Fenster über dem Playtester, F12 (oder ✕) schließt es wieder; der Spielstand wird dabei gespeichert.
+Beim ersten Öffnen erscheint das Fenster sofort mit „TCG Madness lädt …“, das Spiel baut sich ein Bild später auf.
+Schließen hält das Spiel nur an und blendet es aus (es zeichnet dann nichts mehr, die Helfer arbeiten rechnerisch weiter
+wie in einem verborgenen Tab). Erneutes Öffnen ist dadurch sofort da. Nach 10 Minuten geschlossen wird das Spiel ganz
+abgebaut (WebGL, Ereignisse, Timer), damit der Playtester den Speicher zurückbekommt; das nächste Öffnen lädt dann neu.
 Das Fenster lässt sich an der Titelleiste verschieben, unten rechts in der Größe ändern und mit ▢ oder Doppelklick auf die Leiste maximieren.
 Position und Größe werden gemerkt. Der Playtester bleibt dahinter sichtbar: Ein Klick in den Playtester gibt ihm die Tasten zurück, ein Klick ins Spielfenster holt sie wieder ins Spiel.
 

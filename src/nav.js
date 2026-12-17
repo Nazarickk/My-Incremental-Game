@@ -69,6 +69,38 @@ export class NavGrid {
     return true;
   }
 
+  /**
+   * Sind alle Ziele von `from` aus erreichbar, wenn zusätzlich das Rechteck `extra` blockiert ist?
+   * (Prüfung vor dem Aufstellen einer Station zwischen den Regalen: kein Regal mit Packs darf abgeschnitten werden.)
+   */
+  reachable(extra, from, targets) {
+    const blocked = this.blocked.slice();
+    const i0 = Math.max(0, Math.floor((extra.minX - INFLATE - ROOM.minX) / CELL)), i1 = Math.min(W - 1, Math.floor((extra.maxX + INFLATE - ROOM.minX) / CELL));
+    const j0 = Math.max(0, Math.floor((extra.minZ - INFLATE - ROOM.minZ) / CELL)), j1 = Math.min(H - 1, Math.floor((extra.maxZ + INFLATE - ROOM.minZ) / CELL));
+    for (let j = j0; j <= j1; j++) blocked.fill(1, j * W + i0, j * W + i1 + 1);
+    const seen = new Uint8Array(W * H);
+    const start = this.cellOf(from.x, from.z);
+    const q = new Int32Array(W * H);
+    let n = 0;
+    if (!blocked[start]) { q[n++] = start; seen[start] = 1; }
+    for (let h = 0; h < n; h++) {
+      const c = q[h], i = c % W, j = (c / W) | 0;
+      if (i > 0 && !seen[c - 1] && !blocked[c - 1]) { seen[c - 1] = 1; q[n++] = c - 1; }
+      if (i < W - 1 && !seen[c + 1] && !blocked[c + 1]) { seen[c + 1] = 1; q[n++] = c + 1; }
+      if (j > 0 && !seen[c - W] && !blocked[c - W]) { seen[c - W] = 1; q[n++] = c - W; }
+      if (j < H - 1 && !seen[c + W] && !blocked[c + W]) { seen[c + W] = 1; q[n++] = c + W; }
+    }
+    // Ziel gilt als erreichbar, wenn eine Zelle im Umkreis von 1 m erreicht wird (Ziele liegen oft an Hindernissen)
+    return targets.every((t) => {
+      const ti = Math.floor((t.x - ROOM.minX) / CELL), tj = Math.floor((t.z - ROOM.minZ) / CELL);
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+        const a = ti + di, b = tj + dj;
+        if (a >= 0 && b >= 0 && a < W && b < H && seen[b * W + a]) return true;
+      }
+      return false;
+    });
+  }
+
   /** Zellen-Pfad von a nach b (A*, 8 Richtungen). */
   search(a, b) {
     const key = a * 100000 + b;

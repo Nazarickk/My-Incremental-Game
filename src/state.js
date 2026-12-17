@@ -31,6 +31,7 @@ function switchCardSet(st) {
 }
 // Zahlen folgen docs/design.md. Etagen, Packzahlen und Wert-Faktoren stehen in floors.js.
 import { ensureCollection } from './inventory.js';
+import { newPerm, ensurePerm } from './shift.js';
 import { DEFAULT_STATIONS, STATION_TYPES } from './layout.js';
 import { FLOOR, FLOORS, SAVE_KEY, UNLOCK_SHARE, fullShelves, shelfCount, takeHandoff } from './floors.js';
 
@@ -225,9 +226,11 @@ export function newState() {
     binder: {}, // Sammelalbum: Album-Platz → { foil, v } (selbst eingelegt)
     keepNew: true, // fürs Album fehlende Karten beim Einwerfen zurückhalten
     removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
+    scrapped: {}, // Etage -> Nummern verschrotteter (leerer) Regale; bleibt auch beim Schichtende
     belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)
     nextBelt: 0,
     cardSet: CARD_SET, // welches Kartenset die Karten-IDs meinen
+    perm: newPerm(), // Erfahrung und Dauerhafte Upgrades (shift.js), bleiben beim Schichtende
   };
 }
 
@@ -296,6 +299,7 @@ function migrate(data) {
     ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
     : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
   st.removed = st.removed || [];
+  st.scrapped = st.scrapped && typeof st.scrapped === 'object' ? st.scrapped : {};
   st.belts = st.belts || [];
   st.nextBelt = st.nextBelt || 0;
   // Schacht-Helfer gibt es nicht mehr (Karten laufen jetzt über Förderbänder): Geld für das Upgrade zurück
@@ -321,6 +325,7 @@ function migrate(data) {
     if (!Array.isArray(arr) || arr.length !== want) st.floorShelves[f] = fullShelves(f);
   }
   ensureCollection(st);
+  ensurePerm(st);
   st.cardSet = fromSet;
   switchCardSet(st);
   return st;

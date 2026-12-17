@@ -24,7 +24,7 @@ Alle Upgrade-Daten und Formeln stehen in `src/upgrades.js`. Die Spiellogik liest
 | Hände | Noch eine Hand (bis 8 Hände, alles in der Hand ×Hände), Klick-Ausdauer | Beidhändig, Autoklick-Handschuh (kein Klicken mehr nötig) |
 | Öffnen | Flinke Finger, Teppichmesser, Greifkraft und Hydraulik (mechanische Hand), Doppelboden; ab 1. Stock Stapelriss, ab 2. Stock Hydraulikpresse, ab 3. Stock Titan-Hand | Mechanische Hand (Werkzeug, Mausrad/3: R reißt alle Packs in der Hand auf einmal auf), Automatik-Hand (ab 1. Stock, reißt von selbst auf, solange die mechanische Hand gewählt ist) |
 | Graden | Lupe, Lichtbox, Kalibrierte Waage (Mindestnote), Gem-Mint-Jäger (Note 10 bis ×5), Strenge Skala | Grading-Tisch |
-| Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4) |
+| Schacht | Breiterer Schacht, Großeinwurf (Bonus für viele Karten auf einmal), Sammlerbörse | Auktionshaus (Mythic und Special Art ×4), Unikate zurückhalten (fürs Album fehlende Karten bleiben beim Verkaufen je einmal zurück, im Inventar an/aus; ohne Upgrade wird alles verkauft) |
 | Glück | Glückssocken, Sechster Sinn, Vierblättriges Kleeblatt (zweite Rare, mehr Bonus-Treffer), Götterpack (alles Rare+) | Glückssträhne (nach einem Mythic 10 Packs doppeltes Glück) |
 | Helfer (im EG gedeckelt, siehe unten) | Roboter, NPC-Öffner, NPC-Graderin, Roboter-Turbo, Öffner-Training, Grading-Routine, Förderband-Ausbau (5 Stufen: Gummi-, Rollen-, Express-, Turbo-, Hyper-Band), Förderband-Motor, Kaffeemaschine; ab 2. Stock Schulung, ab 3. Stock Roboter Mk II, Dachboden Helfer-KI | Nachtschicht (ab 2. Stock) |
 

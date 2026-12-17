@@ -71,11 +71,12 @@ export function colorIndex(card) {
 const scry = (kind, sid) => `https://cards.scryfall.io/${kind}/front/${sid[0]}/${sid[1]}/${sid}.jpg`;
 
 /** Bild-URL einer Karte. Special Art = Vollbild (nur das Artwork über die ganze Karte). */
-export function cardUrl(id, special = false) {
+export function cardUrl(id, special = false, small = false) {
   if (OWN) return ERW.cardUrl(id, special);
   const c = CARDS[id];
   if (!c || !c.sid) return fallbackUrl(id, special);
-  return scry(special ? 'art_crop' : 'normal', c.sid);
+  // small = Vorschaubild (146 × 204 px, ~10 KB statt ~80 KB): für Fächer, Album und Inventar. Viel weniger zu laden und zu entpacken.
+  return scry(special ? 'art_crop' : small ? 'small' : 'normal', c.sid);
 }
 
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -108,7 +109,7 @@ export function fallbackUrl(id, special = false) {
 }
 
 /** Karte als Element (.tcg mit Bild und Effekt-Ebene). Special Art bekommt das Vollbild und ein Namensband. */
-export function cardEl(id, r, foil = false, cls = '') {
+export function cardEl(id, r, foil = false, cls = '', small = false) {
   const special = r === 'S';
   if (OWN) { // eigene SVG-Motive, Special Art ist dort schon ein Vollbild-Design
     const el = cardNode(ERW.cardUrl(id, special), r, cls);
@@ -116,7 +117,7 @@ export function cardEl(id, r, foil = false, cls = '') {
     if (foil) el.classList.add('foil');
     return el;
   }
-  const el = cardNode(cardUrl(id, special), r, `${special ? 'sa ' : ''}${cls}`);
+  const el = cardNode(cardUrl(id, special, small), r, `${special ? 'sa ' : ''}${cls}`);
   const img = el.querySelector('img');
   img.alt = CARDS[id] ? CARDS[id].name : '';
   img.loading = 'lazy';

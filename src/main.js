@@ -5,7 +5,7 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf, byId, setBoost } from './upgrades.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, maxOf, byId, setBoost, isUnlocked } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial } from './world.js';
@@ -1014,6 +1014,8 @@ ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   place: (type) => { toggleMenu(false); build.enter(); build.takeFromStorage(type); },
   crew: () => crewInfo(),
   assign: (kind, slot, sid) => { assign(kind, slot, sid); ui.renderMenu(st); },
+  setAutoBuy: (on) => setAutoBuy(on),
+  cheapest: () => cheapestUpgrade(),
 });
 
 /**
@@ -1075,10 +1077,10 @@ function buyFurniture(f) {
   doSave();
 }
 
-function buy(u, want = 1) {
+function buy(u, want = 1, auto = false) {
   const lvl = st.levels[u.id] || 0;
   const { n, cost } = bulkCost(u, lvl, st.money, want);
-  if (!n || st.money < cost) { ui.sfx.nope(); return; }
+  if (!n || st.money < cost) { if (!auto) ui.sfx.nope(); return false; }
   st.money -= cost;
   st.levels[u.id] = lvl + n;
   recompute();
@@ -1086,7 +1088,40 @@ function buy(u, want = 1) {
   syncAgents();
   ui.sfx.buy();
   if (u.key) { ui.sfx.unlock(); ui.banner(u.name, u.desc(S)); }
-  else ui.toast(`${u.name} gekauft (Stufe ${lvl + n})`, 'good');
+  else ui.toast(`${auto ? '🤖 Auto-Kauf: ' : ''}${u.name} gekauft (Stufe ${lvl + n})`, 'good');
+  ui.renderMenu(st);
+  doSave();
+  return true;
+}
+
+// ---------- Auto-Kauf (Einstellung, kein Upgrade) ----------
+// Ist sie an, kauft das Spiel laufend die jeweils günstigste bezahlbare Upgrade-Stufe aus allen Reitern.
+// Einrichtung (Tische, Stationen) bleibt außen vor, weil man sie selbst aufstellen muss.
+let autoTimer = 0;
+/** Günstigstes freigeschaltetes, nicht ausgebautes Upgrade mit seinen Kosten, oder null. */
+function cheapestUpgrade() {
+  const ctx = { opened: st.stats.opened, levels: st.levels, reached: st.reached || 0 };
+  let best = null, bestCost = Infinity;
+  for (const u of UPGRADES) {
+    const lvl = st.levels[u.id] || 0;
+    if (lvl >= maxOf(u) || !isUnlocked(u, ctx)) continue;
+    const c = upgradeCost(u, lvl);
+    if (c < bestCost) { best = u; bestCost = c; }
+  }
+  return best ? { u: best, cost: bestCost } : null;
+}
+function autoBuyTick(dt) {
+  if (!st.autoBuy) return;
+  autoTimer -= dt;
+  if (autoTimer > 0) return;
+  autoTimer = 0.4; // höchstens gut zwei Käufe pro Sekunde, damit man jeden Kauf noch mitbekommt
+  const c = cheapestUpgrade();
+  if (c && st.money >= c.cost) buy(c.u, 1, true);
+}
+function setAutoBuy(on) {
+  st.autoBuy = on;
+  autoTimer = 0;
+  ui.toast(on ? '🤖 Auto-Kauf an: das günstigste Upgrade wird automatisch gekauft' : 'Auto-Kauf aus', on ? 'good' : '');
   ui.renderMenu(st);
   doSave();
 }
@@ -2305,6 +2340,7 @@ function frame(now) {
   last = now;
   const moving = started ? movePlayer(dt) : (camera.position.set(player.pos.x, 1.6, player.pos.z), camera.rotation.set(player.pitch, player.yaw + Math.sin(now / 4000) * 0.25, 0, 'YXZ'), false);
   simulate(dt);
+  if (started && !shiftOpen) autoBuyTick(dt);
   if (started) audio.setListener(player.pos.x, player.pos.z, player.yaw);
   particles.update(dt);
   updateWorldVisuals(dt);

@@ -153,6 +153,7 @@ export function initMenu(buy, onClose, onReset, getState, extra = {}) {
     amt.appendChild(b);
   }
   $('menu-close').onclick = onClose;
+  $('auto-buy').onclick = () => { const st = currentState(); if (hooks.setAutoBuy) hooks.setAutoBuy(!st.autoBuy); $('auto-buy').blur(); };
   $('menu-reset').onclick = () => {
     if ($('menu-reset').dataset.armed) { onReset(); return; }
     $('menu-reset').dataset.armed = '1';
@@ -192,6 +193,7 @@ function card(u, st, s) {
 export function renderMenu(st) {
   const s = derive(st.levels);
   $('menu-money').textContent = fmtMoney(st.money);
+  paintAutoBuy(st);
   $('buy-amount').style.visibility = tab === 'einrichtung' || tab === 'personal' || tab === 'etagen' || tab === 'ton' ? 'hidden' : '';
   if (tab === 'ton') return renderSound();
   if (tab === 'etagen') return renderFloors(st);
@@ -234,6 +236,16 @@ export function renderMenu(st) {
     const label = maxed ? (u.key ? 'Gekauft' : capped ? 'Grenze dieser Etage' : 'Maximal') : `${n > 1 ? `+${n} · ` : ''}${fmtMoney(cost)}`;
     if (btn.textContent !== label) btn.textContent = label;
   }
+}
+
+/** Schalter „Auto-Kauf“ im Menükopf: an/aus und welches Upgrade als Nächstes dran ist. */
+function paintAutoBuy(st) {
+  const b = $('auto-buy');
+  const next = hooks.cheapest ? hooks.cheapest() : null;
+  const sub = next ? `nächstes: ${next.u.name} · ${fmtMoney(next.cost)}` : 'alles gekauft';
+  const html = `🤖 Auto-Kauf: ${st.autoBuy ? 'an' : 'aus'}<small>${sub}</small>`;
+  if (b.innerHTML !== html) b.innerHTML = html;
+  b.classList.toggle('on', !!st.autoBuy);
 }
 
 export function refreshMenu() { lastKey = ''; }

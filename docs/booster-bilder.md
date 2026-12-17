@@ -1,6 +1,6 @@
 # Booster-Bilder
 
-Erzeugt von `scripts/import-boosters.mjs`. 32 von 52 Sets mit Bild, src/boosterart.js 1215 KB, 196 Dateien in der Wiki-Kategorie.
+Erzeugt von `scripts/import-boosters.mjs`. 31 von 52 Sets mit Bild, src/boosterart.js 604 KB, 196 Dateien in der Wiki-Kategorie.
 
 - THB Theros Beyond Death: **THB Collector Boosters.png** (Kandidaten: THB Collector Boosters.png | THB Theme Boosters.jpg)
 - IKO Ikoria: Lair of Behemoths: kein Bild
@@ -33,6 +33,7 @@ Erzeugt von `scripts/import-boosters.mjs`. 32 von 52 Sets mit Bild, src/boostera
 - MKM Murders at Karlov Manor: **MKM Play Booster.png** (Kandidaten: MKM Play Booster.png | MKM Collector Booster.png)
 - CLU Ravnica: Clue Edition: **CLU Ravnica Clue Edition booster.png** (Kandidaten: CLU Ravnica Clue Edition booster.png)
 - OTJ Outlaws of Thunder Junction: **OTJ Play Booster.png** (Kandidaten: OTJ Play Booster.png | OTJ Collector Booster Box.jpg)
+  - Laden fehlgeschlagen: HTTP 503
 - MH3 Modern Horizons 3: kein Bild
 - ACR Assassin's Creed: **ACR Beyond Booster.png** (Kandidaten: ACR Beyond Booster.png | ACR Collector Booster.png)
 - BLB Bloomburrow: **BLB Play Booster.png** (Kandidaten: BLB Play Booster.png | BLB Value Booster.png)

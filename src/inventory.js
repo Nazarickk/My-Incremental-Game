@@ -6,10 +6,10 @@
 // • Album: Karten landen nicht mehr automatisch darin. Du legst sie einzeln aus dem Inventar ein.
 //   Jede eingelegte Karte erhöht dauerhaft den Schacht-Erlös (Album-Bonus); dafür wird sie nicht verkauft.
 // • Beim Einwerfen in den Schacht oder Abgeben am Grading-Tisch wird alles verkauft. Mit dem Upgrade
-//   „Sammelmappe“ lässt sich einschalten, dass die Tasche je eine Kopie jeder Karte zurückhält, die im Album noch fehlt.
+//   „Unikate zurückhalten“ lässt sich einschalten, dass die Tasche je eine Kopie jeder Karte zurückhält, die im Album noch fehlt.
 import { CARDS } from './cards.js';
 
-/** Zurückhalten fürs Album gibt es erst mit dem Upgrade „Sammelmappe“. */
+/** Zurückhalten fürs Album gibt es erst mit dem Upgrade „Unikate zurückhalten“. */
 export const hasMappe = (st) => !!(st.levels && st.levels.sammelmappe);
 
 /** Album-Platz einer Karte: Karten-ID, Special Art mit „s“ davor. */

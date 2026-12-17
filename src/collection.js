@@ -147,7 +147,7 @@ function renderInv() {
   const { st, S } = getCtx();
   for (const b of $('inv-tabs').children) b.classList.toggle('on', b.dataset.tab === invTab);
   $('inv-keep').checked = !!st.keepNew;
-  $('inv-keep').parentElement.style.display = hasMappe(st) ? '' : 'none'; // Option erst mit dem Upgrade „Sammelmappe“
+  $('inv-keep').parentElement.style.display = hasMappe(st) ? '' : 'none'; // Option erst mit dem Upgrade „Unikate zurückhalten“
   const list = inventoryList(st);
   const bulk = bulkOf(st);
   const rel = releasable(st);

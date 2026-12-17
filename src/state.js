@@ -128,6 +128,8 @@ function makeCard(r, s, foil = false) {
   if (foil) card.v *= 3;
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   card.v *= s.boosterValue || 1; // Premium / Sammler-Edition (boosters.js)
+  // Meilenstein-Upgrades je Seltenheit (Common-, Uncommon-, Rare-Kenner, Mythic-Jäger)
+  card.v *= (r === 'C' ? s.commonMult : r === 'U' ? s.uncommonMult : r === 'R' ? s.rareOnly : r === 'M' ? s.mythicMult : 1) || 1;
   if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
   if (r === 'M' || r === 'S') card.v *= s.chaseMult || 1;
   return card;
@@ -249,6 +251,7 @@ export function newState() {
     cardSet: CARD_SET, // welches Kartenset die Karten-IDs meinen
     booster: {}, // Etage -> gewählte Booster-Sorte { col, grade } (boosters.js)
     perm: newPerm(), // Erfahrung und Dauerhafte Upgrades (shift.js), bleiben beim Schichtende
+    miles: {}, // erreichte Meilensteine (milestones.js): ID → Zeitpunkt, bleiben für immer
   };
 }
 

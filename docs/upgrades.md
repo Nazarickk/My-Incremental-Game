@@ -114,3 +114,23 @@ Auf jeder Etage wählt man, welche Packs man und alle Öffner aufreißen. Die Wa
 | Sammler-Edition | ×6 | ×5,1 | +15 % | +35 % | ×6 | ×3 | 5.000 Packs | ~×8 | ~×1,35 | ~57 % |
 
 Ab dem 1. Stock sind alle Qualitäten frei. Die Öffnungsdauer gilt für die Hand, die mechanische Hand und die Öffner am Tisch. Gemessen mit 40.000 Packs ohne Upgrades. Cheat-Menü → Etagen → „Alle Booster-Sorten freischalten“.
+
+## Meilensteine (`src/milestones.js`, Reiter „Meilensteine“)
+
+Ein Meilenstein gibt keinen Bonus direkt. Er schaltet ein neues Upgrade frei, das dann ganz normal mit Geld gekauft wird. Erreichte Meilensteine stehen in `st.miles` und bleiben für immer, auch nach dem Schichtende (die Upgrade-Stufen werden dabei wie alle anderen zurückgesetzt). Gesperrte Meilenstein-Upgrades zeigen ihr Ziel und einen Fortschrittsbalken.
+
+| Meilenstein | schaltet frei | Wirkung je Stufe | Stufen | Grundpreis |
+|---|---|---|---|---|
+| 1.000 Packs geöffnet | Common-Kenner | Commons +50 % Wert | 10 | 2.000 $ |
+| Erste Mythic gezogen | Mythic-Jäger | Mythics +25 % Wert | 10 | 600 $ |
+| Erste Special Art gezogen | Holo-Sammler | Special-Art-Chance +20 % | 10 | 3.000 $ |
+| 10.000 Packs geöffnet | Uncommon-Kenner | Uncommons +50 % Wert | 10 | 20.000 $ |
+| 50 Karten im Album | Sammlerstolz | Album-Bonus +50 % | 6 | 15.000 $ |
+| 100 Mythics gezogen | Glücksdruck-Ventil | Glücksdruck greift 2 Packs früher (30 → 10) | 10 | 30.000 $ |
+| 100.000 Packs geöffnet | Rare-Kenner | Rares +30 % Wert | 10 | 250.000 $ |
+| 1 Million $ am Schacht verdient | Goldener Schacht | Schacht-Erlös +20 % | 15 | 100.000 $ |
+| Eine Etage komplett leer | Ausverkauft-Schild | alle Karten +50 % Wert | 10 | 2 Mio. $ |
+| 1 Million Packs geöffnet | Fließbandgriff | Aufreißen und mechanische Hand ×1,11 schneller | 15 | 5 Mio. $ |
+| 100 Millionen Packs geöffnet | Ladenlegende | ×1,5 auf Kartenwert, Greifen, Handgröße, Öffnen, Graden, Helfer | 10 | 5 Mrd. $ |
+
+Die Grundpreise werden wie alle Upgrades noch mit `COST_SCALE` multipliziert. Mythic- und Special-Art-Zähler kommen aus dem Gesehen-Zähler `st.album`, gelten also auch für alte Spielstände. Dev-Cheats: „Alle Meilensteine erreichen“ und „Meilensteine zurücksetzen“.

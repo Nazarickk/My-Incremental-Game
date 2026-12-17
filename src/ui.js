@@ -1,7 +1,8 @@
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
 import { COLOR_ICON, COLOR_HEX } from './boosters.js';
-import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText } from './upgrades.js';
+import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText, unlockCtx } from './upgrades.js';
+import { MILESTONES, mileOfUpgrade, mileProgress, milesDone } from './milestones.js';
 import { CARDS, RARITY_NAMES, cardUrl, cardBackUrl } from './cards.js';
 import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
 
@@ -126,7 +127,7 @@ let currentState = () => null;
 let hooks = {};
 // Zusätzliche Reiter neben den Upgrades: Einrichtung (Stationen kaufen/aufstellen) und Personal (Helfer zuweisen)
 const EXTRA_TABS = [{ id: 'booster', name: 'Booster', icon: '📦' }, { id: 'etagen', name: 'Etagen', icon: '🏢' }, { id: 'einrichtung', name: 'Einrichtung', icon: '🏗️' }, { id: 'personal', name: 'Personal', icon: '👥' }, { id: 'ton', name: 'Ton', icon: '🔊' }];
-const ctxOf = (st) => ({ opened: st.stats.opened, levels: st.levels, reached: st.reached || 0 });
+const ctxOf = unlockCtx;
 
 /** Beim nächsten Öffnen des Menüs diesen Reiter zeigen. */
 export function openTab(id) { tab = id; lastKey = ''; }
@@ -171,6 +172,14 @@ function card(u, st, s) {
   el.dataset.id = u.id;
   if (!isUnlocked(u, ctxOf(st))) {
     el.className = 'up locked' + (u.key ? ' key' : '');
+    const m = mileOfUpgrade(u.id);
+    if (m) { // Meilenstein-Upgrade: Ziel und Fortschritt zeigen
+      const p = mileProgress(st, m);
+      el.innerHTML = `<div class="up-head"><b>🔒 ${u.name}</b><small>${m.icon}</small></div>
+        <div class="up-desc">Meilenstein: ${m.name}</div>
+        <div class="up-mile">${milesNum(p.have, p.goal)}<i style="width:${(p.share * 100).toFixed(1)}%"></i></div>`;
+      return el;
+    }
     el.innerHTML = `<div class="up-head"><b>🔒 ${u.key ? 'Gamechanger' : u.name}</b></div>
       <div class="up-desc">Freischalten: ${reqText(u)}</div>`;
     return el;
@@ -204,7 +213,8 @@ export function renderMenu(st) {
   const ctx = ctxOf(st);
   // Freischaltungen ändern sich mit geöffneten Packs; nur neu aufbauen, wenn sich etwas ändert
   const unlockedIds = UPGRADES.filter((u) => isUnlocked(u, ctx)).map((u) => u.id).join(',');
-  const key = `${tab}|${amount}|${JSON.stringify(st.levels)}|${unlockedIds}`;
+  const mileKey = tab === 'meile' ? MILESTONES.map((m) => Math.floor(mileProgress(st, m).share * 200)).join(',') : '';
+  const key = `${tab}|${amount}|${JSON.stringify(st.levels)}|${unlockedIds}|${mileKey}`;
   const list = $('upgrades');
   if (key !== lastKey) {
     lastKey = key;
@@ -212,8 +222,16 @@ export function renderMenu(st) {
     for (const b of $('buy-amount').children) b.classList.toggle('on', b.dataset.v === String(amount));
     list.innerHTML = '';
     const ups = UPGRADES.filter((x) => x.cat === tab);
-    // Gamechanger zuerst, gesperrte ans Ende
-    ups.sort((a, b) => (isUnlocked(b, ctx) - isUnlocked(a, ctx)) || ((b.key ? 1 : 0) - (a.key ? 1 : 0)));
+    // Gamechanger zuerst, gesperrte ans Ende (Meilensteine: gesperrte nach Fortschritt)
+    const prog = (u) => { const m = mileOfUpgrade(u.id); return m ? mileProgress(st, m).share : 0; };
+    ups.sort((a, b) => (isUnlocked(b, ctx) - isUnlocked(a, ctx)) || ((b.key ? 1 : 0) - (a.key ? 1 : 0))
+      || (tab === 'meile' && !isUnlocked(a, ctx) ? prog(b) - prog(a) : 0));
+    if (tab === 'meile') {
+      const note = document.createElement('div');
+      note.className = 'up note';
+      note.innerHTML = `<b>🏆 Meilensteine: ${milesDone(st)} von ${MILESTONES.length} erreicht</b><div class="up-desc">Jeder Meilenstein schaltet ein neues Upgrade frei, das du dann hier kaufen kannst. Erreichte Meilensteine bleiben auch nach dem Schichtende.</div>`;
+      list.appendChild(note);
+    }
     for (const u of ups) list.appendChild(card(u, st, s));
   }
   // Kaufbare Upgrades pro Kategorie als Punkt am Tab
@@ -251,6 +269,12 @@ function paintAutoBuy(st) {
 }
 
 export function refreshMenu() { lastKey = ''; }
+
+/** „3.450 / 10.000“ bzw. „12,3 Mio. / 100 Mio.“ für Meilenstein-Fortschritt. */
+function milesNum(have, goal) {
+  const f = (v) => (v >= 1e6 ? `${(v / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : fmtInt(v));
+  return `${f(Math.min(have, goal))} / ${f(goal)}`;
+}
 
 // ---------- Reiter „Etagen“ ----------
 const big = (v) => (v >= 1e9 ? `${(v / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mrd.`

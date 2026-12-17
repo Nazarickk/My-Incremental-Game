@@ -111,7 +111,17 @@ for (const e of ERW.CARDS) {
   (ERW_BY[k] = ERW_BY[k] || []).push(e);
 }
 const hashOf = (t) => [...t].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 17);
-const TYPE_DE = { Creature: 'Kreatur', Instant: 'Spontanzauber', Sorcery: 'Hexerei', Artifact: 'Artefakt', Enchantment: 'Verzauberung', Land: 'Land', Planeswalker: 'Planeswalker', Battle: 'Schlacht', Legendary: 'Legendäre', Kindred: 'Stammes', Snow: 'Verschneite', World: 'Welt' };
+// Typ der echten Karte als Typ-Kürzel der eigenen Motive (für die Typzeile)
+function typeCode(t) {
+  if (/Creature/.test(t)) return /Artifact/.test(t) ? 'AK' : 'K';
+  if (/Planeswalker/.test(t)) return 'P';
+  if (/Battle/.test(t)) return 'B';
+  if (/Instant/.test(t)) return 'S';
+  if (/Sorcery/.test(t)) return 'H';
+  if (/Land/.test(t)) return 'L';
+  if (/Artifact/.test(t)) return 'A';
+  return 'V';
+}
 const ownCache = new Map();
 function ownUrl(id, special = false) {
   const key = `${id}${special ? 's' : ''}`;
@@ -124,8 +134,8 @@ function ownUrl(id, special = false) {
   const t = list[h % list.length];
   const set = MSETS[c.set];
   const card = {
-    ...t, name: c.name, no: c.no, setCode: set.code, sub: '', cost: '', pt: '', seed: 1000 + (h % 100000),
-    text: `${c.type.split(' ').map((w) => TYPE_DE[w] || w).join(' ')} aus „${set.name}“ (${set.year}).`, flavor: 'Eigenes Motiv, solange das Kartenbild nicht lädt.',
+    ...t, name: c.name, no: c.no, setCode: set.code, sub: '', cost: '', pt: '', type: typeCode(c.type), leg: c.leg, basic: false, seed: 1000 + (h % 100000),
+    text: `Aus „${set.name}“ (${set.year}).`, flavor: 'Eigenes Motiv, solange das Kartenbild nicht lädt.',
   };
   const u = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ERW.cardSvg(card, special))}`;
   ownCache.set(key, u);

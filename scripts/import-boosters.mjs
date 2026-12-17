@@ -54,7 +54,7 @@ console.log(`${files.size} Dateien in der Kategorie`);
 for (const [code] of MTG_SETS) {
   const r = await api({ action: 'query', list: 'allimages', aiprefix: `${code} `, ailimit: '100', aiprop: 'url|size', aiurlwidth: String(WIDTH) }).catch(() => null);
   for (const im of ((r && r.query && r.query.allimages) || [])) {
-    if (!/booster|pack/i.test(im.name) || files.has(im.name.replace(/_/g, ' '))) continue;
+    if (!/booster|[ _]packs?\b/i.test(im.name) || files.has(im.name.replace(/_/g, ' '))) continue;
     files.set(im.name.replace(/_/g, ' '), { thumb: im.thumburl || im.url, w: im.thumbwidth || im.width, h: im.thumbheight || im.height });
   }
   await sleep(250);
@@ -64,7 +64,7 @@ console.log(`${files.size} Dateien mit Zusatzsuche`);
 // ---------- Zuordnung ----------
 const norm = (t) => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const names = [...files.keys()];
-const AVOID = /japan|jp\b|jumpstart|display|box|bundle|prerelease|gift|chinese|korean|russian|german|french|italian|spanish|portuguese|sleeve|starter|arena|omega|beginner|topper|case|card\b/;
+const AVOID = /japan|jp\b|jumpstart|display|box|bundle|prerelease|gift|chinese|korean|russian|german|french|italian|spanish|portuguese|sleeve|starter|arena|omega|beginner|topper|case|card\b|cards\b|tin\b|tins\b|packaging|deck|advertisement|summary|showcase|poster|art\b/;
 const WEAK = /collector|theme|sample|promo/; // echte Packungen des Sets, aber nur, wenn es nichts Besseres gibt
 const out = [];
 const report = [];
@@ -80,12 +80,12 @@ for (const [code, name, , , , , , , kind] of MTG_SETS) {
     let s = 0;
     if (AVOID.test(g)) s -= 10;
     if (WEAK.test(g)) s -= 3;
-    if (!/booster|pack/.test(g)) s -= 4;
+    if (!/booster|\bpacks?\b/.test(g)) s -= 4;
     if (kind === 'play' && /play/.test(g)) s += 5;
     if (kind === 'draft' && /draft/.test(g)) s += 5;
     if (/\bset booster/.test(g) && kind !== 'set') s -= 3;
     if (/booster/.test(g)) s += 1;
-    if (/pack/.test(g)) s += 1;
+    if (/\bpacks?\b/.test(g)) s += 1;
     if (/\b(1|a|v1)\b/.test(g)) s += 0.5; // erste Variante
     const fi = files.get(f);
     if (fi && fi.h > fi.w * 1.2) s += 2; // hochkant wie eine Packung
@@ -98,7 +98,8 @@ for (const [code, name, , , , , , , kind] of MTG_SETS) {
   const fi = files.get(pick);
   const file = join(CACHE, `booster-${code}`);
   if (!existsSync(file)) {
-    const res = await fetch(fi.thumb, { headers: HEADERS });
+    // Fandom liefert Vorschaubilder als WebP, wenn man darum bittet: viel kleiner als PNG
+    const res = await fetch(fi.thumb, { headers: { ...HEADERS, Accept: 'image/webp,image/*;q=0.8' } });
     if (!res.ok) { report.push(`  - Laden fehlgeschlagen: HTTP ${res.status}`); continue; }
     writeFileSync(file, Buffer.from(await res.arrayBuffer()));
     writeFileSync(`${file}.type`, res.headers.get('content-type') || 'image/png');

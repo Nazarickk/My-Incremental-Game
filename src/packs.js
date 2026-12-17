@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { canvasTex, rng } from './textures.js';
 import { MSETS, FLOOR_SETS } from './mtgsets.js';
 import { OWN } from './cards.js';
+import { BOOSTER_ART } from './boosterart.js';
 
 // Eigene Gestaltungen (Hintergrund, Kreatur), je Hauptfarbe eines Sets eine
 const STYLES = [
@@ -37,6 +38,21 @@ function designOf(m) {
 /** Packungen dieser Etage: ein Eintrag je Magic-Set der Etage (Index = Set-Nummer auf der Etage). */
 export const SETS = FLOOR_SETS.length ? FLOOR_SETS.map((i) => designOf(MSETS[i])) : STYLES;
 export const VARIANTS = 3; // drei Motive pro Set, wie bei echten Boostern
+
+// ---------- Fotos der echten Packungen (fest eingebaut, src/boosterart.js) ----------
+const PHOTO = new Map(); // Set-Code → HTMLImageElement (geladen) | 'wait'
+function packPhoto(code) {
+  if (!BOOSTER_ART[code] || typeof Image === 'undefined') return null;
+  const a = PHOTO.get(code);
+  if (a && a !== 'wait') return a;
+  if (!a) {
+    PHOTO.set(code, 'wait');
+    const img = new Image();
+    img.onload = () => { PHOTO.set(code, img); if (onArt) onArt(); };
+    img.src = BOOSTER_ART[code][0];
+  }
+  return null;
+}
 
 // ---------- Artwork von Scryfall (Kartenausschnitt, nur verlinkt) ----------
 // Wird mit crossOrigin geladen, damit es auf die Packungs-Textur darf. Lädt es nicht, bleibt das eigene Motiv.
@@ -272,6 +288,16 @@ function drawFront(ctx, w, h, set0, si0, v) {
     // Bestimmtes Set gewählt: jede Packung zeigt dieses Set
     const si = LOOK.set != null && SETS[LOOK.set] ? LOOK.set : si0;
     const set = SETS[si] || set0;
+    // Foto der echten Packung: füllt die ganze Vorderseite, nur die Qualitätsstufe kommt obendrauf
+    const photo = packPhoto(set.id);
+    if (photo) {
+      ctx.fillStyle = '#111'; ctx.fillRect(0, 0, w, h);
+      const sc = Math.max(w / photo.width, h / photo.height);
+      const dw = photo.width * sc, dh = photo.height * sc;
+      ctx.drawImage(photo, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      drawLook(ctx, w, h, GRADE_LOOK[LOOK.grade]);
+      return;
+    }
     const rand = rng(1000 + si * 10 + v);
     sky(ctx, w, h, set, rand, v);
     // Motiv: Artwork einer begehrten Karte des Sets, sonst eine gemalte Kreatur

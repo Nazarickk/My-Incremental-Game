@@ -1,35 +1,35 @@
 # Booster-Bilder
 
-Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boosterart.js 576 KB, 180 Dateien in der Wiki-Kategorie.
+Erzeugt von `scripts/import-boosters.mjs`. 33 von 52 Sets mit Bild, src/boosterart.js 1670 KB, 208 Dateien in der Wiki-Kategorie.
 
-- THB Theros Beyond Death: kein Bild (Kandidaten: THB Collector Boosters.png | THB Theme Boosters.jpg)
+- THB Theros Beyond Death: **THB Collector Boosters.png** (Kandidaten: THB Collector Boosters.png | THB Theme Boosters.jpg)
 - IKO Ikoria: Lair of Behemoths: kein Bild
-- M21 Core Set 2021: **M21 Welcome Booster.png** (Kandidaten: M21 Welcome Booster.png)
+- M21 Core Set 2021: **M21 Welcome Booster.png** (Kandidaten: M21 Welcome Booster.png | M21 Welcome Booster advertisement cards.jpg | M21 Welcome Booster advertisement card 1.jpg | M21 Welcome Booster Helper card.png)
 - 2XM Double Masters: kein Bild (Kandidaten: 2XM Booster sleeve.jpg)
-- ZNR Zendikar Rising: **ZNR Welcome Booster.png** (Kandidaten: ZNR Welcome Booster.png | ZNR Set Booster.png | ZNR Green Theme Booster.png)
+- ZNR Zendikar Rising: **ZNR Welcome Booster.png** (Kandidaten: ZNR Welcome Booster.png | ZNR Green Theme Booster.png | ZNR Set Booster.png | ZNR Welcome Booster advertisement card 1.jpg | ZNR Welcome Booster advertisement card 2.jpg | ZNR Welcome Booster advertisement card 3.jpg)
 - CMR Commander Legends: **CMR draft booster.png** (Kandidaten: CMR draft booster.png)
-- KHM Kaldheim: kein Bild (Kandidaten: KHM Collector Booster.jpg)
+- KHM Kaldheim: **KHM Collector Booster.jpg** (Kandidaten: KHM Collector Booster.jpg | KHM Set Boosters.jpg)
 - TSR Time Spiral Remastered: **TSR Draft Pack.png** (Kandidaten: TSR Draft Pack.png)
 - STX Strixhaven: School of Mages: kein Bild
-- MH2 Modern Horizons 2: **MH2 Booster.png** (Kandidaten: MH2 Booster.png)
-- AFR Adventures in the Forgotten Realms: **AFR Welcome Booster.jpg** (Kandidaten: AFR Welcome Booster.jpg | AFR Set Booster.png | AFR Collector Booster.png)
-- MID Innistrad: Midnight Hunt: **MID Welcome Booster.jpg** (Kandidaten: MID Welcome Booster.jpg)
-- VOW Innistrad: Crimson Vow: **VOW Welcome booster.png** (Kandidaten: VOW Welcome booster.png)
+- MH2 Modern Horizons 2: **MH2 Booster.png** (Kandidaten: MH2 Booster.png | MH2 Collector Booster.png)
+- AFR Adventures in the Forgotten Realms: **AFR Welcome Booster.jpg** (Kandidaten: AFR Welcome Booster.jpg | AFR Collector Booster.png | AFR Set Booster.png)
+- MID Innistrad: Midnight Hunt: **MID Welcome Booster.jpg** (Kandidaten: MID Welcome Booster.jpg | MID Equinox showcase - Arlinn the Packs Hope.png)
+- VOW Innistrad: Crimson Vow: **VOW commander deck minimal packaging.jpg** (Kandidaten: VOW commander deck minimal packaging.jpg | VOW Welcome booster.png)
 - NEO Kamigawa: Neon Dynasty: **NEO Welcome Booster.jpg** (Kandidaten: NEO Welcome Booster.jpg)
 - SNC Streets of New Capenna: **SNC Welcome Booster.png** (Kandidaten: SNC Welcome Booster.png | SNC Collector Booster Sample Pack.jpg)
 - CLB Commander Legends: Battle for Baldur's Gate: **CLB Set Booster.png** (Kandidaten: CLB Set Booster.png)
 - 2X2 Double Masters 2022: **2X2 Draft Booster.png** (Kandidaten: 2X2 Draft Booster.png)
-- DMU Dominaria United: **DMU Welcome Booster.png** (Kandidaten: DMU Welcome Booster.png | DMU Jumpstart Booster.png)
-- BRO The Brothers' War: kein Bild
-- DMR Dominaria Remastered: kein Bild
+- DMU Dominaria United: **DMU Welcome Booster.png** (Kandidaten: DMU Welcome Booster.png | DMU Jumpstart Booster.png | DMU booster box.png)
+- BRO The Brothers' War: kein Bild (Kandidaten: BRO booster box.png)
+- DMR Dominaria Remastered: kein Bild (Kandidaten: DMR Booster box.png)
 - ONE Phyrexia: All Will Be One: **ONE Welcome Booster.png** (Kandidaten: ONE Welcome Booster.png | ONE Prerelease Booster.png)
 - MOM March of the Machine: **MOM Welcome Booster.png** (Kandidaten: MOM Welcome Booster.png | MOM Promo Pack.png | MOM Jumpstart booster.png)
 - MAT March of the Machine: The Aftermath: **MAT Epilogue Booster.png** (Kandidaten: MAT Epilogue Booster.png)
-- LTR The Lord of the Rings: Tales of Middle-earth: kein Bild (Kandidaten: LTR Jumpstart booster 2.png | LTR Jumpstart booster.png)
+- LTR The Lord of the Rings: Tales of Middle-earth: **LTR Booster tin.png** (Kandidaten: LTR Booster tin.png | LTR Set Booster tins.jpg | LTR Jumpstart booster 2.png | LTR Jumpstart booster.png)
 - CMM Commander Masters: **CMM set booster.jpg** (Kandidaten: CMM set booster.jpg)
-- WOE Wilds of Eldraine: kein Bild (Kandidaten: WOE Collector Booster.png)
-- LCI The Lost Caverns of Ixalan: kein Bild (Kandidaten: LCI Collector Booster.png | LCI Prerelease Booster.png | LCI Box Topper.png)
-- RVR Ravnica Remastered: kein Bild (Kandidaten: RVR Collector Booster.png)
+- WOE Wilds of Eldraine: **WOE Collector Booster.png** (Kandidaten: WOE Collector Booster.png)
+- LCI The Lost Caverns of Ixalan: **LCI Collector Booster.png** (Kandidaten: LCI Collector Booster.png | LCI Prerelease Booster.png | LCI Box Topper.png)
+- RVR Ravnica Remastered: **RVR Collector Booster.png** (Kandidaten: RVR Collector Booster.png)
 - MKM Murders at Karlov Manor: **MKM Play Booster.png** (Kandidaten: MKM Play Booster.png | MKM Collector Booster.png)
 - CLU Ravnica: Clue Edition: **CLU Ravnica Clue Edition booster.png** (Kandidaten: CLU Ravnica Clue Edition booster.png)
 - OTJ Outlaws of Thunder Junction: **OTJ Play Booster.png** (Kandidaten: OTJ Play Booster.png | OTJ Collector Booster Box.jpg)
@@ -38,9 +38,9 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - BLB Bloomburrow: **BLB Play Booster.png** (Kandidaten: BLB Play Booster.png | BLB Value Booster.png)
 - MB2 Mystery Booster 2: **MB2 Booster.png** (Kandidaten: MB2 Booster.png)
 - DSK Duskmourn: House of Horror: kein Bild
-- FDN Foundations: **FDN Premium Booster.png** (Kandidaten: FDN Premium Booster.png)
-- INR Innistrad Remastered: kein Bild (Kandidaten: INR Collector Booster.png)
-- DFT Aetherdrift: **DFT Promo Booster foil.png** (Kandidaten: DFT Promo Booster foil.png | DFT Promo Booster.png | DFT Collector Booster.png | DFT Box Topper pack.png)
+- FDN Foundations: **FDN Premium Booster.png** (Kandidaten: FDN Premium Booster.png | FDN Cats pack summary card.png | FDN Elves pack summary card.png | FDN Goblins pack summary card.png | FDN Healing pack summary card.png | FDN Inferno pack summary card.png)
+- INR Innistrad Remastered: **INR Collector Booster.png** (Kandidaten: INR Collector Booster.png)
+- DFT Aetherdrift: **DFT Collector Booster.png** (Kandidaten: DFT Collector Booster.png | DFT Promo Booster foil.png | DFT Promo Booster.png | DFT Box Topper pack.png)
 - TDM Tarkir: Dragonstorm: kein Bild
 - FIN Final Fantasy: kein Bild
 - EOE Edge of Eternities: kein Bild
@@ -48,7 +48,7 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - TLA Avatar: The Last Airbender: kein Bild
 - ECL Lorwyn Eclipsed: kein Bild
 - TMT Teenage Mutant Ninja Turtles: kein Bild
-- SOS Secrets of Strixhaven: kein Bild
+- SOS Secrets of Strixhaven: **SOS Play Booster 2.png** (Kandidaten: SOS Play Booster 2.png | SOS Play Booster 3.png | SOS Collector Booster.png)
 - MSH Marvel Super Heroes: kein Bild
 - HOB The Hobbit: kein Bild
 - FRA Reality Fracture: kein Bild
@@ -83,6 +83,7 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - BBD Booster pack.jpg
 - BLB Play Booster.png
 - BLB Value Booster.png
+- BRO booster box.png
 - CHR Booster.jpg
 - CLB Set Booster.png
 - CLU Ravnica Clue Edition booster.png
@@ -100,15 +101,27 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - DFT Promo Booster.png
 - DGM 6 card booster.jpg
 - DKA 6 card booster.jpg
+- DMR Booster box.png
 - DMU Jumpstart Booster.png
 - DMU Welcome Booster.png
+- DMU booster box.png
 - DOM White Theme Booster.jpg
 - DOM booster Jaya.png
 - ELD Collector Booster.png
 - ELD Collector Booster2.jpg
 - ELD booster.png
 - EMA booster.png
+- FDN Cats pack summary card.png
+- FDN Elves pack summary card.png
+- FDN Goblins pack summary card.png
+- FDN Healing pack summary card.png
+- FDN Inferno pack summary card.png
+- FDN Pirates pack summary card.png
 - FDN Premium Booster.png
+- FDN Primal pack summary card.png
+- FDN Undead pack summary card.png
+- FDN Vampires pack summary card.png
+- FDN Wizards pack summary card.png
 - FND Collector Booster.png
 - FND Play Booster.png
 - Factionpacks.jpg
@@ -128,14 +141,17 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - Jumpstart 2022.jpg
 - Jumpstart Booster.png
 - KHM Collector Booster.jpg
+- KHM Set Boosters.jpg
 - LCI Box Topper.png
 - LCI Collector Booster.png
 - LCI Prerelease Booster.png
 - LCU Booster.png
 - LCU Prize Pack.png
 - LTC Collector Booster special.png
+- LTR Booster tin.png
 - LTR Jumpstart booster 2.png
 - LTR Jumpstart booster.png
+- LTR Set Booster tins.jpg
 - Legacy Cube booster.png
 - Legends booster.jpg
 - M10 6-card booster.jpg
@@ -151,10 +167,15 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - M14 Steam sampler.jpg
 - M14 Xbox sampler.jpg
 - M20 booster pack.jpg
+- M21 Welcome Booster Helper card.png
+- M21 Welcome Booster advertisement card 1.jpg
+- M21 Welcome Booster advertisement cards.jpg
 - M21 Welcome Booster.png
 - MAT Epilogue Booster.png
 - MB2 Booster.png
 - MH2 Booster.png
+- MH2 Collector Booster.png
+- MID Equinox showcase - Arlinn the Packs Hope.png
 - MID Welcome Booster.jpg
 - MIR booster.jpg
 - MKM Collector Booster.png
@@ -210,6 +231,9 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - Revised booster.jpg
 - SNC Collector Booster Sample Pack.jpg
 - SNC Welcome Booster.png
+- SOS Collector Booster.png
+- SOS Play Booster 2.png
+- SOS Play Booster 3.png
 - Secret Lair 295 booster.jpg
 - Standard Showdown.png
 - THB Collector Boosters.png
@@ -229,6 +253,7 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - Unlimited booster.jpg
 - VIS booster.jpg
 - VOW Welcome booster.png
+- VOW commander deck minimal packaging.jpg
 - Vintage Cube booster MTGO.png
 - WOE Collector Booster.png
 - XLN treasure chest booster.png
@@ -236,4 +261,7 @@ Erzeugt von `scripts/import-boosters.mjs`. 25 von 52 Sets mit Bild, src/boostera
 - ZEN 6-card booster.jpg
 - ZNR Green Theme Booster.png
 - ZNR Set Booster.png
+- ZNR Welcome Booster advertisement card 1.jpg
+- ZNR Welcome Booster advertisement card 2.jpg
+- ZNR Welcome Booster advertisement card 3.jpg
 - ZNR Welcome Booster.png

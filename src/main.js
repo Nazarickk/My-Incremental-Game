@@ -27,7 +27,8 @@ import * as ui from './ui.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
-import { probeCardImages } from './cards.js';
+import { probeCardImages, COL_NAMES } from './cards.js';
+import { BOOSTER_COLORS, GRADES, boosterOf, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { ensureCollection, albumMult, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
 // ---------- Grundgerüst ----------
@@ -208,6 +209,7 @@ const recompute = () => {
   S = derive(st.levels);
   S.floorValue = FLOORS[FLOOR].value;
   applyTool();
+  applyBooster(S, boosterOf(st, FLOOR)); // gewählte Booster-Sorte dieser Etage: Farbe, Qualität, Öffnungsdauer
   S.valueMult *= albumMult(st); // Album-Bonus wirkt auf den Schacht-Erlös
   let v = 0;
   for (let i = 0; i < 200; i++) for (const c of openPack(S)) v += c.v;
@@ -808,6 +810,7 @@ const CHEATS = [
       for (let f = 0; f <= st.reached; f++) if (f !== FLOOR) { const arr = st.floorShelves[f]; st.stats.opened += arr.reduce((a, b) => a + b, 0); arr.fill(0); }
     }],
     ['Etagen-Menü öffnen', () => { toggleCheat(false); ui.openTab('etagen'); toggleMenu(true); }],
+    ['Alle Booster-Sorten freischalten', () => { st.stats.opened = Math.max(st.stats.opened, GRADES[GRADES.length - 1].req); toggleCheat(false); ui.openTab('booster'); toggleMenu(true); }],
   ]],
   ['Teleport (schaltet die Etage frei)', FLOORS.map((fl, f) => [`→ ${fl.name}${f === FLOOR ? ' (hier)' : ''}`, () => {
     if (f === FLOOR) return;
@@ -1010,6 +1013,8 @@ ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   travel: (f) => travel(f),
   touchGrass: () => touchGrass(),
   floorInfo: () => floorInfo(),
+  boosterInfo: () => boosterInfo(),
+  setBooster: (sel) => setBooster(sel),
   buyFurniture,
   place: (type) => { toggleMenu(false); build.enter(); build.takeFromStorage(type); },
   crew: () => crewInfo(),
@@ -2138,6 +2143,29 @@ function restartSame() {
 }
 // Bilder der Deckbibliothek erreichbar? Sonst mit den eigenen Motiven weiterspielen.
 probeCardImages(restartSame);
+
+// ---------- Booster-Sorten (boosters.js) ----------
+/** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Farben und Qualitätsstufen. */
+function boosterInfo() {
+  const sel = boosterOf(st, FLOOR);
+  return {
+    floor: FLOORS[FLOOR].name, sel, name: boosterName(FLOOR, sel, COL_NAMES),
+    colors: BOOSTER_COLORS.map((c) => ({ id: c, name: c === 'alle' ? 'Gemischt' : COL_NAMES[c === 'farblos' ? 'neutral' : c] })),
+    grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: boosterName(FLOOR, { col: sel.col, grade: g.id }, COL_NAMES).split(' · ')[0] })),
+    opened: st.stats.opened || 0,
+  };
+}
+function setBooster(sel) {
+  const cur = boosterOf(st, FLOOR);
+  const next = { col: sel.col ?? cur.col, grade: sel.grade ?? cur.grade };
+  if (!BOOSTER_COLORS.includes(next.col) || !GRADES[next.grade] || !gradeOpen(st, next.grade)) { ui.sfx.nope(); return; }
+  st.booster = { ...(st.booster || {}), [FLOOR]: next };
+  recompute();
+  ui.sfx.grab();
+  ui.toast(`Ab jetzt: ${boosterName(FLOOR, next, COL_NAMES)}`, 'good');
+  doSave();
+  ui.renderMenu(st);
+}
 
 /** Übersicht für den Reiter „Etagen“. */
 function floorInfo() {

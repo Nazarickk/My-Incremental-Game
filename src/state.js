@@ -99,19 +99,35 @@ export function cardPrice(id, r) {
 }
 
 // Zieht eine konkrete Karte aus der Deckbibliothek. Special Art = Vollbild-Variante einer Rare- oder Mythic-Karte.
+// Farb-Booster (boosters.js): Karten-Pools je Farbe und Seltenheit, erst bei Bedarf gebaut.
+// Mehrfarbige Karten liegen in jeder ihrer Farben, 'farblos' = Karten ohne Farbe. Leerer Pool = alle Karten.
+const COLOR_POOLS = {};
+function poolFor(r, col) {
+  if (!col) return POOL[r];
+  if (!COLOR_POOLS[col]) {
+    const p = { C: [], U: [], R: [], M: [] };
+    for (const c of CARDS) if (col === 'farblos' ? !c.cols.length : c.cols.includes(col)) p[c.r].push(c.id);
+    COLOR_POOLS[col] = p;
+  }
+  const p = COLOR_POOLS[col][r];
+  return p.length ? p : POOL[r];
+}
+
 function makeCard(r, s, foil = false) {
   let id;
   if (r === 'S') {
-    const pool = Math.random() < 0.3 ? POOL.M : POOL.R;
+    const pool = Math.random() < 0.3 ? poolFor('M', s.boosterCol) : poolFor('R', s.boosterCol);
     id = pool[(Math.random() * pool.length) | 0];
   } else {
-    id = POOL[r][(Math.random() * POOL[r].length) | 0];
+    const pool = poolFor(r, s.boosterCol);
+    id = pool[(Math.random() * pool.length) | 0];
   }
   const def = CARDS[id];
   const ci = colorIndex(def);
   const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
   if (foil) card.v *= 3;
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
+  card.v *= s.boosterValue || 1; // Premium / Sammler-Edition (boosters.js)
   if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
   if (r === 'M' || r === 'S') card.v *= s.chaseMult || 1;
   return card;
@@ -230,6 +246,7 @@ export function newState() {
     belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)
     nextBelt: 0,
     cardSet: CARD_SET, // welches Kartenset die Karten-IDs meinen
+    booster: {}, // Etage -> gewählte Booster-Sorte { col, grade } (boosters.js)
     perm: newPerm(), // Erfahrung und Dauerhafte Upgrades (shift.js), bleiben beim Schichtende
   };
 }

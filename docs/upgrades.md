@@ -97,3 +97,19 @@ Staubsauger und mechanische Hand sind Werkzeuge, keine Dauer-Effekte. Unten in d
 - **Hand:** Klick am Regal greift Packs, Rechtsklick/R reißt so viele auf, wie Hände und Teppichmesser schaffen. Wie viele Packs in die Hand passen, bestimmt das Upgrade **Handgröße** (Kategorie Hände, 30 Stufen, ×2 alle 10 Stufen; früher „Einkaufskorb“, alte Stufen bleiben erhalten).
 - **Staubsauger:** Gedrückt halten am Regal saugt ein, Reichweite über Saugrohr. Der Sauger hat einen eigenen Beutel: Handgröße × XXL-Saugbeutel × Industriesauger (× Turbine, Schwarzes Loch).
 - **Mechanische Hand:** R/Rechtsklick reißt bis zu Greifkraft-Packs auf einmal auf; mit Automatik-Hand passiert das von selbst, aber nur, solange sie gewählt ist.
+
+## Booster-Sorten (Menü → Booster, `src/boosters.js`)
+
+Auf jeder Etage wählt man, welche Packs man und alle Öffner aufreißen. Die Wahl wird pro Etage gespeichert (`st.booster`) und bleibt beim Schichtende.
+
+**Farbe:** Gemischt oder ein Farb-Booster (Weiß/Licht, Blau/Flut, Schwarz/Schatten, Rot/Glut, Grün/Hain, Farblos). Ein Farb-Booster enthält nur Karten dieser Farbe (mehrfarbige Karten in jeder ihrer Farben). Kein Aufpreis, gleiche Öffnungsdauer: Damit füllt man gezielt das Album.
+
+**Qualität:** Ein Pack bleibt ein Pack. Wertvollere Sorten bringen mehr pro Pack und etwas mehr pro Sekunde, leeren die Etage aber langsamer.
+
+| Qualität | Öffnen dauert | Kartenwert | Mythic | Foil | Bonus-Treffer | Special Art | frei ab | Wert/Pack | Wert/Sekunde | Packs mit Highlight |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Standard | ×1 | ×1 | – | – | ×1 | ×1 | Start | ×1 | ×1 | ~27 % |
+| Premium | ×2,2 | ×2,2 | +6 % | +15 % | ×2,5 | ×1,5 | 500 Packs | ~×2,6 | ~×1,2 | ~39 % |
+| Sammler-Edition | ×6 | ×5,1 | +15 % | +35 % | ×6 | ×3 | 5.000 Packs | ~×8 | ~×1,35 | ~57 % |
+
+Ab dem 1. Stock sind alle Qualitäten frei. Die Öffnungsdauer gilt für die Hand, die mechanische Hand und die Öffner am Tisch. Gemessen mit 40.000 Packs ohne Upgrades. Cheat-Menü → Etagen → „Alle Booster-Sorten freischalten“.

@@ -50,10 +50,22 @@ async function walk(cat, depth = 0) {
 await walk('Category:Magic booster images');
 console.log(`${files.size} Dateien in der Kategorie`);
 
+// Weitere Bilder außerhalb der Kategorie: Dateien, die mit dem Set-Code beginnen und „booster“ oder „pack“ heißen
+for (const [code] of MTG_SETS) {
+  const r = await api({ action: 'query', list: 'allimages', aiprefix: `${code} `, ailimit: '100', aiprop: 'url|size', aiurlwidth: String(WIDTH) }).catch(() => null);
+  for (const im of ((r && r.query && r.query.allimages) || [])) {
+    if (!/booster|pack/i.test(im.name) || files.has(im.name.replace(/_/g, ' '))) continue;
+    files.set(im.name.replace(/_/g, ' '), { thumb: im.thumburl || im.url, w: im.thumbwidth || im.width, h: im.thumbheight || im.height });
+  }
+  await sleep(250);
+}
+console.log(`${files.size} Dateien mit Zusatzsuche`);
+
 // ---------- Zuordnung ----------
 const norm = (t) => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const names = [...files.keys()];
-const AVOID = /collector|japan|jp\b|jumpstart|display|box|bundle|prerelease|gift|theme|chinese|korean|russian|german|french|italian|spanish|portuguese|sleeve|sample|starter|arena|omega|beginner/;
+const AVOID = /japan|jp\b|jumpstart|display|box|bundle|prerelease|gift|chinese|korean|russian|german|french|italian|spanish|portuguese|sleeve|starter|arena|omega|beginner|topper|case|card\b/;
+const WEAK = /collector|theme|sample|promo/; // echte Packungen des Sets, aber nur, wenn es nichts Besseres gibt
 const out = [];
 const report = [];
 for (const [code, name, , , , , , , kind] of MTG_SETS) {
@@ -67,6 +79,8 @@ for (const [code, name, , , , , , , kind] of MTG_SETS) {
     const g = norm(f);
     let s = 0;
     if (AVOID.test(g)) s -= 10;
+    if (WEAK.test(g)) s -= 3;
+    if (!/booster|pack/.test(g)) s -= 4;
     if (kind === 'play' && /play/.test(g)) s += 5;
     if (kind === 'draft' && /draft/.test(g)) s += 5;
     if (/\bset booster/.test(g) && kind !== 'set') s -= 3;

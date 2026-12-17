@@ -288,7 +288,7 @@ function buildStacks(scene, shelves) {
     for (let l = LEVELS - 1; l >= 0; l--) for (let c = 0; c < COLS; c++) {
       const mi = set * VARIANTS + (Math.floor(rand() * 7) % VARIANTS);
       cell.tiles.push(mi);
-      sh.stacks.push({ cell, i: cell.n++, x: (c - (COLS - 1) / 2) * 0.118, y: 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, n: -1, yaw: (rand() - 0.5) * 0.08, tilt: -0.03 - rand() * 0.03 });
+      sh.stacks.push({ cell, mi, i: cell.n++, x: (c - (COLS - 1) / 2) * 0.118, y: 0.1 + l * LEVEL_H + PACK_H / 2 + 0.005, n: -1, yaw: (rand() - 0.5) * 0.08, tilt: -0.03 - rand() * 0.03 });
     }
   }
   STACK_MESHES = [];
@@ -365,6 +365,27 @@ function lodMatrix(shelf, l, c0) {
   cell.lod.instanceMatrix.needsUpdate = true;
   cell.lodAttr.setX(k, Math.min(c0, COLS - 1) / COLS);
   cell.lodAttr.needsUpdate = true;
+}
+/**
+ * Welche Packs nimmt man, wenn der Bestand eines Regals von before auf after sinkt?
+ * Liefert die Material-Indizes (wie packMaterial) der Stapel, die dabei angefasst werden,
+ * in der Reihenfolge, in der sie genommen werden (höchstens max, gleichmäßig ausgewählt).
+ * So zeigt die Hand genau die Set-Motive, die vorher im Regal standen.
+ */
+export function shelfPackTiles(shelf, before, after, max = 8) {
+  if (!shelf || !shelf.stacks.length || !(shelf.cap > 0)) return [];
+  const slot = (rem) => Math.max(0, Math.min(999, Math.floor((1 - rem / shelf.cap) * 1000)));
+  const k0 = Math.floor(slot(before) / ROWS);
+  const k1 = Math.max(k0, Math.floor(Math.max(slot(before), slot(after) - 1) / ROWS));
+  const last = shelf.stacks.length - 1;
+  const span = Math.min(last, k1) - Math.min(last, k0) + 1;
+  const n = Math.min(max, span);
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const s = shelf.stacks[Math.min(last, k0 + Math.floor(((j + 0.5) * span) / n))];
+    out.push(s.mi);
+  }
+  return out;
 }
 /** Sichtbare Packs im Regal = verbleibende Packs (oben links vorne wird zuerst genommen). */
 export function setShelfCount(shelf, remaining) {

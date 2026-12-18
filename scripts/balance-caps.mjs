@@ -19,7 +19,7 @@ for (let f = 0; f < 5; f++) {
   }
   const S = UP.derive(lv);
   const P = Math.floor(S.bagCap / 15 / (1 + S.bonusPack));
-  const Om = S.mechCap / S.mechTime, Oh = S.parallel * S.packsPerRip / S.openTime, Gv = S.vacuumRate, Gh = S.grab / S.holdInterval;
+  const Om = S.mechCap / S.mechTime, Oh = S.parallel * S.packsPerRip / S.openTime, Gv = S.vacuumRate, Gh = S.grab / S.grabInterval;
   const open = 0.8 * (Om + Oh), grab = 0.8 * Math.max(Gv, Gh);
   const walk = 2 * 60 / (7 * S.walkMult) + 6;
   const t = P / Math.min(open, grab) + P / open * 0 + walk;

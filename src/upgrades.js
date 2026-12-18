@@ -30,6 +30,7 @@ export const CATEGORIES = [
 
 const pct = (v, d = 1) => `${(v * 100).toFixed(d)} %`;
 const x = (v, d = 2) => `×${v.toFixed(d)}`;
+const fmtX = (v) => (v < 10 ? v.toFixed(2).replace('.', ',') : n0(v));
 const n0 = (v) => new Intl.NumberFormat('de-DE').format(Math.round(v));
 
 // Ausbaustufen der Förderbänder (Upgrade „Förderband-Ausbau“): jede Stufe ×1,6 Tempo und neuer Look.
@@ -47,19 +48,19 @@ export const UPGRADES = [
   // ---------- Einsammeln ----------
   { id: 'arme', cat: 'regal', name: 'Lange Arme', base: 5, factor: 1.38, max: 50, every: 25,
     desc: (s) => `${n0(s.grab)} Packs pro Griff`, next: (s, n) => `→ ${n0(n.grab)}` },
-  { id: 'sauger', cat: 'regal', key: true, name: 'Booster-Staubsauger', base: 2500, req: { opened: 1500 },
-    desc: () => 'Neues Werkzeug (Mausrad oder Taste 2): Maustaste am Regal gedrückt halten saugt Packs am laufenden Band ein, auch aus 6 m Entfernung.',
+  { id: 'sauger', cat: 'regal', key: true, name: 'Booster-Staubsauger', base: 1000, req: { opened: 1500 },
+    desc: () => 'Neues Werkzeug (Mausrad oder Taste 2): Maustaste am Regal gedrückt halten saugt Packs ein, 1,5-mal so schnell wie deine Hände und aus 6 m Entfernung.',
     next: () => '' },
-  { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 2000, factor: 1.7, max: 40, every: 20, req: { up: ['sauger', 1] },
-    desc: (s) => `${n0(s.vacuumRate)} Packs pro Sekunde`, next: (s, n) => `→ ${n0(n.vacuumRate)}` },
-  { id: 'saugbeutel', cat: 'regal', name: 'XXL-Saugbeutel', base: 15000, factor: 3.2, max: 10, req: { up: ['sauger', 1] },
+  { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 300, factor: 1.45, max: 40, every: 20, req: { up: ['sauger', 1] },
+    desc: (s) => `${n0(s.vacuumRate)} Packs pro Sekunde (Hände ${x(s.vacuumFactor, 1)})`, next: (s, n) => `→ ${n0(n.vacuumRate)}` },
+  { id: 'saugbeutel', cat: 'regal', name: 'XXL-Saugbeutel', base: 4000, factor: 2.5, max: 10, req: { up: ['sauger', 1] },
     desc: (s) => `Sauger fasst ${x(s.bagMult, 0)} (${n0(s.vacuumCap)} Packs)`, next: (s, n) => `→ ${x(n.bagMult, 0)}` },
   { id: 'laufschuhe', cat: 'regal', name: 'Laufschuhe', base: 100000, factor: 1.8, max: 10, req: { floor: 1 },
     desc: (s) => `Lauftempo ${x(s.walkMult, 1)}`, next: (s, n) => `→ ${x(n.walkMult, 1)}` },
-  { id: 'saugrohr', cat: 'regal', name: 'Verlängertes Saugrohr', base: 6000, factor: 1.9, max: 8, req: { up: ['sauger', 1] },
+  { id: 'saugrohr', cat: 'regal', name: 'Verlängertes Saugrohr', base: 2000, factor: 1.6, max: 8, req: { up: ['sauger', 1] },
     desc: (s) => `Saugt aus ${s.vacuumReach.toFixed(1).replace('.', ',')} m Entfernung`, next: (s, n) => `→ ${n.vacuumReach.toFixed(1).replace('.', ',')} m` },
   { id: 'industriesauger', cat: 'regal', name: 'Industriesauger', base: 400000, factor: 2.6, max: 10, req: { up: ['sauger', 1], floor: 1 },
-    desc: (s) => `Saugkraft ×${n0(s.vacuumBoost)} (Etage 1. Stock)`, next: (s, n) => `→ ×${n0(n.vacuumBoost)}` },
+    desc: (s) => `Saugkraft ×${fmtX(s.vacuumBoost)} (Etage 1. Stock)`, next: (s, n) => `→ ×${fmtX(n.vacuumBoost)}` },
   { id: 'reihenduese', cat: 'regal', key: true, name: 'Reihen-Düse', base: 20000000, req: { up: ['saugkraft', 20], floor: 2 },
     desc: () => 'Der Sauger zieht ganze Booster-Reihen auf einmal: Saugkraft und Griff ×3.', next: () => '' },
   { id: 'turbine', cat: 'regal', name: 'Turbinen-Sauger', base: 5e9, factor: 3, max: 10, req: { up: ['sauger', 1], floor: 3 },
@@ -328,6 +329,9 @@ export function nextCapText(u) {
 // Damit das Tempo gleich bleibt, sind alle Kosten (Upgrades und Einrichtung) um diesen Faktor teurer.
 export const COST_SCALE = 2.5;
 
+// Tempo beim Aufnehmen per Hand im Verhältnis zum übrigen Gedrückthalten (Graden, Aufreißen).
+export const GRAB_PACE = 0.85;
+
 // Rucksack: Grundgröße in Karten und Faktor je Stufe. Großeinwurf zählt höchstens BULK_MAX Karten.
 export const BAG_START = 1000;
 export const BAG_STEP = 1.33;
@@ -403,11 +407,13 @@ function baseDerive(levels) {
   const fingertip = 1 + L('fingerspitzen'), fingertipMech = 1 + 0.5 * L('fingerspitzen');
   const fan = 1 + L('kartenfaecher');
   const row = L('reihenduese') ? 3 : 1;
+  const holdInterval = Math.max(0.02, 0.16 * Math.pow(0.86, L('ausdauer')));
   const grab = (1 + L('arme')) * ms(L('arme'), 25) * hands * row * quickGrab * manual;
   const vacuum = !!L('sauger');
   const turbine = 1.7 ** L('turbine'), blackHole = 1.8 ** L('schwarzesloch');
   const bagMult = 2 ** L('saugbeutel') * turbine * blackHole;
-  const vacuumBoost = 2 ** L('industriesauger');
+  const vacuumBoost = 1.5 ** L('industriesauger');
+  const vacuumFactor = 1.5 * (1 + 0.1 * L('saugkraft')) * ms(L('saugkraft'), 20);
   const fleet = 1.08 ** L('roboflotte'), ai = 1.08 ** L('helferki');
   // Helfer-Ausrüstung: auf jeder höheren Etage tragen und öffnen Helfer ganze Kisten statt einzelner Packs
   const npcCap = 1.75 ** L('kisten') * (1 + 0.1 * L('schulung')) * fleet * ai;
@@ -427,7 +433,9 @@ function baseDerive(levels) {
     carry: handCap, // wird in main.js je nach Werkzeug gesetzt
     bagMult,
     vacuum,
-    vacuumRate: vacuum ? 5 * (1 + 0.25 * L('saugkraft')) * ms(L('saugkraft'), 20) * hands * row * vacuumBoost * turbine * blackHole * manual : 0,
+    // Saugtempo hängt am Hand-Tempo (Marius 2026-12-18: Sauger war 20-30× langsamer als Gedrückthalten): Hände × Saugfaktor
+    vacuumFactor,
+    vacuumRate: vacuum ? (grab / holdInterval) * GRAB_PACE * vacuumFactor * vacuumBoost * turbine * blackHole : 0,
     vacuumBoost, turbine, blackHole,
     vacuumReach: vacuum ? 6 + 1.25 * L('saugrohr') : 3.4,
     reach: 3.4, // wird in main.js je nach Werkzeug gesetzt
@@ -436,7 +444,9 @@ function baseDerive(levels) {
     quickGrab, master, divine, fingertip, fingertipMech, fan,
     // Hände
     hands,
-    holdInterval: Math.max(0.02, 0.16 * Math.pow(0.86, L('ausdauer'))),
+    holdInterval,
+    // Aufnehmen per Hand (Regal gedrückt halten) läuft mit 85 % des Klick-Tempos (Marius 2026-12-18)
+    grabInterval: holdInterval / GRAB_PACE,
     autoHold: !!L('handschuh'),
     // Öffnen
     openTime: Math.max(0.05, 1.2 * Math.pow(0.95, L('finger')) / ms(L('finger'), 20)),

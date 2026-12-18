@@ -3009,7 +3009,7 @@ function frame(now) {
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {
         holdTimer -= dt;
-        if (holdTimer <= 0) { holdTimer = S.holdInterval; interact(true); }
+        if (holdTimer <= 0) { holdTimer = t.kind === 'shelf' ? S.grabInterval : S.holdInterval; interact(true); }
       }
       // R gedrückt halten: wiederholt aufreißen (wie früher gedrückter Klick)
       if (keys.has('KeyR') && st.hands.kind === 'packs') {

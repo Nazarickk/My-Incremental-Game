@@ -1027,7 +1027,7 @@ export function buildWorld(scene) {
   };
   colliders.push(boxCollider(DOOR.x, DOOR.z + 0.05, 1.4, 0.3));
 
-  let ceilDet = null;
+  let ceilDet = null, ducts = null;
   // ---------- Details: Lüftung, Sprinkler, Wandpfeiler, Feuerlöscher, Notausgang, Plakate ----------
   // Alles einfarbig und unbeweglich: läuft beim Zusammenfassen in die vorhandenen Sammelmaterialien (kaum Draw-Calls).
   {
@@ -1038,28 +1038,51 @@ export function buildWorld(scene) {
     // Deckeneinbauten werfen keinen Schatten (sonst lange dunkle Streifen über den Gängen)
     const noSh = (m) => { const c = m.clone(); c.userData.noShadow = true; return c; };
     const duct = noSh(toon(0xd3d8de, { roughness: 0.5, metalness: 0.3 })), ductDark = noSh(toon(0xa3a9b2, { roughness: 0.5, metalness: 0.3 }));
-    const zEnd = CHUTE.z - CHUTE.r - 1.2; // vor dem Fallrohr enden die Rohre und gehen in die Decke
-    const DY = ROOM.h - 0.5;
-    for (const dx of [-1.65, 1.65]) {
-      // Rundes Lüftungsrohr in 6-m-Stücken mit Muffen, Aufhängungen und Auslässen
-      for (let z0 = ROOM.minZ + 1.5; z0 < zEnd; z0 += 6) {
+    // Die Lüftungsrohre sind zugleich die Rohrpost der Firma: Sie laufen von der Rückwand (dort geht es zu den anderen
+    // Öffnungsräumen und zur Zentrale) bis in den Schacht. Einige Stücke sind aus Glas, darin fliegen Karten (ambience.js).
+    const DY = ROOM.h - 0.5, DR = 0.26;
+    const zStart = ROOM.minZ + 0.05;
+    const xs = [-1.65, 1.65];
+    const glassRuns = [];
+    const ring = noSh(M.chrome), neon = noSh(toon(0x0d3b44, { emissive: 0x3fe8ff, emissiveIntensity: 1.4, roughness: 0.4 }));
+    for (const dx of xs) {
+      // Anschluss an der Schachtwand (das Rohr steckt ein Stück im Schacht)
+      const zJoin = CHUTE.z - Math.sqrt(CHUTE.r * CHUTE.r - dx * dx);
+      const zEnd = zJoin + 0.15;
+      // Rundes Rohr in 6-m-Stücken mit Muffen, Aufhängungen und Auslässen; jedes dritte Stück und das letzte vor dem Schacht aus Glas
+      let seg = 0;
+      for (let z0 = zStart; z0 < zEnd - 0.01; z0 += 6, seg++) {
         const len = Math.min(6, zEnd - z0);
-        const p = part(new THREE.CylinderGeometry(0.26, 0.26, len, 14, 1, true), duct, [dx, DY, z0 + len / 2], 0, ceilDet);
-        p.rotation.x = Math.PI / 2;
-        const m = part(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 14), ductDark, [dx, DY, z0], 0, ceilDet); m.rotation.x = Math.PI / 2;
-        for (const hz of [z0 + 1.5, z0 + 4.5]) if (hz < zEnd) {
-          part(new THREE.BoxGeometry(0.03, ROOM.h - DY - 0.3, 0.03), ductDark, [dx, (ROOM.h + DY + 0.3) / 2, hz], 0, ceilDet);
-          part(new THREE.TorusGeometry(0.27, 0.015, 4, 16), ductDark, [dx, DY, hz], 0, ceilDet);
+        const last = z0 + 6 >= zEnd - 0.01;
+        const glass = (seg % 3 === 1 || last) && len > 1.5;
+        if (glass) {
+          const z1 = last ? zJoin - 0.05 : z0 + len;
+          glassRuns.push([dx, z0 + 0.04, z1 - 0.04]);
+          // Chromringe mit Leuchtstreifen an beiden Enden des Glasstücks
+          for (const zz of [z0 + 0.04, z1 - 0.04]) {
+            part(new THREE.TorusGeometry(DR + 0.02, 0.035, 6, 18), ring, [dx, DY, zz], 0, ceilDet);
+            part(new THREE.TorusGeometry(DR + 0.045, 0.012, 4, 18), neon, [dx, DY, zz + (zz < (z0 + z1) / 2 ? 0.07 : -0.07)], 0, ceilDet);
+          }
+          if (last) part(new THREE.CylinderGeometry(DR + 0.1, DR + 0.1, 0.12, 18), M.darkSteel, [dx, DY, zJoin - 0.06], 0, ceilDet).rotation.x = Math.PI / 2;
+        } else {
+          const p = part(new THREE.CylinderGeometry(DR, DR, len, 14, 1, true), duct, [dx, DY, z0 + len / 2], 0, ceilDet);
+          p.rotation.x = Math.PI / 2;
+          // Auslass nach unten (Gitter)
+          if (len > 3) {
+            part(new THREE.BoxGeometry(0.34, 0.16, 0.34), duct, [dx, DY - 0.26, z0 + 3], 0, ceilDet);
+            for (let k = -1; k <= 1; k++) part(new THREE.BoxGeometry(0.3, 0.015, 0.03), ductDark, [dx, DY - 0.345, z0 + 3 + k * 0.09], 0, ceilDet);
+          }
         }
-        // Auslass nach unten (Gitter)
-        if (len > 3) {
-          part(new THREE.BoxGeometry(0.34, 0.16, 0.34), duct, [dx, DY - 0.26, z0 + 3], 0, ceilDet);
-          for (let k = -1; k <= 1; k++) part(new THREE.BoxGeometry(0.3, 0.015, 0.03), ductDark, [dx, DY - 0.345, z0 + 3 + k * 0.09], 0, ceilDet);
+        const m = part(new THREE.CylinderGeometry(DR + 0.02, DR + 0.02, 0.08, 14), ductDark, [dx, DY, z0], 0, ceilDet); m.rotation.x = Math.PI / 2;
+        for (const hz of [z0 + 1.5, z0 + 4.5]) if (hz < zEnd - 0.5) {
+          part(new THREE.BoxGeometry(0.03, ROOM.h - DY - 0.3, 0.03), ductDark, [dx, (ROOM.h + DY + 0.3) / 2, hz], 0, ceilDet);
+          part(new THREE.TorusGeometry(DR + 0.01, 0.015, 4, 16), glass ? ring : ductDark, [dx, DY, hz], 0, ceilDet);
         }
       }
-      part(new THREE.CylinderGeometry(0.26, 0.26, ROOM.h - DY + 0.3, 14), duct, [dx, (ROOM.h + DY - 0.3) / 2, zEnd + 0.3], 0, ceilDet);
-      part(new THREE.SphereGeometry(0.26, 14, 8), duct, [dx, DY, zEnd], 0, ceilDet);
+      // Wanddurchführung hinten
+      const w = part(new THREE.CylinderGeometry(DR + 0.12, DR + 0.12, 0.1, 18), M.darkSteel, [dx, DY, ROOM.minZ + 0.05], 0, ceilDet); w.rotation.x = Math.PI / 2;
     }
+    ducts = { xs, y: DY, r: DR, zBack: ROOM.minZ, zJoin: xs.map((dx) => CHUTE.z - Math.sqrt(CHUTE.r * CHUTE.r - dx * dx)), glass: glassRuns };
     // Sprinklerleitungen quer durch die Halle (rot) mit Sprinklerköpfen
     const red = toon(0xb8322a, { roughness: 0.5 }), brass = noSh(metal(0xd2a54a, 0.35)), pipeRed = noSh(red);
     for (let z = ROOM.minZ + 5; z < ROOM.maxZ - 6; z += 10) {
@@ -1182,7 +1205,7 @@ export function buildWorld(scene) {
   return {
     hits, colliders, shelves, showScrapped,
     chute: { group: chute, label: chuteLabel, glow: glowMat, light: glowLight, mouth: chuteMouth, open: 0, beacons },
-    clockHands, lamps,
+    clockHands, lamps, ducts,
     decor,
     door: { group: door, gate, label: doorLabel },
     counterSign,

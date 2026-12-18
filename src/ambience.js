@@ -12,6 +12,7 @@ import { SETS } from './packs.js';
 import { canvasTex, rng } from './textures.js';
 import { toon, part } from './toon.js';
 import { mergeParts, skinRig } from './bake.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const WINDOWS = [-20, -6.5, 6.5, 20];
 const WIN_Y0 = 1.2, WIN_Y1 = 2.9; // sichtbare Glasfläche der Straßenfenster
@@ -301,6 +302,154 @@ function makeLitter() {
   };
 }
 
+// ---------- Rohrpost an der Decke: Glasstücke in den Lüftungsrohren, Karten fliegen hindurch ----------
+// Eingeworfene Karten werden aus dem Schacht nach hinten zur Zentrale geschossen; ab und zu rauschen Karten aus den
+// anderen Öffnungsräumen der Firma in die andere Richtung vorbei und verschwinden im Schacht.
+// Leistung: Glas = 1 Draw-Call, alle Karten = 1 Draw-Call (instanziert). Die CPU schreibt nur beim Start einer Karte
+// ein paar Zahlen in einen Ringpuffer, die Flugbahn rechnet der Vertex-Shader aus der Zeit.
+const TUBE_MAX = 160;
+function cardBackTex() {
+  // Heller Kartenrücken (weißer Rand, Farbfeld in Graustufen): die Farbe kommt je Karte aus dem Shader
+  const { tex } = canvasTex(64, 88, (ctx, w, h) => {
+    ctx.fillStyle = '#f4f1ea'; ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 6, 0, h - 6);
+    g.addColorStop(0, '#d8d8d8'); g.addColorStop(1, '#8a8a8a');
+    ctx.fillStyle = g; ctx.fillRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(w / 2, h / 2, 17, 25, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#333'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TCG', w / 2, h / 2 + 1);
+  });
+  return tex;
+}
+function makeTubes(ducts) {
+  if (!ducts || !ducts.glass.length) return null;
+  const fog = THREE.UniformsLib.fog;
+  const time = { value: 0 };
+  // Glas: offene Zylinder, alle in einem Mesh; Kante hell (Fresnel), ein Lichtschimmer wandert Richtung Zentrale
+  const geos = ducts.glass.map(([x, z0, z1]) => {
+    const g = new THREE.CylinderGeometry(ducts.r, ducts.r, z1 - z0, 18, 1, true);
+    g.rotateX(Math.PI / 2); g.translate(x, ducts.y, (z0 + z1) / 2);
+    return g;
+  });
+  const glassGeo = mergeGeometries(geos, false);
+  for (const g of geos) g.dispose();
+  const glassMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: time, ...THREE.UniformsUtils.clone(fog) },
+    vertexShader: `
+      varying vec3 vN; varying vec3 vV; varying float vZ;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal); vV = normalize(-mvPosition.xyz); vZ = position.z;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uTime; varying vec3 vN; varying vec3 vV; varying float vZ;
+      #include <fog_pars_fragment>
+      void main() {
+        float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        float glint = smoothstep(0.92, 1.0, sin(vZ * 0.9 + uTime * 6.0));
+        float a = 0.06 + 0.5 * f * f + glint * 0.12;
+        gl_FragColor = vec4(mix(vec3(0.75, 0.95, 1.0), vec3(1.0), f), a);
+        #include <fog_fragment>
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+  });
+  const glass = new THREE.Mesh(glassGeo, glassMat);
+  glass.raycast = () => {}; glass.userData.noAO = true; glass.renderOrder = 4;
+
+  // Karten: ein Viereck, instanziert; Startzeit und Bahn je Instanz
+  const base = new THREE.PlaneGeometry(0.2, 0.28); // etwas größer als echt, damit man sie oben an der Decke erkennt
+  const g = new THREE.InstancedBufferGeometry();
+  g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('uv', base.attributes.uv);
+  g.instanceCount = TUBE_MAX;
+  const aStart = new Float32Array(TUBE_MAX).fill(-1e6), aInfo = new Float32Array(TUBE_MAX * 4);
+  const startAttr = new THREE.InstancedBufferAttribute(aStart, 1), infoAttr = new THREE.InstancedBufferAttribute(aInfo, 4);
+  startAttr.setUsage(THREE.DynamicDrawUsage); infoAttr.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aStart', startAttr); g.setAttribute('aInfo', infoAttr);
+  const zBack = ducts.zBack;
+  const cardMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: time, uMap: { value: cardBackTex() }, uBack: { value: zBack }, ...THREE.UniformsUtils.clone(fog) },
+    vertexShader: `
+      uniform float uTime; uniform float uBack;
+      attribute float aStart; attribute vec4 aInfo; // x, Ende am Schacht (z), Richtung (+1 = zur Zentrale), Zufall
+      varying vec2 vUv; varying float vShade; varying float vFoil; varying vec3 vTint;
+      #include <fog_pars_vertex>
+      mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+      mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+      void main() {
+        vUv = uv;
+        float age = uTime - aStart;
+        float sp = 11.0 + aInfo.w * 6.0;
+        float len = aInfo.y - uBack;
+        float s = age * sp;
+        if (age < 0.0 || s > len) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        float z = aInfo.z > 0.0 ? aInfo.y - s : uBack + s;
+        float an = s * 0.8 + aInfo.w * 40.0;
+        vec3 c = vec3(aInfo.x + cos(an) * 0.05, ${ducts.y.toFixed(3)} + sin(an) * 0.05, z);
+        mat3 r = rotZ(uTime * (3.0 + aInfo.w * 4.0) + aInfo.w * 9.0) * rotX(uTime * (5.0 + aInfo.w * 6.0) + aInfo.w * 17.0);
+        vec3 n = r * vec3(0.0, 0.0, 1.0);
+        vShade = 0.55 + 0.45 * abs(n.y);
+        vFoil = step(0.82, fract(aInfo.w * 7.31));
+        vTint = 0.6 + 0.4 * cos(6.2831 * (fract(aInfo.w * 13.7) + vec3(0.0, 0.33, 0.67)));
+        vec4 mvPosition = viewMatrix * vec4(c + r * position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap; varying vec2 vUv; varying float vShade; varying float vFoil; varying vec3 vTint;
+      #include <fog_pars_fragment>
+      void main() {
+        vec2 q = abs(vUv - 0.5) - vec2(0.5 - 0.08, 0.5 - 0.06);
+        if (length(max(q, 0.0)) > 0.06) discard;
+        vec3 tx = texture2D(uMap, vUv).rgb;
+        vec3 col = mix(tx, tx * vTint * 1.25, step(tx.r, 0.9)) * vShade;
+        if (vFoil > 0.5) col += 0.35 * (0.5 + 0.5 * cos(6.2831 * (vUv.x + vUv.y + vShade + vec3(0.0, 0.33, 0.67))));
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+    side: THREE.DoubleSide, fog: true,
+  });
+  const cards = new THREE.Mesh(g, cardMat);
+  cards.frustumCulled = false; cards.raycast = () => {}; cards.userData.noAO = true;
+
+  const t0 = performance.now() / 1000;
+  let next = 0, dirty = false, budget = 6, ambientT = 2;
+  const spawn = (t, lane, dir) => {
+    const i = next; next = (next + 1) % TUBE_MAX;
+    aStart[i] = t;
+    aInfo[i * 4] = ducts.xs[lane]; aInfo[i * 4 + 1] = ducts.zJoin[lane]; aInfo[i * 4 + 2] = dir; aInfo[i * 4 + 3] = Math.random();
+    dirty = true;
+  };
+  const now = () => performance.now() / 1000 - t0;
+  return {
+    glass, cards,
+    /** n eingeworfene Karten: ein paar davon (gedrosselt) fliegen nach dem Einwurf durch die Rohre zur Zentrale. */
+    shoot(n) {
+      const k = Math.min(Math.floor(budget), Math.min(8, 1 + Math.round(Math.sqrt(n))));
+      if (k <= 0) return;
+      budget -= k;
+      const t = now() + 0.75;
+      for (let j = 0; j < k; j++) spawn(t + j * 0.07 + Math.random() * 0.04, j % 2, 1);
+    },
+    update(dt) {
+      dt = Math.max(0, dt || 0); // das erste Bild kann ein negatives dt liefern (rAF-Zeitstempel vor dem Start)
+      const t = now();
+      time.value = t;
+      budget = Math.min(16, budget + dt * 18); // höchstens ~18 Karten pro Sekunde, damit der Ringpuffer reicht
+      // Karten aus den anderen Öffnungsräumen kommen von hinten und fallen in unseren Schacht
+      ambientT -= dt;
+      if (ambientT <= 0) {
+        ambientT = 0.6 + Math.random() * 2.4;
+        const lane = Math.random() < 0.5 ? 0 : 1, m = 1 + Math.floor(Math.random() * 3);
+        for (let j = 0; j < m; j++) spawn(t + j * 0.12, lane, -1);
+      }
+      if (dirty) { startAttr.needsUpdate = true; infoAttr.needsUpdate = true; dirty = false; }
+    },
+  };
+}
+
 /**
  * opts: scene, world, nav, sfx ({ meow, purr }), floatText(text), onPet().
  * Rückgabe: update(dt, camPos, tier, playerPos), litter(x, z, setIndex), catHit, petCat(playerPos).
@@ -326,6 +475,8 @@ export function createAmbience({ scene, world, nav }) {
     mergeParts(hang);
   }
   const litter = makeLitter(); scene.add(litter.mesh);
+  const tubes = makeTubes(world.ducts);
+  if (tubes) scene.add(tubes.cards, tubes.glass);
 
   // Flackernde Leuchte: eine Leuchte weit hinten in der Halle hat einen Wackelkontakt
   const lamps = world.lamps || [];
@@ -427,6 +578,8 @@ export function createAmbience({ scene, world, nav }) {
       return !wasAsleep;
     },
     get catState() { return ai.state; },
+    /** Karten in den Schacht geworfen: ein paar fliegen durch die Glasrohre an der Decke. */
+    tubeCards(n) { if (tubes) tubes.shoot(n); },
     litter(x, z, set = 0) {
       const s = SETS[((set % SETS.length) + SETS.length) % SETS.length];
       litter.add(x, z, s.c2);
@@ -443,6 +596,7 @@ export function createAmbience({ scene, world, nav }) {
       beams.material.uniforms.uTime.value = t;
       traffic.material.uniforms.uTime.value = t;
       if (banners) banners.userData.time.value = t;
+      if (tubes) tubes.update(dt);
       // Wackelkontakt: meist an, ab und zu ein paar schnelle Aussetzer
       if (flick) {
         flickT -= dt;

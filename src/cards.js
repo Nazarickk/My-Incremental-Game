@@ -10,37 +10,78 @@ import { MSETS, MCARDS, MTG_ID } from './mtgsets.js';
 export { MSETS };
 /** Gespeicherte Wahl der Kartenbilder: 'scryfall' oder 'eigene'. */
 export const CARDSET_KEY = 'tcg-kartenset';
-const NO_IMG_KEY = 'tcgm-kartenbilder-fehlen'; // sessionStorage: Scryfall-Bilder laden in diesem Tab nicht
 let pref = null;
 try { pref = localStorage.getItem(CARDSET_KEY); } catch (e) { /* egal */ }
-function pickImages() {
-  if (pref === 'eigene') return 'eigene';
-  if (pref === 'scryfall' || pref === 'decks') return 'scryfall';
-  try { if (sessionStorage.getItem(NO_IMG_KEY)) return 'eigene'; } catch (e) { /* egal */ }
-  return typeof navigator !== 'undefined' && navigator.onLine === false ? 'eigene' : 'scryfall';
-}
-/** true = eigene Motive statt Scryfall-Bilder. */
-export const OWN = pickImages() === 'eigene';
+// Alte Fassungen merkten sich einen fehlgeschlagenen Test im Tab (sessionStorage) und blieben dann bei den
+// eigenen Motiven hängen. Das Merkzeichen wird nicht mehr benutzt und hier aufgeräumt.
+try { sessionStorage.removeItem('tcgm-kartenbilder-fehlen'); } catch (e) { /* egal */ }
+/** Bilder im Album fest gewählt (eigene Motive oder Scryfall)? Dann schaltet nichts automatisch um. */
+const FIXED = pref === 'eigene' || pref === 'scryfall' || pref === 'decks';
+/**
+ * true = eigene Motive statt Scryfall-Bilder. Ohne feste Wahl nur, solange der Browser offline ist oder der
+ * Bildtest eindeutig scheitert; sobald Scryfall wieder antwortet, wird es wieder false (ohne Neustart).
+ * Live-Bindung: andere Module sehen immer den aktuellen Wert.
+ */
+export let OWN = pref === 'eigene' || (!FIXED && typeof navigator !== 'undefined' && navigator.onLine === false);
 /** Kennung der Karten-IDs im Spielstand. */
 export const CARDSET_ID = MTG_ID;
 
-/** Ohne ausdrückliche Wahl prüfen, ob Scryfall-Bilder laden. Wenn nicht, onFail() (Neustart mit eigenen Motiven). */
-export function probeCardImages(onFail, ms = 8000) {
-  if (OWN || pref || typeof Image === 'undefined') return;
-  const c = CARDS.find((x) => x.sid);
-  if (!c) return;
-  const img = new Image();
-  let done = false;
-  const fail = () => {
-    if (done) return; done = true;
-    try { sessionStorage.setItem(NO_IMG_KEY, '1'); } catch (e) { /* egal */ }
-    onFail();
+const listeners = [];
+/** Rückruf, wenn zwischen Scryfall-Bildern und eigenen Motiven umgeschaltet wird. */
+export function onImageMode(fn) { listeners.push(fn); }
+function setOwn(v) {
+  if (FIXED || OWN === v) return;
+  OWN = v;
+  for (const fn of listeners) { try { fn(v); } catch (e) { /* egal */ } }
+}
+
+/** Ein Bild laden; Ergebnis 'ok', 'error' oder 'timeout'. */
+function tryImage(url, ms) {
+  return new Promise((res) => {
+    const img = new Image();
+    let done = false;
+    const end = (r) => { if (!done) { done = true; clearTimeout(t); img.onload = img.onerror = null; res(r); } };
+    const t = setTimeout(() => end('timeout'), ms);
+    img.onload = () => end('ok');
+    img.onerror = () => end('error');
+    img.referrerPolicy = 'no-referrer';
+    img.src = url;
+  });
+}
+/**
+ * Prüft (ohne feste Wahl im Album), ob Scryfall-Bilder laden. Früher reichte ein einziges Bild, das nicht
+ * binnen 8 s fertig war (z. B. weil die Seite beim Start beschäftigt war), damit das Spiel neu startete und
+ * im ganzen Tab nur noch eigene Motive zeigte. Jetzt: bis zu drei verschiedene Karten mit großzügiger
+ * Wartezeit; nur ein eindeutiger Ladefehler (oder offline) schaltet um, ohne Neustart. Danach wird jede
+ * Minute erneut geprüft und zurückgeschaltet, sobald Scryfall wieder antwortet.
+ */
+export function probeCardImages() {
+  if (FIXED || typeof Image === 'undefined') return;
+  const withSid = CARDS.filter((c) => c.sid);
+  if (!withSid.length) return;
+  let busy = false;
+  const check = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { setOwn(true); return; }
+      let errors = 0;
+      for (let i = 0; i < 3; i++) {
+        const c = withSid[(Math.random() * withSid.length) | 0];
+        const r = await tryImage(scry('small', c.sid), 20000);
+        if (r === 'ok') { setOwn(false); return; }
+        if (r === 'error') errors++;
+      }
+      // Nur Zeitüberschreitungen = langsames Netz: nicht umschalten, einzelne Bilder fallen selbst zurück
+      if (errors) setOwn(true);
+    } finally { busy = false; }
   };
-  const t = setTimeout(fail, ms);
-  img.onload = () => { if (!done) { done = true; clearTimeout(t); } };
-  img.onerror = () => { clearTimeout(t); fail(); };
-  img.referrerPolicy = 'no-referrer';
-  img.src = cardUrl(c.id);
+  check();
+  setInterval(() => { if (OWN) check(); }, 60000);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', check);
+    window.addEventListener('offline', () => setOwn(true));
+  }
 }
 
 export const SET = { code: 'MTG', name: 'Magic-Sets seit 2020' };
@@ -155,13 +196,21 @@ export function cardEl(id, r, foil = false, cls = '', small = false) {
     if (foil) el.classList.add('foil');
     return el;
   }
-  const el = cardNode(cardUrl(id, special, small), r, cls);
+  const el = cardNode('', r, cls);
   const img = el.querySelector('img');
   img.alt = CARDS[id] ? CARDS[id].name : '';
   img.loading = 'lazy';
   img.decoding = 'async';
   img.referrerPolicy = 'no-referrer';
-  img.onerror = () => { img.onerror = null; img.src = ownUrl(id, special); };
+  // Einzelnes Bild lädt nicht: nach kurzer Pause zweimal neu versuchen (Netz-Schluckauf, viele Bilder auf
+  // einmal im Album), erst dann das eigene Motiv – und das nur für diese eine Karte.
+  const url = cardUrl(id, special, small);
+  let tries = 0;
+  img.onerror = () => {
+    if (tries < 2 && !OWN) { tries++; setTimeout(() => { img.src = `${url}?r=${tries}`; }, 1500 * tries); return; }
+    img.onerror = null; img.src = ownUrl(id, special);
+  };
+  img.src = url;
   if (foil) el.classList.add('foil');
   return el;
 }

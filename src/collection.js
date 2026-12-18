@@ -270,7 +270,7 @@ function albumSlot(grid, st, tab, c, k, withSet = false) {
   // Suchtreffer aus allen Sets: Set-Kürzel dazuschreiben, Name immer zeigen (danach wurde ja gesucht)
   if (withSet) {
     const sp = el.querySelector('span');
-    if (sp) sp.textContent = `${MSETS[c.set].code} · ${placed || avail ? sp.textContent : `${c.name} · ${tab.special ? printName(c, k) : RARITY_NAMES[r]} · fehlt`}`;
+    if (sp) sp.textContent = `${MSETS[c.set].code} · ${c.name} · ${placed || avail ? sp.textContent : `${tab.special ? printName(c, k) : RARITY_NAMES[r]} · fehlt`}`;
   }
   grid.appendChild(el);
 }

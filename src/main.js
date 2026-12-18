@@ -33,7 +33,7 @@ import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages, onImageMode, SET, CARDS, MSETS } from './cards.js';
-import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
+import { FLOOR_SETS, setsOfFloor, MLANDS } from './mtgsets.js';
 import { isDeckMode, bonusCounts } from './mode.js';
 import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
@@ -1922,6 +1922,19 @@ function bigMoment(tier) {
 }
 
 /** `n` Packs fertig geöffnet. Spieler-Karten (table = null) gehen in die Kartentasche, NPC-Karten in die Tisch-Ablage. */
+/** Standardland aus dem Land-Platz: Design freischalten (st.lands), beim ersten Mal kurz melden. */
+let landToastAt = 0;
+function gotLand(i, byPlayer) {
+  const l = MLANDS[i];
+  if (!l) return;
+  if (!st.lands || typeof st.lands !== 'object') st.lands = {};
+  const fresh = !st.lands[l.key];
+  st.lands[l.key] = (st.lands[l.key] || 0) + 1;
+  if (fresh && byPlayer && performance.now() > landToastAt) {
+    landToastAt = performance.now() + 4000;
+    ui.toast(`🏞️ Neues Land-Design: ${l.name} (${MSETS[l.set].code}). Im Deckbau (L) wählbar.`, 'good');
+  }
+}
 function finishOpen(table, n = 1, packSet = null, sample = 120) {
   const byPlayer = !table;
   // Set des Packs: aus der Hand bekannt (Regal, von dem es kam), bei Öffnern am Tisch zufällig eins der Etage
@@ -1956,6 +1969,7 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
     }
     if (S.streak && cards.some((c) => c.r === 'M' || c.r === 'S')) st.streak = S.streak;
     if (cards.god) god = true;
+    if (cards.land != null) gotLand(cards.land, byPlayer);
     all.push(...cards);
     if (byPlayer) opened.push(cards);
   }

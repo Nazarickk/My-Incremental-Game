@@ -117,6 +117,8 @@ export function cardUrl(id, special = false, small = false, k = 0) {
   // small = Vorschaubild (146 × 204 px, ~10 KB statt ~80 KB): für Fächer, Album und Inventar
   return scry(small ? 'small' : 'normal', printSid(c, special, k) || c.sid);
 }
+/** Bild eines Standardland-Drucks ('' bei eigenen Motiven oder ohne Druck). */
+export const landUrl = (sid, small = true) => (OWN || !sid ? '' : scry(small ? 'small' : 'normal', sid));
 /** Kleines Artwork-Bild (für Packungen); der Künstler wird dort mit angezeigt. */
 export const artCropUrl = (sid) => scry('art_crop', sid);
 

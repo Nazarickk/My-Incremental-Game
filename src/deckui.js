@@ -1,9 +1,11 @@
 // Oberfläche für den Commander-Deckbau [L]. Regeln und Export liegen in decks.js.
 // Links: Karten aus dem Album (Suche, Filter). Rechts: Commander, Standardländer, Deckliste, Prüfung, Export.
-import { CARDS, MSETS, RARITY_NAMES, cardEl } from './cards.js';
+import { CARDS, MSETS, RARITY_NAMES, cardEl, landUrl } from './cards.js';
+import { cardNode } from './cardfx.js';
+import { MLANDS, landByKey } from './mtgsets.js';
 import { attachTilt } from './cardfx.js';
 import {
-  BASICS, DECK_SIZE, MAX_DECKS, TYPE_GROUPS, albumIds, artOf, basicCount, printOptions, cardProblem, checkDeck, cmdProblem, deckCount,
+  BASICS, DECK_SIZE, MAX_DECKS, TYPE_GROUPS, albumIds, artOf, basicCount, basicDesign, basicName, landDesigns, printOptions, cardProblem, checkDeck, cmdProblem, deckCount,
   deckFileName, deckText, ensureDecks, fillBasics, idOf, newDeck, setCommander, typeGroup,
 } from './decks.js';
 
@@ -99,6 +101,7 @@ export function initDecks({ getState, change, close, toAlbum, sfx: s }) {
   $('deck-export').onclick = exportFile;
   $('deck-prints').onchange = (e) => { getSt().deckPrints = e.target.checked; onChange(); };
   $('deck-list').onchange = (e) => {
+    if (e.target.id === 'deck-snow') { deck().snow = e.target.checked; changed('grab'); return; }
     const sel = e.target.closest('select.dart');
     if (!sel) return;
     const d = deck();
@@ -129,6 +132,8 @@ export function initDecks({ getState, change, close, toAlbum, sfx: s }) {
     } else if (a === 'cmd') {
       setCommander(d, id); d.art[id] = slot; changed();
     } else if (a === 'zoom') zoom(id, slot);
+    else if (a === 'lplus' || a === 'lminus') landClick(a, b.dataset.k, b.dataset.land || '');
+    else if (a === 'lzoom') landZoom(b.dataset.k, b.dataset.land || '');
   };
   $('deck-list').onclick = (e) => {
     const b = e.target.closest('[data-a]');
@@ -140,6 +145,7 @@ export function initDecks({ getState, change, close, toAlbum, sfx: s }) {
     else if (a === 'uncmd') { d.cmd = null; changed('grab'); }
     else if (a === 'cmd') { setCommander(d, id); changed(); }
     else if (a === 'zoom') zoom(id);
+    else if (a === 'bzero') { d.basics[b.dataset.k] = 0; changed('grab'); }
     else if (a === 'bplus' || a === 'bminus') {
       const k = b.dataset.k;
       if (a === 'bplus' && deckCount(d) >= DECK_SIZE) { sfx && sfx.nope(); return; }
@@ -147,6 +153,60 @@ export function initDecks({ getState, change, close, toAlbum, sfx: s }) {
       changed('grab');
     }
   };
+}
+
+// ---------- Standardländer als Karten im Raster ----------
+const BASIC_NAME = Object.fromEntries(BASICS);
+const LAND_HEX = { W: '#f3ecd2', U: '#5b9dff', B: '#8a7a99', R: '#e8573a', G: '#3fae5a', C: '#c9c2b8' };
+/** Beispielbild eines Landtyps ohne bestimmten Druck: der erste Druck dieses Typs. */
+const sampleLand = (k) => MLANDS.find((l) => l.type === k && !l.snow) || null;
+/** Karte eines Standardlands (Scryfall-Bild, sonst eine schlichte Karte mit Namen). */
+function landEl(k, l, cls = '', small = true) {
+  const p = l || sampleLand(k);
+  const url = p ? landUrl(p.sid, small) : '';
+  const el = cardNode(url, 'C', `land ${cls}`.trim());
+  const img = el.querySelector('img');
+  img.alt = BASIC_NAME[k];
+  img.referrerPolicy = 'no-referrer';
+  img.loading = 'lazy';
+  const plain = () => { img.remove(); el.style.background = LAND_HEX[k]; el.insertAdjacentHTML('afterbegin', `<span class="lname">${BASIC_NAME[k]}</span>`); };
+  if (!url) plain(); else img.onerror = plain;
+  return el;
+}
+function landZoom(k, key) {
+  const z = $('album-zoom');
+  z.innerHTML = '';
+  z.appendChild(attachTilt(landEl(k, landByKey(key) || null, 'zoomcard', false)));
+  z.classList.add('show');
+}
+/** + / − an einer Land-Karte: Anzahl ändern und dieses Design wählen. */
+function landClick(a, k, key) {
+  const d = deck();
+  if (!d.bart) d.bart = {};
+  if (a === 'lplus') {
+    if (deckCount(d) >= DECK_SIZE) { sfx && sfx.nope(); flash(`Das Deck hat schon ${DECK_SIZE} Karten.`); return; }
+    d.basics[k] = (d.basics[k] || 0) + 1;
+    d.bart[k] = key;
+    changed('grab');
+  } else {
+    if (!d.basics[k]) return;
+    d.basics[k]--;
+    changed('grab');
+  }
+}
+/** Land-Karten fürs Raster: je Landtyp „Standard“ plus jedes freigeschaltete Design. */
+function landTiles(st, d, cmdCi) {
+  const out = [];
+  for (const [k, name] of BASICS) {
+    if (F.type !== 'alle' && F.type !== 'Land') continue;
+    if (F.col === 'cmd' || F.col === 'multi') continue;
+    if ('WUBRG'.includes(F.col) && F.col.length === 1 && F.col !== k) continue;
+    if (F.col === 'C' && k !== 'C') continue;
+    if (F.fit && cmdCi && k !== 'C' && !cmdCi.has(k)) continue;
+    if (F.q && !name.toLowerCase().includes(F.q) && !'basic land'.includes(F.q) && !(d.snow && 'snow'.includes(F.q))) continue;
+    for (const l of [null, ...landDesigns(st, k)]) out.push({ k, name, l });
+  }
+  return out;
 }
 
 let flashT = 0;
@@ -226,6 +286,22 @@ function renderPool() {
   const pool = $('deck-pool');
   pool.innerHTML = '';
   let tiles = 0, cut = 0;
+  // Standardländer zuerst: unbegrenzt, + zählt hoch, − runter; jedes freigeschaltete Design eine eigene Karte
+  for (const { k, name, l } of landTiles(st, d, cmdCi)) {
+    const key = l ? l.key : '';
+    const cur = (d.bart && d.bart[k]) || '';
+    const mine = d.basics[k] > 0 && cur === key;
+    const t = document.createElement('div');
+    t.className = `dtile land${mine ? ' in' : ''}`;
+    const img = landEl(k, l);
+    img.dataset.a = 'lzoom'; img.dataset.k = k; img.dataset.land = key; img.title = 'Groß ansehen';
+    t.appendChild(img);
+    const b = (a, label, title, dis = false) => `<button class="dbtn" data-a="${a}" data-k="${k}" data-land="${key}"${dis ? ' disabled' : ''} title="${esc(title)}">${label}</button>`;
+    t.insertAdjacentHTML('beforeend', `<div class="dtbar">${b('lplus', '+', mine || !d.basics[k] ? `${name} dazu` : `${name} dazu, ab jetzt in diesem Design`, full)}${mine ? b('lminus', '−', `Ein ${name} weniger`) : ''}</div>`
+      + (mine ? `<b class="dcnt">×${d.basics[k]}</b>` : '')
+      + `<small><b>${esc(basicName(d, k, name))}</b>${l ? `Design · ${MSETS[l.set].code} ${esc(l.num)}` : 'Standard · beliebig oft'}</small>`);
+    pool.appendChild(t);
+  }
   for (const c of rows) {
     const inDeck = used.has(c.id) || d.cmd === c.id;
     const cur = inDeck ? artOf(st, d, c.id).slot : null;
@@ -275,16 +351,20 @@ function renderDeck() {
     h.push(`<div class="dcmd${chk.bad.has(d.cmd) ? ' bad' : ''}"><div class="dcard" data-a="zoom" data-id="${c.id}"></div><div><b>${esc(c.name)}</b><small>${esc(c.type)}</small><span class="pips">${pips(c)}</span>${designPick(st, d, c.id)}`
       + `<button class="dbtn wide" data-a="uncmd">Commander entfernen</button></div></div>`);
   } else h.push('<p class="more">Wähle einen Commander mit ★ in der Liste links (Filter „★ Commander“).</p>');
-  // Standardländer
+  // Standardländer: Anzahl und Design wählt man links an den Land-Karten; hier nur die Liste und der Snow-Schalter
   const ci = d.cmd != null ? idOf(CARDS[d.cmd]) : null;
-  h.push(`<h3>Standardländer <small>${basicCount(d)}</small></h3><div class="dbasics">`);
+  h.push(`<h3>Standardländer <small>${basicCount(d)}</small><label class="dsnow" title="Alle Standardländer als Snow-Covered (für Karten, die Snow-Länder brauchen). Beim Export mit Designs wird ein Snow-Druck aus unseren Sets genommen."><input type="checkbox" id="deck-snow"${d.snow ? ' checked' : ''}> ❄ Snow</label></h3>`);
+  let anyBasic = false;
   for (const [k, name] of BASICS) {
-    const allowed = k === 'C' || !ci || ci.has(k);
-    if (!allowed && !d.basics[k]) continue;
-    h.push(`<div class="dbasic${chk.badBasics.includes(k) ? ' bad' : ''}"><i class="pip${k === 'C' ? ' c' : ''}"${PIP[k] ? ` style="background:${PIP[k]}"` : ''}></i><span>${name}</span>`
-      + `<button class="dbtn" data-a="bminus" data-k="${k}"${d.basics[k] ? '' : ' disabled'}>−</button><b>${d.basics[k]}</b><button class="dbtn" data-a="bplus" data-k="${k}"${count >= DECK_SIZE ? ' disabled' : ''}>+</button></div>`);
+    if (!d.basics[k]) continue;
+    anyBasic = true;
+    const l = basicDesign(d, k);
+    const bad = chk.badBasics.includes(k);
+    h.push(`<div class="drow${bad ? ' bad' : ''}"><i class="pip${k === 'C' ? ' c' : ''}"${PIP[k] ? ` style="background:${PIP[k]}"` : ''}></i>`
+      + `<span class="dname">${d.basics[k]}× ${esc(basicName(d, k, name))}<small> · ${l ? `${MSETS[l.set].code} ${esc(l.num)}` : 'Standard'}</small></span><span></span>`
+      + `<button class="dbtn" data-a="bminus" data-k="${k}" title="Eins weniger">−</button><button class="dbtn" data-a="bzero" data-k="${k}" title="Alle ${name} entfernen">×</button></div>`);
   }
-  h.push('</div>');
+  if (!anyBasic) h.push(`<p class="more">Noch keine. Klick links bei Plains, Island … auf +${ci ? '' : ' (oder unten „Auffüllen“)'}.</p>`);
   // Karten nach Typ
   const groups = new Map();
   for (const id of d.cards) {

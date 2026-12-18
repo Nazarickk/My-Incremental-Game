@@ -1,7 +1,9 @@
 // Echte Magic-Sets seit 2020 (Daten aus src/mtgdata.js, erzeugt von scripts/import-sets.mjs).
 // Jedes Set ist ein eigener Booster. Die Sets sind nach Erscheinungsdatum auf die fünf Etagen verteilt:
 // das Erdgeschoss hat die ältesten, der Dachboden die neuesten.
-import { MTG_SETS, MTG_TYPES, MTG_CARDS } from './mtgdata.js';
+import * as DATA from './mtgdata.js';
+
+const { MTG_SETS, MTG_TYPES, MTG_CARDS } = DATA;
 import { FLOOR, FLOORS, SLOT } from './floors.js';
 
 const COL = { W: 'licht', U: 'flut', B: 'schatten', R: 'glut', G: 'hain' };
@@ -71,6 +73,29 @@ MTG_CARDS.forEach((text, si) => {
     MSETS[si].cards.push(id);
   }
 });
+
+// ---------- Standardländer (Marius 18.12.) ----------
+// Jedes Set hat seine echten Basic Lands (alle Art-Varianten, auch Snow-Covered). Ein Booster bringt im Land-Platz
+// einen davon; gezogene Drucke werden als Design freigeschaltet (st.lands) und lassen sich im Deckbau wählen.
+const LAND_TYPE = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G', Wastes: 'C' };
+/** Alle Standardland-Drucke: [{ i, key, set, name, base, type, snow, sid, num }]; key = „set:nummer“ (stabil). */
+export const MLANDS = [];
+for (const m of MSETS) m.lands = [];
+(DATA.MTG_BASICS || []).forEach((text, si) => {
+  if (!text || !MSETS[si]) return;
+  for (const line of text.split('\n')) {
+    const [name, s, num] = line.split('\t');
+    const base = name.replace(/^Snow-Covered /, '');
+    const type = LAND_TYPE[base];
+    if (!type) continue;
+    const i = MLANDS.length;
+    MLANDS.push({ i, key: `${MSETS[si].code}:${num}`, set: si, name, base, type, snow: name !== base, sid: sid(s), num: num || '' });
+    MSETS[si].lands.push(i);
+  }
+});
+/** Druck zu einem Schlüssel „set:nummer“ (oder undefined). */
+const LAND_BY_KEY = new Map(MLANDS.map((l) => [l.key, l]));
+export const landByKey = (k) => LAND_BY_KEY.get(k);
 
 /** Sets einer Etage (Indizes in MSETS). */
 export const setsOfFloor = (f) => MSETS.filter((s) => s.floor === f).map((s) => s.i);

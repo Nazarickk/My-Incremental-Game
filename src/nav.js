@@ -13,7 +13,11 @@ export class NavGrid {
     this.cache = new Map();
     this.fields = new Map();
     this.uses = new Map();
+    this.fieldsLeft = Infinity;
   }
+
+  /** Wie viele große Wegfelder im laufenden Bild noch neu gerechnet werden dürfen (der Rest nimmt A*). */
+  frameBudget(n) { this.fieldsLeft = n; }
 
   /** rects: [{minX,maxX,minZ,maxZ}] */
   rebuild(rects) {
@@ -69,9 +73,13 @@ export class NavGrid {
   fieldCells(a, b) {
     const use = (c) => { const n = (this.uses.get(c) || 0) + 1; this.uses.set(c, n); return n; };
     if (this.uses.size > 20000) this.uses.clear();
-    const fb = this.fields.get(b) || (use(b) >= 3 ? this.field(b) : null);
+    // Ein Wegfeld (Dijkstra über die ganze Etage) kostet einige Millisekunden: höchstens frameBudget() pro Bild
+    const build = (c) => (use(c) >= 3 && this.fieldsLeft > 0 ? (this.fieldsLeft--, this.field(c)) : null);
+    // Vorhandene Felder zuerst (z. B. das der Roboter-Ablage), sonst würde jedes oft besuchte Regal ein eigenes bekommen
+    // und die Felder verdrängten sich ständig gegenseitig
+    const fb = this.fields.get(b) || (this.fields.has(a) ? null : build(b));
     if (fb) return this.follow(fb, a, b);
-    const fa = this.fields.get(a) || (use(a) >= 3 ? this.field(a) : null);
+    const fa = this.fields.get(a) || build(a);
     if (fa) { const r = this.follow(fa, b, a); return r && r.reverse(); }
     return undefined;
   }

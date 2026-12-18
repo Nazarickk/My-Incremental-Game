@@ -652,7 +652,7 @@ if (ctlBtn) {
   if (window.tcgEmbed) ctlBtn.parentElement.remove();
   else {
     ctlBtn.textContent = controlLabel();
-    ctlBtn.onclick = (e) => { e.stopPropagation(); nextControl(); doSave(); location.reload(); };
+    ctlBtn.onclick = (e) => { e.stopPropagation(); nextControl(); saveNow(); location.reload(); };
   }
 }
 // Touchscreen-Laptop mit Maus-Steuerung: einmal Bescheid geben, dass es auch Touch-Steuerung gibt
@@ -1085,7 +1085,7 @@ function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
   for (const b of [...st.belts]) belts.remove(b.id, false);
-  st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
+  openQueue.length = 0; st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
   ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
 }
@@ -1200,6 +1200,7 @@ function announceMiles(fresh) {
 function endShift() {
   const gain = xpGain(st);
   if (gain <= 0) { ui.sfx.nope(); return; }
+  drainOpens(Infinity);
   build.exit();
   // Was unterwegs ist, an die Stationen zurück; ungeöffnete Packs wandern danach zurück ins Regal
   for (const a of agents) releaseWork(a);
@@ -1862,7 +1863,7 @@ function bigMoment(tier) {
 }
 
 /** `n` Packs fertig geöffnet. Spieler-Karten (table = null) gehen in die Kartentasche, NPC-Karten in die Tisch-Ablage. */
-function finishOpen(table, n = 1, packSet = null) {
+function finishOpen(table, n = 1, packSet = null, sample = 120) {
   const byPlayer = !table;
   // Set des Packs: aus der Hand bekannt (Regal, von dem es kam), bei Öffnern am Tisch zufällig eins der Etage
   const withSet = (o) => (packSet != null && FLOOR_SETS.includes(packSet) ? { ...o, packSet } : o);
@@ -1873,7 +1874,7 @@ function finishOpen(table, n = 1, packSet = null) {
   if (n > 200) packs += Math.round(n * (S.bonusPack || 0));
   else for (let i = 0; i < n; i++) if (S.bonusPack && Math.random() < S.bonusPack) packs++;
   // Sehr viele Packs auf einmal (mechanische Hand, höhere Etagen): 120 Packs echt öffnen und hochrechnen
-  const SAMPLE = 120;
+  const SAMPLE = sample;
   const scale = packs > SAMPLE ? packs / SAMPLE : 1;
   let pityHit = false;
   const opened = [];
@@ -2334,7 +2335,7 @@ function think(a, dt) {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed * S.openerSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) { ui.sfx.ripAt(own); if (gate('wrap' + own.id, 0.6)) dropWrapper(own.x + (Math.random() - 0.5) * 2.4, own.z + (Math.random() - 0.5) * 2.4); } }
+        if (a.work <= 0) { a.working = false; queueOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) { ui.sfx.ripAt(own); if (gate('wrap' + own.id, 0.6)) dropWrapper(own.x + (Math.random() - 0.5) * 2.4, own.z + (Math.random() - 0.5) * 2.4); } }
         return;
       }
       if (!atHome(a)) return;
@@ -2366,7 +2367,32 @@ function think(a, dt) {
   }
 }
 
+// Helfer-Öffnungen: Ein Öffner reißt im Spätspiel Dutzende Packs auf einmal auf (bis zu 120 echt gezogen, je 16 Karten).
+// Wenn mehrere im selben Bild fertig werden, kostete das bis zu 30 ms am Stück. Darum kommen sie in eine Warteschlange,
+// die jedes Bild nur ein paar Millisekunden abarbeitet. Bei Rückstand (oder beim Aufholen) wird alles abgearbeitet.
+const openQueue = [];
+function queueOpen(table, n) {
+  if (quiet) { finishOpen(table, n); return; }
+  // Große Arbeitsgänge in Häppchen von etwa 20 echt gezogenen Packs teilen (zusammen höchstens 120 wie bisher)
+  const parts = Math.max(1, Math.ceil(Math.min(n, 120) / 20));
+  const sample = Math.ceil(Math.min(n, 120) / parts);
+  for (let i = 0; i < parts; i++) {
+    const k = Math.floor(n / parts) + (i < n % parts ? 1 : 0);
+    if (k > 0) openQueue.push({ table, n: k, sample });
+  }
+}
+function drainOpens(budgetMs = 3) {
+  const t0 = performance.now();
+  while (openQueue.length && (budgetMs === Infinity || openQueue.length > 200 || performance.now() - t0 < budgetMs)) {
+    const { table, n, sample } = openQueue.shift();
+    // Station inzwischen abgebaut: Packs zurück an eine andere Station bzw. ins Regal
+    if (!st.stations.includes(table)) { const t = st.stations.find((x) => x.type === 'table'); if (t) t.queue += n; else st.shelves[0] += n; continue; }
+    finishOpen(table, n, null, sample);
+  }
+}
+
 function updateAgents(dt) {
+  nav.frameBudget(1); // höchstens ein großes Wegfeld pro Bild neu rechnen
   for (const a of agents) {
     const moving = step(a, dt);
     if (!moving) think(a, dt);
@@ -2376,7 +2402,11 @@ function updateAgents(dt) {
 
 /** Beim Speichern: was Helfer in der Hand halten, zurück an die Stationen. */
 function snapshot() {
-  const copy = JSON.parse(JSON.stringify(st));
+  drainOpens(Infinity);
+  // Nur kopieren, was unten verändert wird. Inventar, Album und Statistik (im Spätspiel Hunderte KB) bleiben geteilt:
+  // eine tiefe Kopie davon kostete bei jedem Speichern spürbar Zeit.
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const copy = { ...st, stations: clone(st.stations), floorShelves: clone(st.floorShelves), pocket: { ...st.pocket }, hands: { ...st.hands }, inProgress: clone(st.inProgress) };
   copy.shelves = copy.floorShelves[FLOOR];
   for (const a of agents) releaseWork(a, copy);
   belts.releaseInto(copy);
@@ -2393,7 +2423,17 @@ function snapshot() {
   copy.inProgress = [];
   return copy;
 }
-function doSave() { save(snapshot()); }
+/** Sofort speichern (Seite wird verlassen, Tab im Hintergrund, Etagenwechsel). */
+function saveNow() { saveQueued = false; save(snapshot()); }
+// Speichern kostet im Spätspiel einige Millisekunden (Spielstand mit Inventar und Album). Nach Käufen, Erfolgen usw.
+// wird darum in der nächsten ruhigen Lücke zwischen zwei Bildern gespeichert, mehrere Anlässe ergeben ein Speichern.
+let saveQueued = false;
+const whenIdle = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 1500 }) : (fn) => setTimeout(fn, 0);
+function doSave() {
+  if (saveQueued) return;
+  saveQueued = true;
+  whenIdle(() => { if (saveQueued && !resetting) saveNow(); });
+}
 
 // ---------- Entfernen im Bau-Modus ----------
 /** Entfernte Deko ausblenden (Kollision und Hitboxen fallen in layoutChanged weg). */
@@ -2418,6 +2458,7 @@ function removeDecor(id) {
 
 /** Station abbauen: kommt ins Lager, Inhalt geht zurück (Packs ins Regal, Karten in die Kartentasche). */
 function removeStation(s) {
+  drainOpens(Infinity);
   // Bänder an dieser Station abbauen (Geld zurück)
   for (const b of [...(st.belts || [])]) if (b.from.sid === s.id || b.to.sid === s.id) belts.remove(b.id, true);
   for (const a of agents) if (st.crew[a.kind][a.slot] === s.id) { releaseWork(a); a.phase = 'idle'; a.wait = 0; }
@@ -2519,6 +2560,7 @@ function simulate(dt) {
   if (S.autoOpen && st.hands.kind === 'packs' && !st.inProgress.some((e) => e.mech)) ripInHand(true);
   if (pipeTimer > 0) pipeTimer -= dt;
   updateAgents(dt);
+  drainOpens(quiet ? Infinity : 3);
   belts.tick(dt, S);
   cleanLowerFloors(dt);
   floorCheck -= dt;
@@ -2685,17 +2727,22 @@ function touchGrass() {
   ui.showWin({ opened: st.stats.opened, earned: st.stats.earned, ach: achDone(st), achAll: ACHIEVEMENTS.length }, () => { menuOpen = false; if (started) requestLock(true); });
 }
 
-let labelTimer = 0;
+// Schilder neu malen kostet (Canvas zeichnen + Textur hochladen). Früher alle zusammen alle 0,4 s: bei voller
+// Automatisierung Dutzende Texturen im selben Bild, ein spürbarer Ruckler. Jetzt reihum: jedes Bild ein Teil der Stationen,
+// jede Station kommt etwa alle 0,4 s dran.
+const LABEL_SLOTS = 24;
+let labelPhase = 0;
 function updateWorldVisuals(dt) {
   world.shelves.forEach((s, i) => setShelfCount(s, st.shelves[i]));
   belts.update(dt, S);
   const t = performance.now() / 1000;
-  labelTimer -= dt;
-  const labels = labelTimer <= 0;
-  if (labels) labelTimer = 0.4; // Schilder neu malen kostet (Canvas + Textur hochladen), 2,5-mal pro Sekunde reicht
+  labelPhase = (labelPhase + 1) % LABEL_SLOTS;
+  let si = 0;
   for (const s of st.stations) {
     const v = views.get(s.id);
+    const turn = si++ % LABEL_SLOTS === labelPhase;
     if (!v) continue;
+    const labels = turn || v.label.text == null; // neue Station: Schilder sofort beschriften
     if (s.type === 'collector') {
       const f = Math.min(1, s.queue / 600);
       v.fill.visible = s.queue > 0;
@@ -2735,7 +2782,7 @@ function updateWorldVisuals(dt) {
   ch.glow.emissiveIntensity = glow;
   ch.light.intensity = 3 + ch.open * 10;
   world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
-  if (labels) {
+  if (labelPhase === LABEL_SLOTS - 1) {
     ch.label.set(['SCHACHT', `Wert ×${S.valueMult.toFixed(2).replace('.', ',')}`]);
     world.door.label.set(st.reached > FLOOR || FLOOR > 0 ? 'Treppenhaus' : `${nextName()} 🔒 ${sharePct()}`);
     world.counterSign.set(leftHere, `${fmtInt(leftHere)} Packs übrig`);
@@ -2757,10 +2804,32 @@ world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
 delete st.t;
 if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
 
+// ---------- Shader vorab übersetzen ----------
+// three.js übersetzt den Shader eines Materials erst, wenn es zum ersten Mal sichtbar ist. Unter Windows (ANGLE/Direct3D)
+// dauert das pro Shader spürbar lange: Der erste Grading-Tisch, der erste Roboter, der Bau-Modus oder ein ausgeblendetes
+// Teil, das plötzlich auftaucht, ließ das Spiel kurz hängen. Darum einmal beim Laden alles übersetzen, auch Unsichtbares,
+// und dazu je ein Muster jeder Station und jedes Helfers. Mit compileAsync übersetzt der Grafiktreiber im Hintergrund.
+function prewarmShaders() {
+  const tmp = new THREE.Group();
+  tmp.position.set(player.pos.x, -40, player.pos.z);
+  for (const type of ['table', 'collector', 'grading']) tmp.add(createStationMesh(type).group);
+  tmp.add(makeRobot(), makePerson());
+  scene.add(tmp);
+  const hidden = [];
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  let p = null;
+  try { p = renderer.compileAsync ? renderer.compileAsync(scene, camera) : (renderer.compile(scene, camera), null); } catch (e) { /* egal */ }
+  for (const o of hidden) o.visible = false;
+  scene.remove(tmp);
+  if (p && p.catch) p.catch(() => {});
+}
+prewarmShaders();
+
 // Kein Offline-Ertrag (Marius): im Hintergrund oder geschlossen ruht der Laden
-document.addEventListener('visibilitychange', () => { if (document.hidden) doSave(); });
-window.addEventListener('beforeunload', () => { if (!resetting) doSave(); });
-setInterval(() => { if (!resetting) doSave(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+window.addEventListener('beforeunload', () => { if (!resetting) saveNow(); });
+// Regelmäßig speichern, aber in einer ruhigen Lücke zwischen zwei Bildern (Speichern kostet im Spätspiel einige Millisekunden)
+setInterval(() => { if (!resetting) doSave(); }, 8000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${floorSetsLabel(FLOOR)} · ${fmtInt(leftHere)} Packs`, 'good');
 
 // ---------- Grafik automatisch anpassen ----------
@@ -2867,5 +2936,5 @@ requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
 /*#cheats*/
-window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave: saveNow, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
 /*#/cheats*/

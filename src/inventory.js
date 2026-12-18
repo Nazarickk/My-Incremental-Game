@@ -99,8 +99,11 @@ export function albumMult(st) {
 export function addToInventory(st, cards) {
   for (const c of cards) {
     const k = invKey(c);
-    const e = st.inv[k] || (st.inv[k] = { n: 0, v: 0 });
+    let e = st.inv[k];
+    const fresh = !e || e.n <= 0;
+    if (!e) e = st.inv[k] = { n: 0, v: 0 };
     e.n++; e.v += c.v;
+    if (fresh) heldAdd(st, k);
     st.pocket.n++; st.pocket.v += c.v;
   }
 }
@@ -136,6 +139,7 @@ export function placeInAlbum(st, key) {
   const price = e.v / e.n;
   e.n--; e.v -= price;
   if (e.n <= 0) delete st.inv[key];
+  invVer++;
   st.pocket.n = Math.max(0, st.pocket.n - 1);
   st.pocket.v = Math.max(0, st.pocket.v - price);
   const old = st.binder[p.slot];
@@ -157,21 +161,48 @@ export function placeAllInAlbum(st) {
   return { n, last };
 }
 
-/** Was in der Tasche zurückgehalten wird: je eine Kopie jeder Karte, die das Album noch braucht. */
+/** Was in der Tasche zurückgehalten wird: je eine Kopie jeder Karte, die das Album noch braucht.
+ *  Zwischengespeichert: Das Inventar hat im Spätspiel Tausende Einträge, und HUD, Hinweise und Helfer fragen
+ *  mehrmals pro Sekunde nach. Neu gerechnet wird nur, wenn sich Inventar-Schlüssel oder Album ändern. */
+let invVer = 0;
+/** Nach Änderungen an st.inv oder st.binder von außen aufrufen (die Funktionen hier tun das selbst). */
+export const touchInv = () => { invVer++; };
+let heldCache = null;
+const slotOf = (k) => (k.endsWith('f') ? k.slice(0, -1) : k);
+/** wie albumWants(), nur ohne parseKey (spart bei Tausenden Einträgen ein Objekt je Schlüssel) */
+function wants(b, k) {
+  const placed = b[slotOf(k)];
+  return !placed || (k.endsWith('f') && !placed.foil);
+}
+const cacheFits = (st) => {
+  const c = heldCache;
+  return c && c.ver === invVer && c.st === st && c.inv === st.inv && c.binder === st.binder;
+};
 function heldKeys(st) {
   if (!st.keepNew || !hasMappe(st)) return [];
-  const held = [];
-  const slots = new Set();
-  // Foils zuerst, damit eine Foil-Kopie den Platz belegt
-  const keys = Object.keys(st.inv).filter((k) => st.inv[k].n > 0).sort((a, b) => (b.endsWith('f') ? 1 : 0) - (a.endsWith('f') ? 1 : 0));
-  for (const k of keys) {
-    if (!albumWants(st, k)) continue;
-    const p = parseKey(k);
-    if (slots.has(p.slot)) continue;
-    slots.add(p.slot);
-    held.push(k);
+  const nBinder = Object.keys(st.binder).length; // fängt auch Änderungen von außen (Cheats) ab
+  if (cacheFits(st) && heldCache.nBinder === nBinder) {
+    if (!heldCache.held) heldCache.held = [...heldCache.map.values()];
+    return heldCache.held;
   }
-  return held;
+  // Je Album-Platz eine Kopie; eine Foil-Kopie hat Vorrang (sie füllt den Platz besser)
+  const map = new Map();
+  const b = st.binder;
+  for (const k of Object.keys(st.inv)) {
+    if (!(st.inv[k].n > 0) || !wants(b, k)) continue;
+    const slot = slotOf(k), had = map.get(slot);
+    if (!had || (k.endsWith('f') && !had.endsWith('f'))) map.set(slot, k);
+  }
+  heldCache = { ver: invVer, st, inv: st.inv, binder: st.binder, nBinder, map, held: [...map.values()] };
+  return heldCache.held;
+}
+/** Neuer Inventar-Schlüssel: Zwischenspeicher nachführen statt alles neu zu rechnen. */
+function heldAdd(st, k) {
+  if (!cacheFits(st)) { invVer++; return; }
+  const c = heldCache;
+  if (!wants(st.binder, k)) return;
+  const slot = slotOf(k), had = c.map.get(slot);
+  if (!had || (k.endsWith('f') && !had.endsWith('f'))) { c.map.set(slot, k); c.held = null; }
 }
 
 /** Wie viele Karten würden beim Einwerfen/Abgeben gehen? */
@@ -192,6 +223,7 @@ export function releasePocket(st) {
   const out = { n: Math.max(0, st.pocket.n - n), v: Math.max(0, st.pocket.v - v) };
   st.inv = inv;
   st.pocket = { n, v };
+  invVer++;
   return out;
 }
 
@@ -201,9 +233,10 @@ export function divertForAlbum(st, cards) {
   if (!st.keepNew || !hasMappe(st)) { const all = cards.slice(); all.diverted = []; return all; }
   const rest = [];
   const taken = [];
+  const seen = new Set();
   for (const c of cards) {
     const k = invKey(c);
-    if (albumWants(st, k) && !(st.inv[k] && st.inv[k].n) && !taken.some((t) => invKey(t) === k)) taken.push(c);
+    if (!seen.has(k) && !(st.inv[k] && st.inv[k].n) && albumWants(st, k)) { taken.push(c); seen.add(k); }
     else rest.push(c);
   }
   if (taken.length) addToInventory(st, taken);

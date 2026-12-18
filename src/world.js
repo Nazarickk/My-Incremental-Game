@@ -1264,6 +1264,23 @@ function buildTable() {
   return { group: table, hits: [tableHit, trayHit], pile, pileSlots, trayPile, label, trayLabel, openingPack, shown: -1 };
 }
 
+// Geteilter Lichtfleck für alle Grading-Lampen (eine Textur, ein Material)
+const LAMP_POOL = {
+  geo: new THREE.PlaneGeometry(1.25, 1.0),
+  m: null,
+  mat() {
+    if (this.m) return this.m;
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,226,168,0.55)'); grad.addColorStop(0.45, 'rgba(255,226,168,0.22)'); grad.addColorStop(1, 'rgba(255,226,168,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    this.m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    return this.m;
+  },
+};
+
 /** Grading-Station mit Lampe, Lupe und Stempel. */
 function buildGrading() {
   const grading = new THREE.Group();
@@ -1275,7 +1292,7 @@ function buildGrading() {
     part(new THREE.BoxGeometry(0.18, 0.025, 0.03), M.chrome, [-0.62, 0.7 - i * 0.23, 0.525], 0, grading);
   }
   part(roundBox(2.0, 0.06, 1.1, 0.02), toon(0xefe9dc, { roughness: 0.35 }), [0, 0.86, 0], 0.015, grading);
-  // Gelenk-Lampe mit echtem Licht
+  // Gelenk-Lampe
   part(new THREE.CylinderGeometry(0.1, 0.12, 0.04, 20), M.darkSteel, [-0.15, 0.91, -0.4], 0.008, grading);
   const arm1 = part(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 8), M.chrome, [-0.15, 1.15, -0.4], 0, grading); arm1.rotation.x = 0.25;
   const arm2 = part(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 8), M.chrome, [-0.15, 1.42, -0.2], 0, grading); arm2.rotation.x = -1.1;
@@ -1283,8 +1300,13 @@ function buildGrading() {
   shade.rotation.x = -0.5;
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0c8, emissiveIntensity: 3 }));
   bulb.position.set(0, -0.06, 0); shade.add(bulb);
-  const lampLight = new THREE.PointLight(0xffe2a8, 2.2, 2.2, 1.6);
-  lampLight.position.set(-0.15, 1.38, 0.1); grading.add(lampLight);
+  // Lichtkegel der Lampe als heller Fleck auf der Tischplatte. Früher ein echtes Punktlicht je Grading-Tisch:
+  // Jedes zusätzliche Licht kostet bei jedem Pixel im Laden Rechenzeit, und beim Aufstellen oder Abbauen eines Tisches
+  // musste three.js alle Shader neu übersetzen (sekundenlanger Hänger, vor allem unter Windows).
+  const pool = new THREE.Mesh(LAMP_POOL.geo, LAMP_POOL.mat());
+  pool.rotation.x = -Math.PI / 2; pool.position.set(-0.15, 0.893, 0.12); pool.renderOrder = 2;
+  pool.userData.noAO = true; pool.raycast = () => {};
+  grading.add(pool);
   // Lupe
   const lens = part(new THREE.TorusGeometry(0.16, 0.022, 10, 32), M.chrome, [-0.05, 1.15, 0.05], 0.008, grading);
   lens.rotation.x = -1.1;

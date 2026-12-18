@@ -10,6 +10,7 @@ import { CARDS, MSETS } from './cards.js';
 import { setProgress, setAlbumProgress } from './inventory.js';
 import { FLOORS } from './floors.js';
 import { PERKS } from './shift.js';
+import { legalDecks, idOf } from './decks.js';
 
 const crewSize = (st) => Object.values(st.crew || {}).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
 const binderSize = (st) => Object.keys(st.binder || {}).length;
@@ -35,6 +36,7 @@ export const GROUPS = [
   { id: 'shop', name: 'Laden und Helfer' },
   { id: 'floor', name: 'Etagen' },
   { id: 'album', name: 'Sammeln' },
+  { id: 'deck', name: 'Commander-Decks' },
   { id: 'shift', name: 'Schichtende' },
   { id: 'secret', name: 'Geheim' },
   { id: 'end', name: 'Abschluss' },
@@ -83,6 +85,11 @@ export const ACHIEVEMENTS = [
   { id: 'setfloor', g: 'album', t: 2, icon: '🏢', name: 'Etage gesammelt', desc: 'Alle Sets einer Etage komplett im Album', goal: 1, of: (st) => (floorSetsDone(st) ? 1 : 0) },
   { id: 'set10', g: 'album', t: 3, icon: '🏆', name: 'Zehn Sets', desc: '10 Magic-Sets komplett im Album', goal: 10, of: (st) => setProgress(st).sets },
   { id: 'albumfull', g: 'album', t: 3, icon: '📚', name: 'Komplettes Album', desc: 'Jeden Album-Platz gefüllt, auch alle Special Arts', goal: albumSlots(), of: binderSize },
+  // Commander-Decks (Deckbau [L]): ohne Geldbelohnung, damit die Balance unberührt bleibt (Marius 18.12.)
+  { id: 'deck1', g: 'deck', noReward: true, icon: '🃏', name: 'Erstes Commander-Deck', desc: 'Ein legales Commander-Deck aus Album-Karten gebaut', goal: 1, of: (st) => legalDecks(st).length },
+  { id: 'deck3', g: 'deck', noReward: true, icon: '🗄️', name: 'Deckbauer', desc: 'Drei legale Commander-Decks gleichzeitig', goal: 3, of: (st) => legalDecks(st).length },
+  { id: 'deck5c', g: 'deck', noReward: true, icon: '🌈', name: 'Alle fünf Farben', desc: 'Ein legales Deck mit einem fünffarbigen Commander', goal: 1, of: (st) => (legalDecks(st).some((d) => idOf(CARDS[d.cmd]).size === 5) ? 1 : 0) },
+  { id: 'deck99', g: 'deck', noReward: true, secret: true, icon: '🏔️', name: 'Ohne Standardländer', desc: 'Ein legales Deck ganz ohne Standardländer: 99 Karten aus dem Album', goal: 1, of: (st) => (legalDecks(st).some((d) => Object.values(d.basics).every((n) => !n)) ? 1 : 0) },
   // Schichtende
   { id: 'shift1', g: 'shift', icon: '🌙', name: 'Feierabend', desc: 'Die erste Schicht beendet', goal: 1, of: (st) => (st.perm && st.perm.shifts) || 0 },
   { id: 'shift10', g: 'shift', t: 2, icon: '🦉', name: 'Alter Hase', desc: '10 Schichten beendet', goal: 10, of: (st) => (st.perm && st.perm.shifts) || 0 },
@@ -97,7 +104,7 @@ export const ACHIEVEMENTS = [
 export const REWARD = { 1: { min: 100, share: 0.02 }, 2: { min: 1000, share: 0.05 }, 3: { min: 10000, share: 0.1 } };
 /** Geldbelohnung für einen Erfolg, jetzt. „Gras anfassen“ beendet das Spiel und bringt kein Geld. */
 export function achReward(st, a) {
-  if (a.final) return 0;
+  if (a.final || a.noReward) return 0;
   const r = REWARD[a.t || 1];
   return Math.round(Math.max(r.min, r.share * Math.max(0, (st.stats && st.stats.earned) || 0)));
 }

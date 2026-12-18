@@ -210,7 +210,7 @@ function trip(levels, quality = curQ) {
   let helpPacks = Math.min(A.packs * tTrip, Math.max(0, left - P));
   const gmA = S.grading ? gradeAvg(S) : 1;
   const helpValue = helpPacks * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gmA - 1));
-  return { S, P, tTrip, value, helpPacks, helpValue, how, graded, ev, mult, d };
+  return { S, P, tTrip, value, helpPacks, helpValue, how, graded, ev, mult, d, work: best, walk, Gh, Oh, Gv: levels.sauger ? S.vacuumRate * HUMAN : 0, Om: levels.arm ? (Math.min(S.mechCap, S.handCap) / S.mechTime + Oh) * HUMAN : 0 };
 }
 function autoRate(S, levels, f) {
   const NPC = UP.NPC;
@@ -390,14 +390,18 @@ while (g.t < HOURS * 3600) {
   maybePrestige();
   while (ci < checkpoints.length && g.t >= checkpoints[ci]) {
     const rr = trip(g.levels, q);
-    series.push({ t: checkpoints[ci], floor: g.reached, done: floorDone(g.reached), money: g.money, earned: g.earned, rate: (rr.value + rr.helpValue) / rr.tTrip, P: rr.P, tTrip: rr.tTrip, how: rr.how, graded: rr.graded, help: rr.helpPacks / rr.tTrip, bn: autoRate(rr.S, g.levels, g.reached).bottleneck, packRate: (rr.P + rr.helpPacks) / rr.tTrip, buys: g.buys.length, d: rr.d, album: albumMult(g.levels), sets: g.album.sets });
+    series.push({ t: checkpoints[ci], floor: g.reached, done: floorDone(g.reached), money: g.money, earned: g.earned, rate: (rr.value + rr.helpValue) / rr.tTrip, P: rr.P, tTrip: rr.tTrip, how: rr.how, graded: rr.graded, help: rr.helpPacks / rr.tTrip, bn: autoRate(rr.S, g.levels, g.reached).bottleneck, packRate: (rr.P + rr.helpPacks) / rr.tTrip, buys: g.buys.length, d: rr.d, walk: rr.walk, work: rr.work, Gh: rr.Gh, Oh: rr.Oh, S: rr.S, Gv: rr.Gv, Om: rr.Om, bag: rr.S.bagCap, bagLv: g.levels.rucksack || 0, tk: g.levels.trekking || 0, bl: g.levels.bodenlos || 0, levels: { ...g.levels }, reached: g.reached, prog: floorDone(g.reached), empty: emptyFloors(), perm: JSON.parse(JSON.stringify(g.perm)), album: albumMult(g.levels), sets: g.album.sets });
     ci++;
   }
 }
 
 // ---------- Bericht ----------
+if (process.env.JSON) {
+  console.log(JSON.stringify({ end: g.t, done: g.reached === 4 && g.left.every((x) => x <= 0), floors: floorAt, series: series.map((x) => ({ t: x.t, f: x.floor, walk: x.walk / x.tTrip, Gh: x.Gh, Gv: x.Gv, Oh: x.Oh, Om: x.Om, bag: x.bag / 15, hand: x.S.handCap, sack: x.S.vacuumCap, manual: x.P / x.tTrip, help: x.help, tTrip: x.tTrip, walkS: x.walk, workS: x.work, levels: x.levels, reached: x.reached, prog: x.prog, empty: x.empty, perm: x.perm })) }));
+  process.exit(0);
+}
 console.log(`\n=== Strategie ${STRAT}, Schichtende ${PRESTIGE}, Qualität ${QUALITY}, Album ${ALBUM} ===`);
-for (const s of series) console.log(`${hms(s.t)}  ${FLOORS[s.floor].short} ${(s.done * 100).toFixed(1).padStart(5)}%  Geld ${fmt(s.money).padStart(9)}  verdient ${fmt(s.earned).padStart(9)}  ${fmt(s.rate).padStart(8)} $/s  ${fmt(s.packRate).padStart(7)} Packs/s (Helfer ${fmt(s.help)} ${(100 * s.help / s.packRate).toFixed(0)}% ${s.bn})  Runde ${s.P} Packs/${s.tTrip.toFixed(1)}s ${s.how}${s.graded ? '+Grading' : ''}  Weg ${s.d.toFixed(0)}m  Käufe ${s.buys}  Album ×${s.album.toFixed(2)} Sets ${s.sets.toFixed(1)}`);
+for (const s of series) console.log(`${hms(s.t)}  ${FLOORS[s.floor].short} ${(s.done * 100).toFixed(1).padStart(5)}%  Geld ${fmt(s.money).padStart(9)}  verdient ${fmt(s.earned).padStart(9)}  ${fmt(s.rate).padStart(8)} $/s  ${fmt(s.packRate).padStart(7)} Packs/s (Helfer ${fmt(s.help)} ${(100 * s.help / s.packRate).toFixed(0)}% ${s.bn})  Runde ${s.P} Packs/${s.tTrip.toFixed(1)}s ${s.how}${s.graded ? '+Grading' : ''}  Weg ${s.d.toFixed(0)}m  Käufe ${s.buys}  Album ×${s.album.toFixed(2)} Sets ${s.sets.toFixed(1)}  Rucksack ${fmt(s.bag)} (L${s.bagLv}/T${s.tk}/B${s.bl}) Laufen ${(100 * s.walk / s.tTrip).toFixed(0)}%  Raten/s Greif ${fmt(s.Gh)} Saug ${fmt(s.Gv)} Öffnen ${fmt(s.Oh)} Mech ${fmt(s.Om)}  [Öff/Greif ${(s.Oh / s.Gh).toFixed(2)} Mech/Greif ${(s.Om / s.Gh).toFixed(2)} Saug/Greif ${(s.Gv / s.Gh).toFixed(1)} Rucksack/Hand ${(s.bag / 15 / s.S.handCap).toFixed(1)} Beutel/Rucksack ${(s.S.vacuumCap / (s.bag / 15)).toFixed(2)}]${process.env.V2 ? `  Hand ${fmt(s.S.handCap)} Saugbeutel ${fmt(s.S.vacuumCap)} RucksackPacks ${fmt(s.bag / 15)} mechCap ${fmt(s.S.mechCap)}/${s.S.mechTime.toFixed(2)}s par ${fmt(s.S.parallel)}×${s.S.packsPerRip}/${s.S.openTime.toFixed(3)}s hold ${s.S.holdInterval.toFixed(3)}` : ''}`);
 console.log('\nEtagen erreicht:', floorAt.map(hms).join(' | '));
 console.log('Ende:', hms(g.t), 'Etage', g.reached, 'Fortschritt', (floorDone(g.reached) * 100).toFixed(1) + '%');
 // Pausen zwischen Käufen

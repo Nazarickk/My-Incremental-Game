@@ -15,7 +15,7 @@
 // Export mit Designs (Archidekt / Moxfield): „1x Name (set) 123 *F*“, Commander mit „[Commander]“.
 // Der MTG-Playtester entfernt diese Zusätze beim Import, dieselbe Datei funktioniert also auch dort.
 import { CARDS, MSETS } from './cards.js';
-import { PRINT_KIND } from './mtgsets.js';
+import { PRINT_KIND, MLANDS, landByKey } from './mtgsets.js';
 
 export const DECK_SIZE = 100;
 export const MAX_DECKS = 20;
@@ -39,8 +39,22 @@ export function albumIds(st) {
 }
 
 export function newDeck(name = 'Neues Deck') {
-  return { name, cmd: null, cards: [], basics: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, art: {} };
+  return { name, cmd: null, cards: [], basics: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, art: {}, bart: {}, snow: false };
 }
+
+// ---------- Standardländer: Designs ----------
+// d.bart = { W: „set:nummer“ | '' } gewähltes Design je Landtyp ('' = ohne bestimmten Druck), d.snow = Snow-Covered.
+/** Freigeschaltete Land-Designs eines Typs (gezogen im Land-Platz), ohne Snow-Drucke (die regelt der Schalter). */
+export const landDesigns = (st, type) => MLANDS.filter((l) => l.type === type && !l.snow && st.lands && st.lands[l.key]);
+/** Ein Snow-Druck des Typs für den Export: gleiches Set wie das gewählte Design, sonst irgendeiner. */
+export function snowPrint(type, prefer) {
+  const all = MLANDS.filter((l) => l.type === type && l.snow);
+  return all.find((l) => prefer && l.set === prefer.set) || all[0] || null;
+}
+/** Name eines Standardlands im Deck („Snow-Covered Forest“ mit Snow-Schalter). */
+export const basicName = (d, k, name) => (d.snow ? `Snow-Covered ${name}` : name);
+/** Gewählter Druck eines Landtyps im Deck (oder null). */
+export const basicDesign = (d, k) => (d.bart && d.bart[k] ? landByKey(d.bart[k]) || null : null);
 
 /**
  * Designs einer Karte, die im Album liegen: [{ slot, label, foil, special, k }].
@@ -87,6 +101,10 @@ export function ensureDecks(st) {
     d.basics = {};
     for (const [k] of BASICS) d.basics[k] = Math.max(0, Math.min(DECK_SIZE, b[k] | 0));
     if (!d.art || typeof d.art !== 'object' || Array.isArray(d.art)) d.art = {};
+    const ba = d.bart && typeof d.bart === 'object' && !Array.isArray(d.bart) ? d.bart : {};
+    d.bart = {};
+    for (const [k] of BASICS) if (typeof ba[k] === 'string' && landByKey(ba[k])) d.bart[k] = ba[k];
+    d.snow = !!d.snow;
   }
   if (!st.decks.length) st.decks.push(newDeck('Mein erstes Deck'));
   st.deckSel = Math.max(0, Math.min(st.decks.length - 1, st.deckSel | 0));
@@ -207,7 +225,14 @@ export function deckText(d, withHeaders = true, st = null) {
   const cmd = d.cmd != null && CARDS[d.cmd] ? line(d.cmd) : null;
   if (withHeaders && cmd) lines.push('Commander', cmd, '', 'Deck');
   else if (cmd) lines.push(cmd);
-  for (const [k, name] of BASICS) if (d.basics[k] > 0) lines.push(`${d.basics[k]}${st ? 'x' : ''} ${name}`);
+  for (const [k, name] of BASICS) {
+    if (!(d.basics[k] > 0)) continue;
+    // Mit Designs: gewählter Druck; mit Snow-Schalter ein Snow-Druck (gibt es nicht in jedem Set)
+    let p = st ? basicDesign(d, k) : null;
+    if (st && d.snow) p = snowPrint(k, p);
+    const suffix = p ? ` (${MSETS[p.set].code.toLowerCase()})${p.num ? ` ${p.num}` : ''}` : '';
+    lines.push(`${d.basics[k]}${st ? 'x' : ''} ${basicName(d, k, name)}${suffix}`);
+  }
   const ids = d.cards.filter((id) => CARDS[id]).sort((a, b) => CARDS[a].name.localeCompare(CARDS[b].name, 'en'));
   for (const id of ids) lines.push(line(id));
   return lines.join('\n') + '\n';

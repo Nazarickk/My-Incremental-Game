@@ -4,7 +4,7 @@ import { CARDS, MSETS, RARITY_NAMES, COL_NAMES, OWN, CARDSET_KEY, cardEl, cardBa
 import { FLOOR_SETS } from './mtgsets.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
-import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
+import { inventoryList, bulkOf, albumWants, placeInAlbum, placeAllInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
@@ -25,6 +25,30 @@ function place(key, sfx) {
   if (!placeInAlbum(st, key)) { sfx && sfx.nope(); return false; }
   onPlaced(key);
   return true;
+}
+
+/** Alle passenden Karten aus dem Inventar einlegen; danach die offene Ansicht neu zeichnen. */
+function placeAll(render) {
+  const { st } = getCtx();
+  const { n, last } = placeAllInAlbum(st);
+  if (!n) { sfxRef && sfxRef.nope(); return; }
+  onPlaced(last, n);
+  render();
+}
+
+/** Anzahl Inventarkarten, die gerade ins Album passen (je Platz eine, Foil vor normal). */
+function readyCount(st) {
+  const slots = new Set();
+  for (const e of inventoryList(st)) if (albumWants(st, e.key)) slots.add(e.slot);
+  return slots.size;
+}
+
+function setAllButton(id, st) {
+  const b = $(id);
+  const n = readyCount(st);
+  b.textContent = n ? `✨ Alle passenden einlegen (${fmtInt(n)})` : 'Alle passenden einlegen';
+  b.disabled = !n;
+  b.title = 'Legt jede Karte aus dem Inventar ein, die einen freien Album-Platz füllt (Foil ersetzt eine normale Karte).';
 }
 
 // ---------- Sammelalbum ----------
@@ -69,6 +93,8 @@ export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sf
     restart();
   };
   $('album-to-inv').onclick = () => onSwitch('inv');
+  $('album-all').onclick = () => placeAll(renderAlbum);
+  $('inv-all').onclick = () => placeAll(renderInv);
   $('album-zoom').onclick = () => $('album-zoom').classList.remove('show');
   const tabs = $('album-tabs');
   const pick = document.createElement('select');
@@ -140,6 +166,7 @@ function renderAlbum() {
     : `Set-Bonus +${Math.round(SET_STEP * 100)} %: noch ${sp.total - sp.have === 1 ? '1 Karte' : `${fmtInt(sp.total - sp.have)} Karten`} · ${all.sets} / ${MSETS.length} Sets komplett`;
   sb.title = `Jedes komplette Set (alle normalen Plätze, Special Arts zählen nicht) erhöht den Schacht-Erlös um ${Math.round(SET_STEP * 100)} %. Gerade: ${mult(setMult(st))}.`;
   const ready = inventoryList(st).filter((e) => albumWants(st, e.key)).length;
+  setAllButton('album-all', st);
   $('album-to-inv').textContent = ready ? `Inventar (I) · ${ready} fürs Album` : 'Inventar (I)';
   $('album-to-inv').classList.toggle('glow', ready > 0);
   const grid = $('album-grid');
@@ -199,6 +226,7 @@ function renderInv() {
   const { st, S } = getCtx();
   for (const b of $('inv-tabs').children) b.classList.toggle('on', b.dataset.tab === invTab);
   $('inv-keep').checked = !!st.keepNew;
+  setAllButton('inv-all', st);
   $('inv-keep').parentElement.style.display = hasMappe(st) ? '' : 'none'; // Option erst mit dem Upgrade „Unikate zurückhalten“
   const list = inventoryList(st);
   const bulk = bulkOf(st);

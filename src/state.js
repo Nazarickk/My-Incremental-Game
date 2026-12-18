@@ -68,12 +68,14 @@ import { gradeMult, COST_SCALE } from './upgrades.js';
 // ---------- Einrichtung (frei platzierbar) ----------
 // Gekaufte Stationen landen im Lager und werden im Bau-Modus [B] aufgestellt.
 export const FURNITURE = [
-  { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 2.4, max: 5, caps: [1, 2, 3, 4, 5],
-    desc: 'Platz für 5 Öffner, eigener Packstapel und eigene Ablage' },
-  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.6, max: 3, caps: [0, 1, 2, 3, 3],
+  { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 1.8, max: 11, caps: [5, 7, 9, 11, 11],
+    desc: 'Platz für 2 Öffner, eigener Packstapel und eigene Ablage' },
+  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.2, max: 4, caps: [1, 2, 3, 4, 4],
     desc: 'Weiterer Abladeplatz für Regal-Roboter, bis zu 3 Förderbänder zu den Tischen' },
-  { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 2.4, max: 4, caps: [1, 2, 3, 4, 4],
-    desc: 'Platz für 4 Graderinnen, eigener Stapel fertiger Karten' },
+  { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 1.8, max: 11, caps: [5, 7, 9, 11, 11],
+    desc: 'Platz für 2 Graderinnen, eigener Stapel fertiger Karten' },
+  { id: 'm_merger', type: 'merger', name: 'Merger', base: 400, factor: 2, max: 8, caps: [2, 4, 6, 8, 8],
+    desc: 'Führt bis zu 3 Förderbänder zu einem zusammen (z. B. vor dem Fallrohr). Ein Band trägt nur so viel, wie sein Band-Typ schafft.' },
 ];
 
 // ---------- Booster öffnen / Graden ----------
@@ -240,6 +242,7 @@ export function newStation(id, type, x, z, rot) {
   const s = { id, type, x, z, rot };
   if (type === 'table') Object.assign(s, { queue: 0, tray: pile() });
   else if (type === 'collector') Object.assign(s, { queue: 0 });
+  else if (type === 'merger') Object.assign(s, { queue: pile() });
   else Object.assign(s, { queue: pile(), graded: { n: 0, value: 0 } });
   return s;
 }
@@ -249,7 +252,7 @@ export function newState() {
     v: 4,
     money: 0,
     floor: 0, // Etage, auf der man steht (siehe floors.js)
-    reached: 0, // höchste freigeschaltete Etage
+    econ2: 1, reached: 0, // höchste freigeschaltete Etage
     shelves: fullShelves(0), // Regale der aktuellen Etage (dasselbe Array wie floorShelves[floor])
     floorShelves: {}, // Etage -> Regale (nur besuchte/freigeschaltete Etagen)
     won: false, // „Gras anfassen“ gekauft
@@ -261,7 +264,7 @@ export function newState() {
     dry: 0, // Packs seit der letzten Mythic/Special Art (Glücksdruck)
     stations: DEFAULT_STATIONS.map((d, i) => newStation(i + 1, d.type, d.x, d.z, d.rot)),
     nextId: DEFAULT_STATIONS.length + 1,
-    storage: { table: 0, grading: 0, collector: 0 }, // gekauft, aber noch nicht aufgestellt
+    storage: { table: 0, grading: 0, collector: 0, merger: 0 }, // gekauft, aber noch nicht aufgestellt
     crew: { robot: [], opener: [], grader: [] }, // Stations-ID je Helfer (null = Pause)
     stats: { opened: 0, earned: 0, best: null },
     unlocked: false,
@@ -345,7 +348,7 @@ function migrate(data) {
   const L = st.levels;
   if (!L.gradingtisch && (L.lupe || L.lichtbox || L.grader || st.stations.some((s) => s.type === 'grading' && (s.queue.n || s.graded.n)))) L.gradingtisch = 1;
   // Stationen gibt es nicht mehr von Anfang an: leere Start-Stationen ohne Helfer/Upgrade wieder weg
-  st.stations = st.stations.filter((s) => (s.type === 'collector' ? true : s.type === 'table'
+  st.stations = st.stations.filter((s) => (s.type === 'collector' || s.type === 'merger' ? true : s.type === 'table'
     ? L.oeffner || L.roboter || L.m_table || s.queue || s.tray.n
     : L.gradingtisch || L.m_grading || s.queue.n || s.graded.n));
   st.removed = st.removed || [];
@@ -367,6 +370,7 @@ function migrate(data) {
   if (st.crew) delete st.crew.runner;
   // Regal-Roboter liefern jetzt an eine Sammelstation statt an Tische: Zuweisung neu
   st.storage.collector = st.storage.collector || 0;
+  st.storage.merger = st.storage.merger || 0;
   if (st.crew && st.crew.robot && st.crew.robot.some((id) => st.stations.some((s) => s.id === id && s.type !== 'collector'))) st.crew.robot = [];
   // Etagen (ab Version mit fünf Etagen): alte Stände kennen nur das Erdgeschoss
   if (st.reached == null) st.reached = st.unlocked ? 1 : 0;
@@ -378,6 +382,15 @@ function migrate(data) {
     const want = shelfCount(f);
     const arr = st.floorShelves[f];
     if (!Array.isArray(arr) || arr.length !== want) st.floorShelves[f] = fullShelves(f);
+  }
+  // Wirtschaft 2 (2026-12-18): 1. und 2. Stock haben mehr Packs; der Fortschritt in Prozent bleibt gleich
+  if (!st.econ2) {
+    const old = { 1: 5e6, 2: 5e7 };
+    for (const f of [1, 2]) {
+      const arr = st.floorShelves[f];
+      if (Array.isArray(arr) && FLOORS[f].packs !== old[f]) st.floorShelves[f] = arr.map((n) => Math.round((n * FLOORS[f].packs) / old[f]));
+    }
+    st.econ2 = 1;
   }
   ensureCollection(st);
   ensurePerm(st);

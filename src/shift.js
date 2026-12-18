@@ -39,7 +39,7 @@ const TOOL_LIST = ['Staubsauger', 'mechanische Hand', 'Automatik-Hand'];
  */
 export const PERKS = [
   { id: 'kennerblick', name: 'Kennerblick', icon: '👁️', base: 2, factor: 1.6, max: 25,
-    desc: (p) => `Alle Karten ${x(p.value)} wert`, next: (p) => `→ ${x(p.value * 1.2)}` },
+    desc: (p) => `Alle Karten ${x(p.value)} wert`, next: (p) => `→ ${x(p.value * 1.06)}` },
   { id: 'routine', name: 'Routine', icon: '⚡', base: 2, factor: 1.6, max: 25,
     desc: (p) => `Aufreißen, Greifen, Graden und Helfer ${x(p.speed)} schneller`, next: (p) => `→ ${x(p.speed * 1.1)}` },
   { id: 'trinkgeld', name: 'Trinkgeld vom Chef', icon: '💵', base: 3, factor: 2.2, max: 8,
@@ -70,7 +70,7 @@ export function perkStats(perm, reached = 0) {
   return {
     xp,
     xpBoost: 1 + XP_BONUS * xp,
-    value: 1.2 ** L('kennerblick'),
+    value: 1.06 ** L('kennerblick'),
     speed: 1.1 ** L('routine'),
     money: startMoney(L('trinkgeld'), reached),
     moneyNext: startMoney(L('trinkgeld') + 1, reached),

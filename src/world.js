@@ -1370,7 +1370,7 @@ function shadowsFor(root) {
 
 /** Neues Stationsmodell; Position setzt main.js. */
 export function createStationMesh(type) {
-  const v = type === 'table' ? buildTable() : type === 'collector' ? buildCollector() : buildGrading();
+  const v = type === 'table' ? buildTable() : type === 'collector' ? buildCollector() : type === 'merger' ? buildMerger() : buildGrading();
   // Feste Teile zusammenfassen; was sich bewegt oder ein-/ausgeblendet wird (Stapel, Stempel, Lupe, Schilder …), bleibt einzeln
   const stop = new Set();
   for (const [k, x] of Object.entries(v)) {
@@ -1420,6 +1420,32 @@ function buildCollector() {
   const label = new Label(2.2, 0.5, { bg: '#ffe9c7' }); label.sprite.position.set(0, 1.9, 0); g.add(label.sprite);
   shadowsFor(g);
   return { group: g, hits: [hit], fill, label };
+}
+
+/** Merger: kleiner Stahltrichter auf Stelzen, nimmt links / rechts / hinten je ein Band auf, vorne geht eins weg. */
+function buildMerger() {
+  const g = new THREE.Group();
+  const steel = M.darkSteel;
+  part(new THREE.BoxGeometry(1.1, 0.08, 1.1), toon(0x39414d, { roughness: 0.5 }), [0, 0.04, 0], 0.01, g);
+  for (const [x, z] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) part(new THREE.BoxGeometry(0.08, 0.5, 0.08), steel, [x, 0.3, z], 0, g);
+  // Trichter: vier schräge Wände
+  const wall = metal(0xc9ced6, 0.35);
+  for (let k = 0; k < 4; k++) {
+    const w = part(new THREE.BoxGeometry(1.0, 0.04, 0.45), wall, [0, 0.82, 0], 0, g);
+    const a = (k * Math.PI) / 2;
+    w.position.set(Math.sin(a) * 0.36, 0.82, Math.cos(a) * 0.36);
+    w.rotation.set(0, a, 0); w.rotateX(-0.6);
+  }
+  part(new THREE.BoxGeometry(0.5, 0.25, 0.5), steel, [0, 0.62, 0], 0, g);
+  // gelber Ring + Pfeil nach vorne (Ausgang)
+  part(new THREE.BoxGeometry(1.12, 0.06, 0.06), toon(0xf2c230, { roughness: 0.4 }), [0, 1.0, 0.55], 0, g);
+  const arrow = part(new THREE.ConeGeometry(0.14, 0.3, 3), toon(0xf2c230, { roughness: 0.4 }), [0, 0.12, 0.42], 0, g);
+  arrow.rotation.x = Math.PI / 2;
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshBasicMaterial());
+  hit.visible = false; hit.position.y = 0.6; hit.userData = { kind: 'merger' }; g.add(hit);
+  const label = new Label(1.8, 0.45, { bg: '#d9f0ff' }); label.sprite.position.set(0, 1.6, 0); g.add(label.sprite);
+  shadowsFor(g);
+  return { group: g, hits: [hit], label };
 }
 
 /** Halbdurchsichtige Vorschau für den Bau-Modus (Grundfläche + Pfeil zur Vorderseite). */

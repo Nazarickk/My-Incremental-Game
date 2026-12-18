@@ -31,10 +31,10 @@ const HANDOFF = 'tcgm-floor:'; // Spielstand über window.name, falls localStora
  */
 export const FLOORS = [
   { name: 'Erdgeschoss', short: 'EG', packs: 5e5, cols: 10, doubles: 12, value: 1, booster: 'Draft-Booster „Erwachen“', wall: '#9cc7d9' },
-  { name: '1. Stock', short: '1. OG', packs: 5e6, cols: 12, doubles: 15, value: 4, booster: 'Set-Booster', wall: '#b9d9a8' },
-  { name: '2. Stock', short: '2. OG', packs: 5e7, cols: 13, doubles: 18, value: 15, booster: 'Collector-Booster', wall: '#e3c2e8' },
-  { name: '3. Stock', short: '3. OG', packs: 5e8, cols: 14, doubles: 21, value: 60, booster: 'Vintage-Booster', wall: '#f0d39a' },
-  { name: 'Dachboden', short: 'Dach', packs: 5e9, cols: 15, doubles: 24, value: 250, booster: 'verstaubte Erstauflagen', wall: '#c9b8a6' },
+  { name: '1. Stock', short: '1. OG', packs: 1e7, cols: 12, doubles: 15, value: 3, booster: 'Set-Booster', wall: '#b9d9a8' },
+  { name: '2. Stock', short: '2. OG', packs: 1.2e8, cols: 13, doubles: 18, value: 8, booster: 'Collector-Booster', wall: '#e3c2e8' },
+  { name: '3. Stock', short: '3. OG', packs: 5e8, cols: 14, doubles: 21, value: 20, booster: 'Vintage-Booster', wall: '#f0d39a' },
+  { name: 'Dachboden', short: 'Dach', packs: 5e9, cols: 15, doubles: 24, value: 50, booster: 'verstaubte Erstauflagen', wall: '#c9b8a6' },
 ];
 export const LAST_FLOOR = FLOORS.length - 1;
 export const UNLOCK_SHARE = 0.98; // nächste Etage ab 98 % geöffnet

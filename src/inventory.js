@@ -33,7 +33,7 @@ export const isExtraSlot = (slot) => slot[0] === 's' && slot.includes('.');
 // Album-Bonus je eingelegter Karte (Anteil am Schacht-Erlös). Foil zählt doppelt.
 // Jedes Magic-Set bringt komplett gleich viel, egal wie groß es ist: Der Bonus eines Sets je Seltenheit
 // wird auf dessen Karten verteilt (normale Plätze komplett +10 %, alle Special Arts zusammen +3 %).
-const SET_TOTAL = { C: 0.02, U: 0.03, R: 0.03, M: 0.02, S: 0.03 };
+const SET_TOTAL = { C: 0.01, U: 0.015, R: 0.015, M: 0.01, S: 0.015 };
 const COUNT = MSETS.map(() => ({ C: 0, U: 0, R: 0, M: 0, S: 0 }));
 for (const c of CARDS) { COUNT[c.set][c.r]++; if (c.r === 'R' || c.r === 'M') COUNT[c.set].S++; }
 /** Bonus einer Karte im Album (als Anteil), r = 'S' für die Special Art. */
@@ -55,7 +55,7 @@ export function ensureCollection(st) {
 // Set-Bonus: Liegt jede Karte eines Magic-Sets im Album (normale Plätze, Foil oder nicht; Special Arts zählen
 // nicht dazu), steigt der Schacht-Erlös um SET_STEP (+20 % je komplettem Set, zusammengezählt).
 // Dazu kommen Meilensteine und Erfolge für viele verschiedene Karten und komplette Sets.
-export const SET_STEP = 0.1;
+export const SET_STEP = 0.04;
 
 /** Fortschritt eines Sets im Album: { have, total, done, specials, specialTotal, extras, extraTotal } */
 export function setAlbumProgress(st, si) {
@@ -101,7 +101,7 @@ export function albumMult(st) {
     if (CARDS[id] && bonusCounts(st, MSETS[CARDS[id].set].floor)) b += bonusOf(id, special ? 'S' : CARDS[id].r, e && e.foil);
   }
   // Meilenstein-Upgrade „Sammlerstolz“: +50 % Album-Bonus je Stufe (gleiche Formel wie albumBoost in upgrades.js)
-  return (1 + b * (1 + 0.2 * ((st.levels && st.levels.sammlerstolz) || 0))) * setMult(st);
+  return (1 + b * (1 + 0.1 * ((st.levels && st.levels.sammlerstolz) || 0))) * setMult(st);
 }
 
 /** Geöffnete Karten ins Inventar (und in die Tasche) legen. */

@@ -455,7 +455,7 @@ function renderFurniture(st) {
     list.innerHTML = '';
     const note = document.createElement('div');
     note.className = 'up note';
-    note.innerHTML = '<b>Laden einrichten</b><div class="up-desc">Der erste Öffnungstisch kommt automatisch mit dem ersten NPC-Öffner, die erste Sammelstation mit dem ersten Regal-Roboter, die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Weitere stellst du selbst auf. Im Erdgeschoss ist nur wenig Platz für Helfer-Stationen, jede neue Etage erlaubt mehr. Im Laden <b>B</b> drücken: Stationen anklicken zum Versetzen, <b>R</b> dreht, <b>Entf</b> baut Stationen ab und entfernt Deko. Helfer verteilst du im Reiter „Personal“ oder per Klick auf den Helfer.</div>';
+    note.innerHTML = '<b>Laden einrichten</b><div class="up-desc">Der erste Öffnungstisch kommt automatisch mit dem ersten NPC-Öffner, die erste Sammelstation mit dem ersten Regal-Roboter, die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Weitere stellst du selbst auf. An jeden Tisch und jede Grading-Station passen 2 Helfer. Mit <b>Mergern</b> fasst du bis zu 3 Bänder zu einem zusammen, so bekommst du mehr Stationen an die 6 Anschlüsse des Fallrohrs. Jede Bandstufe trägt nur eine bestimmte Menge Karten pro Sekunde. Im Laden <b>B</b> drücken: Stationen anklicken zum Versetzen, <b>R</b> dreht, <b>Entf</b> baut Stationen ab und entfernt Deko. Helfer verteilst du im Reiter „Personal“ oder per Klick auf den Helfer.</div>';
     list.appendChild(note);
     for (const f of FURNITURE) {
       const lvl = st.levels[f.id] || 0;

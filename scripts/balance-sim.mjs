@@ -138,7 +138,7 @@ function updateAlbum() {
 }
 function albumMult(levels) {
   if (!hasAlbum()) return 1;
-  return (1 + g.album.b * (1 + (UP.BAG_START ? 0.2 : 0.5) * (levels.sammlerstolz || 0))) * (1 + INV.SET_STEP * Math.floor(g.album.sets + 0.5));
+  return (1 + g.album.b * (1 + 0.1 * (levels.sammlerstolz || 0))) * (1 + INV.SET_STEP * Math.floor(g.album.sets + 0.5));
 }
 
 let curQ = Math.max(0, QUALITY);
@@ -167,7 +167,7 @@ function trip(levels, quality = curQ) {
   const left = g.left[f];
   P = Math.min(P, Math.max(1, left));
   // Werkzeuge
-  const Gh = (S.grab / S.holdInterval) * HUMAN;
+  const Gh = (S.grab / S.grabInterval) * HUMAN;
   const Oh = ((S.parallel * S.packsPerRip) / S.openTime) * HUMAN;
   let best = P / Math.min(Gh, Oh), how = 'Hand';
   if (levels.arm) {
@@ -205,17 +205,33 @@ function trip(levels, quality = curQ) {
     const gt = cards / ((S.gradePerClick / S.holdInterval) * HUMAN) + 4;
     if ((value * gm) / (tTrip + gt) > value / tTrip) { value *= gm; tTrip += gt; graded = true; }
   }
-  // Helfer: Roboter holen Packs, Öffner reißen am Tisch auf (Karten werden ohne Graden verkauft)
-  let helpPacks = 0;
-  if (S.robots && S.openers) {
-    const dh = distAt(f, floorDone(f)) + 8;
-    const robotRate = (8 * S.npcCap) / ((2 * dh) / (2.6 * S.robotSpeed * S.npcSpeed) + 1.0 / S.npcSpeed);
-    const openerRate = (S.npcCap * S.npcSpeed * S.openerSpeed) / 5;
-    helpPacks = Math.min(S.robots * robotRate, S.openers * openerRate) * tTrip;
-    helpPacks = Math.min(helpPacks, Math.max(0, left - P));
-  }
-  const helpValue = helpPacks * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels);
+  // Helfer-Kette: Roboter → Sammelstation → Band → Tisch (2 Öffner) → Band → Grading (2 Graderinnen) → Band/Merger → Schacht
+  const A = autoRate(S, levels, f);
+  let helpPacks = Math.min(A.packs * tTrip, Math.max(0, left - P));
+  const gmA = S.grading ? gradeAvg(S) : 1;
+  const helpValue = helpPacks * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gmA - 1));
   return { S, P, tTrip, value, helpPacks, helpValue, how, graded, ev, mult, d };
+}
+function autoRate(S, levels, f) {
+  const NPC = UP.NPC;
+  const tables = (levels.oeffner ? 1 : 0) + (levels.m_table || 0);
+  const gradings = (levels.gradingtisch ? 1 : 0) + (levels.m_grading || 0);
+  const collectors = (levels.roboter ? 1 : 0) + (levels.m_collector || 0);
+  const mergers = levels.m_merger || 0;
+  if (!S.robots || !S.openers || !tables) return { packs: 0, graded: 0, bottleneck: '-' };
+  const N = S.npcCap, sp = S.npcSpeed;
+  const dh = distAt(f, floorDone(f)) + 8;
+  const R = S.robots * (NPC.robotLoad * N) / ((2 * dh) / (2.6 * S.robotSpeed * sp) + 1.0 / sp);
+  const fed = Math.min(tables, 3 * collectors, Math.ceil(S.openers / NPC.seats));
+  const O = Math.min(S.openers, NPC.seats * fed) * N * sp * S.openerSpeed / NPC.openWork;
+  const cap = S.beltCap / 15; // Packs/s je Band
+  const lines = Math.min(fed, 6 + 2 * mergers); // Bänder, die am Schacht ankommen (Merger fassen 3 zu 1 zusammen)
+  const B = Math.min(fed * cap, lines * cap, 6 * cap);
+  const packs = Math.min(R, O, B);
+  const G = Math.min(S.graders, NPC.seats * gradings) * N * sp * S.graderSpeed / NPC.gradeWork; // Packs/s
+  const graded = packs > 0 ? Math.min(1, G / packs) : 0;
+  const bottleneck = packs === R ? 'Roboter' : packs === O ? 'Öffner' : 'Band';
+  return { packs, graded, bottleneck, R, O, B };
 }
 const rateOf = (levels, quality) => { const r = trip(levels, quality); return (r.value + r.helpValue) / r.tTrip; };
 
@@ -233,9 +249,10 @@ const ctx = () => ({ opened: g.opened, levels: g.levels, reached: g.reached, mil
 function candidates() {
   stats(g.levels);
   const out = [];
-  for (const u of UP.UPGRADES) {
+  for (const u of [...UP.UPGRADES, ...STATE.FURNITURE.filter((x) => x.type !== 'merger' || g.reached >= 1)]) {
     const lvl = g.levels[u.id] || 0;
     if (lvl >= UP.maxOf(u) || !UP.isUnlocked(u, ctx())) continue;
+    if (u.type && !UP.isUnlocked({ ...u, req: u.req || {} }, ctx())) continue;
     out.push({ u, cost: UP.upgradeCost(u, lvl) });
   }
   return out;
@@ -249,6 +266,24 @@ function doBuy(u, cost) {
 }
 // Upgrades, die das Einkommen nicht direkt messbar ändern: kaufen, wenn sie wenig kosten
 const SIDE = new Set(['generalschluessel', 'lastenaufzug', 'handschuh', 'sammelmappe', 'saugroboter', 'saugflotte', 'glueckskette', 'streak', 'straehne', 'laufschuhe']);
+function chainBundle(c) {
+  const want = ['m_table', 'oeffner', 'oeffner', 'roboter', 'roboter', 'm_grading', 'grader', 'grader', 'm_collector'];
+  const lv = { ...g.levels };
+  const items = [];
+  let cost = 0;
+  for (const id of want) {
+    const u = UP.byId[id] || STATE.FURNITURE.find((x) => x.id === id);
+    const l = lv[id] || 0;
+    if (!u || l >= UP.maxOf(u)) continue;
+    if (!c.some((x) => x.u.id === id)) continue;
+    if (id === 'm_collector' && 3 * ((lv.roboter ? 1 : 0) + l) >= (lv.oeffner ? 1 : 0) + (lv.m_table || 0)) continue;
+    const k = UP.upgradeCost(u, l);
+    items.push({ u, cost: k }); cost += k; lv[id] = l + 1;
+  }
+  if (!items.length) return null;
+  items.sort((a, b) => a.cost - b.cost);
+  return { items, cost };
+}
 function buyLoop() {
   for (let guard = 0; guard < 400; guard++) {
     const c = candidates();
@@ -271,6 +306,21 @@ function buyLoop() {
       const wait = Math.max(0, x.cost - g.money) / Math.max(base, 1e-9);
       const score = x.cost / gain + wait;
       if (score < bestScore) { bestScore = score; best = x; }
+    }
+    // Ketten-Paket: Tisch + 2 Öffner + 2 Roboter + Grading + 2 Graderinnen (einzeln bringt oft nichts)
+    const bundle = chainBundle(c);
+    if (bundle) {
+      const lv = { ...g.levels }; for (const y of bundle.items) lv[y.u.id] = (lv[y.u.id] || 0) + 1;
+      const gain = rateOf(lv) - base;
+      if (gain > base * 1e-4) {
+        const wait = Math.max(0, bundle.cost - g.money) / Math.max(base, 1e-9);
+        const score = bundle.cost / gain + wait;
+        if (score < bestScore) { bestScore = score; best = bundle; }
+      }
+    }
+    if (best && best.items) {
+      if (g.money < best.items[0].cost) return;
+      const y = best.items[0]; doBuy(y.u, y.cost); continue;
     }
     // Upgrades ohne messbaren Nutzen (z. B. Glück ohne Wirkung) trotzdem kaufen, wenn sie sehr billig sind
     if (!best) { c.sort((a, b) => a.cost - b.cost); if (c[0].cost <= 0.05 * g.money) { doBuy(c[0].u, c[0].cost); continue; } return; }
@@ -333,21 +383,21 @@ while (g.t < HOURS * 3600) {
   if (g.reached < 4 && floorDone(g.reached) >= r.S.unlockShare) {
     g.reached++; floorAt.push(g.t);
     log(`>>> ${FLOORS[g.reached].name} freigeschaltet (Geld ${fmt(g.money)} $, verdient ${fmt(g.earned)} $)`);
-    { const S=r.S; log(`    Schacht×${S.valueMult.toFixed(1)} C×${S.commonMult} U×${S.uncommonMult} R×${S.rareOnly.toFixed(1)} M×${S.mythicMult} Börse×${S.rareMult.toFixed(1)} Album×${albumMult(g.levels).toFixed(1)} Bulk×${UP.bulkMult(r.P*15,S).toFixed(1)} EV ${r.ev.toFixed(0)}$ Rucksack ${fmt(S.bagCap)} Karten, Mech ${fmt(S.mechCap)}/${S.mechTime.toFixed(2)}s, Öffner ${S.openers} Roboter ${S.robots}`); }
+    { const S=r.S; log(`    Schacht×${S.valueMult.toFixed(1)} C×${S.commonMult} U×${S.uncommonMult} R×${S.rareOnly.toFixed(1)} M×${S.mythicMult} Börse×${S.rareMult.toFixed(1)} Album×${albumMult(g.levels).toFixed(1)} Bulk×${UP.bulkMult(r.P*15,S).toFixed(1)} EV ${r.ev.toFixed(0)}$ Rucksack ${fmt(S.bagCap)} Karten, Mech ${fmt(S.mechCap)}/${S.mechTime.toFixed(2)}s, Öffner ${S.openers} Roboter ${S.robots} Saug ${fmt(S.cleanRate)} L${g.levels.saugflotte||0}`); }
   }
   if (g.reached === 4 && g.left.every((x) => x <= 0)) { log('LADEN LEER – Gras anfassen'); break; }
   buyLoop();
   maybePrestige();
   while (ci < checkpoints.length && g.t >= checkpoints[ci]) {
     const rr = trip(g.levels, q);
-    series.push({ t: checkpoints[ci], floor: g.reached, done: floorDone(g.reached), money: g.money, earned: g.earned, rate: (rr.value + rr.helpValue) / rr.tTrip, P: rr.P, tTrip: rr.tTrip, how: rr.how, graded: rr.graded, help: rr.helpPacks / rr.tTrip, packRate: (rr.P + rr.helpPacks) / rr.tTrip, buys: g.buys.length, d: rr.d, album: albumMult(g.levels), sets: g.album.sets });
+    series.push({ t: checkpoints[ci], floor: g.reached, done: floorDone(g.reached), money: g.money, earned: g.earned, rate: (rr.value + rr.helpValue) / rr.tTrip, P: rr.P, tTrip: rr.tTrip, how: rr.how, graded: rr.graded, help: rr.helpPacks / rr.tTrip, bn: autoRate(rr.S, g.levels, g.reached).bottleneck, packRate: (rr.P + rr.helpPacks) / rr.tTrip, buys: g.buys.length, d: rr.d, album: albumMult(g.levels), sets: g.album.sets });
     ci++;
   }
 }
 
 // ---------- Bericht ----------
 console.log(`\n=== Strategie ${STRAT}, Schichtende ${PRESTIGE}, Qualität ${QUALITY}, Album ${ALBUM} ===`);
-for (const s of series) console.log(`${hms(s.t)}  ${FLOORS[s.floor].short} ${(s.done * 100).toFixed(1).padStart(5)}%  Geld ${fmt(s.money).padStart(9)}  verdient ${fmt(s.earned).padStart(9)}  ${fmt(s.rate).padStart(8)} $/s  ${fmt(s.packRate).padStart(7)} Packs/s (Helfer ${fmt(s.help)})  Runde ${s.P} Packs/${s.tTrip.toFixed(1)}s ${s.how}${s.graded ? '+Grading' : ''}  Weg ${s.d.toFixed(0)}m  Käufe ${s.buys}  Album ×${s.album.toFixed(2)} Sets ${s.sets.toFixed(1)}`);
+for (const s of series) console.log(`${hms(s.t)}  ${FLOORS[s.floor].short} ${(s.done * 100).toFixed(1).padStart(5)}%  Geld ${fmt(s.money).padStart(9)}  verdient ${fmt(s.earned).padStart(9)}  ${fmt(s.rate).padStart(8)} $/s  ${fmt(s.packRate).padStart(7)} Packs/s (Helfer ${fmt(s.help)} ${(100 * s.help / s.packRate).toFixed(0)}% ${s.bn})  Runde ${s.P} Packs/${s.tTrip.toFixed(1)}s ${s.how}${s.graded ? '+Grading' : ''}  Weg ${s.d.toFixed(0)}m  Käufe ${s.buys}  Album ×${s.album.toFixed(2)} Sets ${s.sets.toFixed(1)}`);
 console.log('\nEtagen erreicht:', floorAt.map(hms).join(' | '));
 console.log('Ende:', hms(g.t), 'Etage', g.reached, 'Fortschritt', (floorDone(g.reached) * 100).toFixed(1) + '%');
 // Pausen zwischen Käufen

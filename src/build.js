@@ -101,7 +101,7 @@ export function createBuildMode(o) {
   /** F: Förderband an der Station starten, auf die man schaut. */
   m.startBelt = (sid) => {
     sid = sid ?? m.lookSid;
-    if (sid == null) { o.toast('Schau auf eine Station (Sammelstation, Öffnungstisch, Grading) und drück F'); o.nope(); return; }
+    if (sid == null) { o.toast('Schau auf eine Station (Sammelstation, Öffnungstisch, Grading, Merger) und drück F'); o.nope(); return; }
     if (m.held) return;
     const free = belts.freeOuts(sid);
     if (!free.length) {
@@ -123,8 +123,16 @@ export function createBuildMode(o) {
     let problem = null;
     const ROUTES = {
       collector: 'Packs von der Sammelstation gehen zu einem Öffnungstisch',
-      table: 'schau auf eine Grading-Station oder das Fallrohr',
-      grading: 'schau auf das Fallrohr',
+      table: 'schau auf eine Grading-Station, einen Merger oder das Fallrohr',
+      grading: 'schau auf das Fallrohr oder einen Merger',
+      merger: 'schau auf das Fallrohr oder einen anderen Merger',
+    };
+    /** Führt der Weg ab Station sid (über Merger) zurück zu target? Dann gäbe es einen Kreis. */
+    const leadsTo = (sid, target, seen = new Set()) => {
+      if (sid === target) return true;
+      if (seen.has(sid)) return false;
+      seen.add(sid);
+      return belts.outBelts(sid).some((b) => b.to.kind === 'in' && leadsTo(b.to.sid, target, seen));
     };
     if (src.type === 'collector') {
       const g = t.sid != null ? o.stationById(t.sid) : null;
@@ -141,7 +149,14 @@ export function createBuildMode(o) {
     } else if (t.sid != null) {
       const g = o.stationById(t.sid);
       if (t.sid === src.id) problem = ROUTES[src.type];
-      else if (g.type !== 'grading') problem = 'Bänder führen zu einer Grading-Station oder zum Fallrohr';
+      else if (g.type === 'merger') {
+        if (leadsTo(g.id, src.id)) problem = 'das gäbe einen Kreis – der Merger führt schon hierher zurück';
+        else {
+          cands = STATION_TYPES.merger.ins.map((_, k) => ({ kind: 'in', sid: g.id, port: k })).filter((e) => !belts.inBelts(g.id).some((b) => b.to.port === e.port));
+          if (!cands.length) problem = 'alle 3 Eingänge dieses Mergers sind belegt';
+        }
+      } else if (src.type === 'merger') problem = ROUTES.merger;
+      else if (g.type !== 'grading') problem = 'Bänder führen zu einer Grading-Station, einem Merger oder zum Fallrohr';
       else if (src.type === 'grading') problem = 'fertige Karten gehen direkt zum Fallrohr';
       else {
         const T = STATION_TYPES.grading;
@@ -168,7 +183,7 @@ export function createBuildMode(o) {
     if (m.plan) {
       const tooPoor = st.money < m.plan.cost;
       belts.ghost.show(m.plan.cells, !tooPoor);
-      const where = m.plan.to.kind === 'chute' ? `Fallrohr-Anschluss ${m.plan.to.port + 1}` : o.stationById(m.plan.to.sid).type === 'table' ? 'Öffnungstisch' : 'Grading-Station';
+      const where = m.plan.to.kind === 'chute' ? `Fallrohr-Anschluss ${m.plan.to.port + 1}` : ({ table: 'Öffnungstisch', merger: 'Merger' }[o.stationById(m.plan.to.sid).type] || 'Grading-Station');
       const info = `${m.plan.len.toFixed(1).replace('.', ',')} m · ${o.money(m.plan.cost)}`;
       return tooPoor ? `Zu teuer: ${info}` : `Klick: Förderband zu ${where} bauen (${info}) · Q abbrechen`;
     }
@@ -286,6 +301,7 @@ export function createBuildMode(o) {
     if (st.storage.table) parts.push(`1: Tisch aus dem Lager (${st.storage.table})`);
     if (st.storage.grading) parts.push(`2: Grading aus dem Lager (${st.storage.grading})`);
     if (st.storage.collector) parts.push(`3: Sammelstation aus dem Lager (${st.storage.collector})`);
+    if (st.storage.merger) parts.push(`4: Merger aus dem Lager (${st.storage.merger})`);
     parts.push('B beenden');
     return parts.join(' · ');
   };

@@ -65,6 +65,8 @@
   .float.big { color: var(--pink); font-size: 36px; }
   .float.grade { color: #b6ffe9; font-size: 20px; }
   .float.pack { font-size: 20px; }
+  .float.heart { color: #ff5c8a; font-size: 26px; -webkit-text-stroke: 0; text-shadow: 0 2px 4px rgba(0,0,0,.35); animation: heart 1.6s ease-out forwards; }
+  @keyframes heart { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 50% { transform: translate(-35%, -150%) scale(1); } 65% { opacity: 1; } 100% { opacity: 0; transform: translate(-60%, -320%) scale(.9); } }
   @keyframes rise { 0% { opacity: 0; margin-top: 10px; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -80px; } }
 
   #reveal { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; }
@@ -365,6 +367,7 @@
   .float.big { font-size: calc(36px * var(--ui, 1)); }
   .float.grade { font-size: calc(20px * var(--ui, 1)); }
   .float.pack { font-size: calc(20px * var(--ui, 1)); }
+  .float.heart { font-size: calc(26px * var(--ui, 1)); }
   #toast, #prompt { max-width: calc(var(--uw, 100vw) * .92); }
   #banner span { max-width: min(520px, calc(var(--uw, 100vw) * .8)); }
   /*#cheats*/#cheat .panel { width: min(620px, calc(var(--uw, 100vw) * .92)); max-height: calc(var(--uh, 100vh) - 24px); }/*#/cheats*/

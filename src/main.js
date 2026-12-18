@@ -701,7 +701,7 @@ function startGame() {
   document.getElementById('start').classList.remove('show');
   requestLock(true);
   if (again) return;
-  if (isDeckMode()) ui.toast('🃏 Deckbau-Spielstand: alle Sets auf jeder Etage (Menü U → Booster). Bonus zählt erst ab der Etage des Sets.', 'good', 6000);
+  if (isDeckMode()) ui.toast('🃏 Deckbau-Spielstand: alle 52 Sets haben auf jeder Etage eigene Regale. Album- und Set-Bonus zählen erst ab der Etage des Sets.', 'good', 6000);
   audio.setFloorMusic(FLOOR);
   audio.setShredderPos(world.chute.mouth);
   audio.startAudio();

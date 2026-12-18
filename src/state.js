@@ -470,5 +470,13 @@ export function wipe() {
 
 const moneyFmt = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const intFmt = new Intl.NumberFormat('de-DE');
-export const fmtMoney = (v) => `${moneyFmt.format(v)} $`;
+const BIG = [[1e21, 'Trd.'], [1e18, 'Trio.'], [1e15, 'Brd.'], [1e12, 'Bio.'], [1e9, 'Mrd.']];
+const bigFmt = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Geld: bis unter 1 Mrd. ganz ausgeschrieben, darüber kurz (12,34 Mrd. $ … Trd.), ab 1.000 Trd. in Zehnerpotenzen. */
+export const fmtMoney = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1e24) return `${v.toExponential(2).replace('.', ',').replace('e+', ' · 10^')} $`;
+  for (const [n, u] of BIG) if (a >= n) return `${bigFmt.format(v / n)} ${u} $`;
+  return `${moneyFmt.format(v)} $`;
+};
 export const fmtInt = (v) => intFmt.format(Math.floor(v));

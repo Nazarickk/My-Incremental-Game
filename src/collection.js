@@ -219,7 +219,7 @@ function renderAlbum() {
       o.value = si;
       o.textContent = locked
         ? `🔒 ${m.name} (${m.year})`
-        : `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}`;
+        : `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}${p.specialTotal + p.extraTotal ? ` · mit allen Designs ${p.have + p.specials + p.extras}/${p.total + p.specialTotal + p.extraTotal}` : ''}`;
       if (si === albumSet) o.selected = true;
       g.appendChild(o);
     }

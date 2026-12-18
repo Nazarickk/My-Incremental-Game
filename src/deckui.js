@@ -9,7 +9,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const POOL_LIMIT = 150; // so viele Zeilen höchstens auf einmal
+const POOL_LIMIT = 120; // so viele Karten (Designs) höchstens auf einmal
 const PIP = { W: '#f8f1d0', U: '#7fb6ea', B: '#7c6f72', R: '#ef7a5a', G: '#6fbf73' };
 
 let getSt = () => null;
@@ -28,16 +28,16 @@ const pips = (c) => {
   return ci.length ? ci.map((k) => `<i class="pip" style="background:${PIP[k]}" title="${k}"></i>`).join('') : '<i class="pip c" title="farblos"></i>';
 };
 
-/** Karte im gewählten Design (normal, Foil, Special Art, Sonderdruck) als Element. */
-function designEl(id, cls, small) {
-  const o = artOf(getSt(), deck(), id);
+/** Karte in einem Design als Element; ohne o: das im Deck gewählte (normal, Foil, Special Art, Sonderdruck). */
+function designEl(id, cls, small, o = artOf(getSt(), deck(), id)) {
   return cardEl(id, o.special ? 'S' : CARDS[id].r, o.foil, cls, small, o.k);
 }
 
-function zoom(id) {
+function zoom(id, slot = null) {
   const z = $('album-zoom');
   z.innerHTML = '';
-  z.appendChild(attachTilt(designEl(id, 'zoomcard', false)));
+  const o = slot ? printOptions(getSt(), id).find((x) => x.slot === slot) : undefined;
+  z.appendChild(attachTilt(designEl(id, 'zoomcard', false, o)));
   z.classList.add('show');
 }
 
@@ -108,18 +108,27 @@ export function initDecks({ getState, change, close, toAlbum, sfx: s }) {
   };
   $('deck-copy').onclick = copyText;
   // Klicks in Liste und Deck (ein Handler je Bereich)
+  // Kartenraster links: jedes Design eine eigene Karte mit + / − / ★
   $('deck-pool').onclick = (e) => {
     const b = e.target.closest('[data-a]');
     if (!b) return;
     const id = +b.dataset.id;
+    const slot = b.dataset.slot;
     const d = deck();
-    if (b.dataset.a === 'add') {
-      if (deckCount(d) >= DECK_SIZE) { sfx && sfx.nope(); flash(`Das Deck hat schon ${DECK_SIZE} Karten.`); return; }
-      if (!d.cards.includes(id) && d.cmd !== id) d.cards.push(id);
+    if (!d.art) d.art = {};
+    const a = b.dataset.a;
+    if (a === 'add') {
+      const inDeck = d.cards.includes(id) || d.cmd === id;
+      if (!inDeck && deckCount(d) >= DECK_SIZE) { sfx && sfx.nope(); flash(`Das Deck hat schon ${DECK_SIZE} Karten.`); return; }
+      if (!inDeck) d.cards.push(id);
+      d.art[id] = slot; // Karte schon im Deck: nur das Design wechseln
       changed();
-    } else if (b.dataset.a === 'cmd') {
-      setCommander(d, id); changed();
-    } else if (b.dataset.a === 'zoom') zoom(id);
+    } else if (a === 'rm') {
+      if (d.cmd === id) d.cmd = null; else d.cards = d.cards.filter((x) => x !== id);
+      changed('grab');
+    } else if (a === 'cmd') {
+      setCommander(d, id); d.art[id] = slot; changed();
+    } else if (a === 'zoom') zoom(id, slot);
   };
   $('deck-list').onclick = (e) => {
     const b = e.target.closest('[data-a]');
@@ -214,25 +223,38 @@ function renderPool() {
   }
   rows.sort((a, b) => (b.cmd - a.cmd) * (d.cmd == null ? 1 : 0) || a.name.localeCompare(b.name, 'en'));
   const full = deckCount(d) >= DECK_SIZE;
-  const html = [];
-  for (const c of rows.slice(0, POOL_LIMIT)) {
+  const pool = $('deck-pool');
+  pool.innerHTML = '';
+  let tiles = 0, cut = 0;
+  for (const c of rows) {
     const inDeck = used.has(c.id) || d.cmd === c.id;
+    const cur = inDeck ? artOf(st, d, c.id).slot : null;
     const prob = d.cmd === c.id ? '' : cardProblem(st, d, c.id);
     const cp = cmdProblem(c);
-    html.push(`<div class="drow${inDeck ? ' in' : ''}${prob ? ' bad' : ''}"${prob ? ` title="${esc(prob)}"` : ''}>`
-      + `<span class="pips">${pips(c)}</span>`
-      + `<button class="dname" data-a="zoom" data-id="${c.id}" title="Karte ansehen">${esc(c.name)}</button>`
-      + `<small>${esc(c.type)} · ${MSETS[c.set].code} · ${RARITY_NAMES[c.r]}</small>`
-      + (c.cmd && !cp ? `<button class="dbtn star${d.cmd === c.id ? ' on' : ''}" data-a="cmd" data-id="${c.id}" title="Zum Commander machen">★</button>` : '<span class="dbtn ph"></span>')
-      + (inDeck ? '<span class="dbtn ok" title="Schon im Deck">✓</span>'
-        : `<button class="dbtn" data-a="add" data-id="${c.id}"${prob || full ? ' disabled' : ''} title="${esc(prob || (full ? 'Deck ist voll' : 'Ins Deck'))}">+</button>`)
-      + '</div>');
+    for (const o of printOptions(st, c.id)) {
+      if (tiles >= POOL_LIMIT) { cut++; continue; }
+      tiles++;
+      const mine = cur === o.slot;
+      const t = document.createElement('div');
+      t.className = `dtile${mine ? ' in' : ''}${inDeck && !mine ? ' other' : ''}${prob && !inDeck ? ' bad' : ''}${o.special ? ' sa' : ''}`;
+      if (prob && !inDeck) t.title = prob;
+      const img = designEl(c.id, '', true, o);
+      img.dataset.a = 'zoom'; img.dataset.id = c.id; img.dataset.slot = o.slot;
+      img.title = 'Groß ansehen';
+      t.appendChild(img);
+      const btn = (a, label, title, dis = false, cls = '') => `<button class="dbtn ${cls}" data-a="${a}" data-id="${c.id}" data-slot="${o.slot}"${dis ? ' disabled' : ''} title="${esc(title)}">${label}</button>`;
+      const addTitle = inDeck ? 'Dieses Design im Deck verwenden' : prob || (full ? 'Deck ist voll' : 'Ins Deck');
+      t.insertAdjacentHTML('beforeend', `<div class="dtbar">`
+        + (mine ? btn('rm', '−', 'Aus dem Deck') : btn('add', inDeck ? '⇄' : '+', addTitle, !inDeck && (!!prob || full)))
+        + (c.cmd && !cp ? btn('cmd', '★', 'Zum Commander machen', false, `star${d.cmd === c.id && mine ? ' on' : ''}`) : '')
+        + `</div><small><b>${esc(c.name)}</b>${esc(o.label)} · ${MSETS[c.set].code}</small>`);
+      pool.appendChild(t);
+    }
   }
-  if (rows.length > POOL_LIMIT) html.push(`<p class="more">… und ${rows.length - POOL_LIMIT} weitere. Such nach einem Namen oder Typ.</p>`);
-  if (!ids.length) html.push('<p class="more">Noch keine Karten im Album. Leg Karten aus dem Inventar ins Album (K), dann kannst du hier mit ihnen bauen.</p>');
-  else if (!rows.length) html.push('<p class="more">Keine Karten zu diesem Filter.</p>');
-  $('deck-pool').innerHTML = html.join('');
-  $('deck-poolcount').textContent = `${ids.length} Karten im Album · ${rows.length} passen zum Filter`;
+  if (cut) pool.insertAdjacentHTML('beforeend', `<p class="more">… und ${cut} weitere Designs. Such nach einem Namen oder Typ.</p>`);
+  if (!ids.length) pool.insertAdjacentHTML('beforeend', '<p class="more">Noch keine Karten im Album. Leg Karten aus dem Inventar ins Album (K), dann kannst du hier mit ihnen bauen.</p>');
+  else if (!rows.length) pool.insertAdjacentHTML('beforeend', '<p class="more">Keine Karten zu diesem Filter.</p>');
+  $('deck-poolcount').textContent = `${ids.length} Karten im Album · ${rows.length} passen zum Filter · jedes Design eine Karte: + ins Deck, − raus, ⇄ Design wechseln, ★ Commander`;
 }
 
 function renderDeck() {

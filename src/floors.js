@@ -3,7 +3,25 @@
 // damit Grundriss (layout.js), Wegfindung und Welt für die neue Halle frisch aufgebaut werden.
 // Die aktuelle Etage steht deshalb schon beim Laden der Module fest (FLOOR).
 
-export const SAVE_KEY = 'packrush-demo-v1';
+// Zwei Spielstände nebeneinander (Marius 18.12.): normal und Deckbau (mode.js). Welcher gerade läuft, steht in SLOT_KEY.
+export const SLOT_KEY = 'tcgm-slot';
+const SAVE_KEYS = { normal: 'packrush-demo-v1', deck: 'packrush-demo-v1-deck' };
+function readSlot() {
+  try { return localStorage.getItem(SLOT_KEY) === 'deck' ? 'deck' : 'normal'; } catch (e) { return 'normal'; }
+}
+/** Spielstand, der gerade läuft: 'normal' | 'deck' (fest bis zum nächsten Neuladen). */
+export const SLOT = readSlot();
+export const SAVE_KEY = SAVE_KEYS[SLOT];
+/** Gibt es im anderen Spielstand schon ein Spiel? */
+export function slotHasSave(slot) {
+  try { return !!localStorage.getItem(SAVE_KEYS[slot]); } catch (e) { return false; }
+}
+/** Zum anderen Spielstand wechseln (der aktuelle muss vorher gespeichert sein) und neu laden. */
+export function switchSlot(slot) {
+  try { localStorage.setItem(SLOT_KEY, slot === 'deck' ? 'deck' : 'normal'); } catch (e) { return; }
+  try { window.name = ''; } catch (e) { /* egal */ }
+  location.reload();
+}
 const HANDOFF = 'tcgm-floor:'; // Spielstand über window.name, falls localStorage fehlt
 
 /**

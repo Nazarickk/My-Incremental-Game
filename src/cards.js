@@ -110,21 +110,29 @@ for (const s of MSETS) {
     for (const id of ids) { t += CARDS[id].w; cum.push(t); }
     SET_POOLS[s.i][r] = { ids, cum, total: t };
   }
-  // Special Art: Rare/Mythic mit echter Alternativ-Version (Borderless, Showcase …), sonst alle Rare/Mythic
-  const sp = s.cards.filter((id) => (CARDS[id].r === 'R' || CARDS[id].r === 'M') && CARDS[id].alt);
-  const spIds = sp.length ? sp : s.cards.filter((id) => CARDS[id].r === 'R' || CARDS[id].r === 'M');
-  const cum = [];
+  // Special Arts: jeder Haupt-Platz (Rare/Mythic, auch ohne echten Sonderdruck als Vollbild) und jeder weitere
+  // echte Sonderdruck (Borderless, Showcase …, jede Seltenheit). Jeder Druck gleich wahrscheinlich, Mythics halb so oft.
+  const ids = [], ks = [], cum = [];
   let t = 0;
-  for (const id of spIds) { t += CARDS[id].w; cum.push(t); }
-  SET_POOLS[s.i].S = { ids: spIds, cum, total: t };
+  for (const id of s.cards) {
+    const c = CARDS[id];
+    c.sp.forEach((p, k) => {
+      if (!p) return;
+      t += c.r === 'M' ? 0.5 : 1;
+      ids.push(id); ks.push(k); cum.push(t);
+    });
+  }
+  SET_POOLS[s.i].S = { ids, ks, cum, total: t };
 }
-/** Zufällige Karte aus einem gewichteten Pool. */
-export function drawFrom(pool, rnd = Math.random()) {
+/** Zufälliger Eintrag (Index) aus einem gewichteten Pool. */
+export function drawIndex(pool, rnd = Math.random()) {
   const x = rnd * pool.total;
   let lo = 0, hi = pool.cum.length - 1;
   while (lo < hi) { const m = (lo + hi) >> 1; if (pool.cum[m] > x) hi = m; else lo = m + 1; }
-  return pool.ids[lo];
+  return lo;
 }
+/** Zufällige Karte aus einem gewichteten Pool. */
+export const drawFrom = (pool, rnd = Math.random()) => pool.ids[drawIndex(pool, rnd)];
 
 /** Farb-Index (0–4 wie COLORS in state.js, 5 = farblos) für Partikel und Effekte. */
 export function colorIndex(card) {
@@ -134,13 +142,20 @@ export function colorIndex(card) {
 // ---------- Bilder ----------
 const scry = (kind, sid) => `https://cards.scryfall.io/${kind}/front/${sid[0]}/${sid[1]}/${sid}.jpg`;
 
-/** Bild-URL einer Karte. Special Art = die echte Alternativ-Version (Borderless, Showcase …), falls es eine gibt. */
-export function cardUrl(id, special = false, small = false) {
+/** Scryfall-ID des Drucks: normal, Special Art (k = 0) oder weiterer Sonderdruck (k ≥ 1). '' = keiner. */
+export function printSid(c, special = false, k = 0) {
+  if (!special) return c.sid;
+  const p = c.sp && c.sp[k];
+  return p ? p.sid : '';
+}
+/** Bild-URL einer Karte. Special Art = die echte Alternativ-Version (Borderless, Showcase …), falls es eine gibt;
+ *  k ≥ 1 = weiterer Sonderdruck derselben Karte. */
+export function cardUrl(id, special = false, small = false, k = 0) {
   if (OWN) return ownUrl(id, special);
   const c = CARDS[id];
   if (!c || !c.sid) return ownUrl(id, special);
   // small = Vorschaubild (146 × 204 px, ~10 KB statt ~80 KB): für Fächer, Album und Inventar
-  return scry(small ? 'small' : 'normal', special && c.alt ? c.alt : c.sid);
+  return scry(small ? 'small' : 'normal', printSid(c, special, k) || c.sid);
 }
 /** Kleines Artwork-Bild (für Packungen); der Künstler wird dort mit angezeigt. */
 export const artCropUrl = (sid) => scry('art_crop', sid);
@@ -188,7 +203,7 @@ export const fallbackUrl = ownUrl;
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Karte als Element (.tcg mit Bild und Effekt-Ebene). */
-export function cardEl(id, r, foil = false, cls = '', small = false) {
+export function cardEl(id, r, foil = false, cls = '', small = false, k = 0) {
   const special = r === 'S';
   if (OWN) {
     const el = cardNode(ownUrl(id, special), r, cls);
@@ -204,7 +219,7 @@ export function cardEl(id, r, foil = false, cls = '', small = false) {
   img.referrerPolicy = 'no-referrer';
   // Einzelnes Bild lädt nicht: nach kurzer Pause zweimal neu versuchen (Netz-Schluckauf, viele Bilder auf
   // einmal im Album), erst dann das eigene Motiv – und das nur für diese eine Karte.
-  const url = cardUrl(id, special, small);
+  const url = cardUrl(id, special, small, k);
   let tries = 0;
   img.onerror = () => {
     if (tries < 2 && !OWN) { tries++; setTimeout(() => { img.src = `${url}?r=${tries}`; }, 1500 * tries); return; }

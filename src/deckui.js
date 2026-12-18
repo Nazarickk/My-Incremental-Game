@@ -3,7 +3,7 @@
 import { CARDS, MSETS, RARITY_NAMES, cardEl } from './cards.js';
 import { attachTilt } from './cardfx.js';
 import {
-  BASICS, DECK_SIZE, MAX_DECKS, TYPE_GROUPS, albumIds, basicCount, cardProblem, checkDeck, cmdProblem, deckCount,
+  BASICS, DECK_SIZE, MAX_DECKS, TYPE_GROUPS, albumIds, artOf, basicCount, printOptions, cardProblem, checkDeck, cmdProblem, deckCount,
   deckFileName, deckText, ensureDecks, fillBasics, idOf, newDeck, setCommander, typeGroup,
 } from './decks.js';
 
@@ -28,13 +28,25 @@ const pips = (c) => {
   return ci.length ? ci.map((k) => `<i class="pip" style="background:${PIP[k]}" title="${k}"></i>`).join('') : '<i class="pip c" title="farblos"></i>';
 };
 
+/** Karte im gewählten Design (normal, Foil, Special Art, Sonderdruck) als Element. */
+function designEl(id, cls, small) {
+  const o = artOf(getSt(), deck(), id);
+  return cardEl(id, o.special ? 'S' : CARDS[id].r, o.foil, cls, small, o.k);
+}
+
 function zoom(id) {
   const z = $('album-zoom');
   z.innerHTML = '';
-  const st = getSt();
-  const r = st.binder[id] ? CARDS[id].r : 'S';
-  z.appendChild(attachTilt(cardEl(id, r, !!(st.binder[id] && st.binder[id].foil), 'zoomcard')));
+  z.appendChild(attachTilt(designEl(id, 'zoomcard', false)));
   z.classList.add('show');
+}
+
+/** Auswahl des Designs, wenn mehr als eins im Album liegt. */
+function designPick(st, d, id, empty = '') {
+  const opts = printOptions(st, id);
+  if (opts.length < 2) return empty;
+  const cur = artOf(st, d, id).slot;
+  return `<select class="dart" data-id="${id}" title="Design für Deck und Export">${opts.map((o) => `<option value="${o.slot}"${o.slot === cur ? ' selected' : ''}>🎨 ${esc(o.label)}</option>`).join('')}</select>`;
 }
 
 function changed(sound = 'drop') {
@@ -85,6 +97,15 @@ export function initDecks({ getState, change, close, toAlbum, sfx: s }) {
   tf.onchange = (e) => { F.type = e.target.value; renderPool(); };
   $('deck-fill').onclick = () => { if (fillBasics(deck())) changed(); else sfx && sfx.nope(); };
   $('deck-export').onclick = exportFile;
+  $('deck-prints').onchange = (e) => { getSt().deckPrints = e.target.checked; onChange(); };
+  $('deck-list').onchange = (e) => {
+    const sel = e.target.closest('select.dart');
+    if (!sel) return;
+    const d = deck();
+    if (!d.art) d.art = {};
+    d.art[+sel.dataset.id] = sel.value;
+    changed('grab');
+  };
   $('deck-copy').onclick = copyText;
   // Klicks in Liste und Deck (ein Handler je Bereich)
   $('deck-pool').onclick = (e) => {
@@ -127,9 +148,11 @@ function flash(text) {
   flashT = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
+const exportText = (d) => deckText(d, $('deck-headers').checked, $('deck-prints').checked ? getSt() : null);
+
 function exportFile() {
   const d = deck();
-  const blob = new Blob([deckText(d, $('deck-headers').checked)], { type: 'text/plain;charset=utf-8' });
+  const blob = new Blob([exportText(d)], { type: 'text/plain;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = deckFileName(d);
@@ -140,7 +163,7 @@ function exportFile() {
 }
 
 async function copyText() {
-  const text = deckText(deck(), $('deck-headers').checked);
+  const text = exportText(deck());
   try { await navigator.clipboard.writeText(text); flash('Deckliste in die Zwischenablage kopiert.'); } catch (e) {
     flash('Kopieren hat nicht geklappt. Nimm „Als .txt speichern“.');
   }
@@ -152,6 +175,7 @@ export const decksOpen = () => $('decks').classList.contains('show');
 
 function render() {
   ensureDecks(getSt());
+  $('deck-prints').checked = getSt().deckPrints !== false;
   renderPick();
   renderPool();
   renderDeck();
@@ -226,7 +250,7 @@ function renderDeck() {
   h.push('<h3>Commander</h3>');
   if (d.cmd != null) {
     const c = CARDS[d.cmd];
-    h.push(`<div class="dcmd${chk.bad.has(d.cmd) ? ' bad' : ''}"><div class="dcard" data-a="zoom" data-id="${c.id}"></div><div><b>${esc(c.name)}</b><small>${esc(c.type)}</small><span class="pips">${pips(c)}</span>`
+    h.push(`<div class="dcmd${chk.bad.has(d.cmd) ? ' bad' : ''}"><div class="dcard" data-a="zoom" data-id="${c.id}"></div><div><b>${esc(c.name)}</b><small>${esc(c.type)}</small><span class="pips">${pips(c)}</span>${designPick(st, d, c.id)}`
       + `<button class="dbtn wide" data-a="uncmd">Commander entfernen</button></div></div>`);
   } else h.push('<p class="more">Wähle einen Commander mit ★ in der Liste links (Filter „★ Commander“).</p>');
   // Standardländer
@@ -255,6 +279,7 @@ function renderDeck() {
       const bad = chk.bad.has(c.id);
       h.push(`<div class="drow${bad ? ' bad' : ''}"${bad ? ` title="${esc(cardProblem(st, d, c.id))}"` : ''}><span class="pips">${pips(c)}</span>`
         + `<button class="dname" data-a="zoom" data-id="${c.id}">${esc(c.name)}</button>`
+        + designPick(st, d, c.id, '<span></span>')
         + (c.cmd && !cmdProblem(c) ? `<button class="dbtn star" data-a="cmd" data-id="${c.id}" title="Zum Commander machen">★</button>` : '<span class="dbtn ph"></span>')
         + `<button class="dbtn" data-a="rm" data-id="${c.id}" title="Aus dem Deck">×</button></div>`);
     }
@@ -263,7 +288,7 @@ function renderDeck() {
   $('deck-list').innerHTML = h.join('');
   // kleines Bild des Commanders
   const slot = $('deck-list').querySelector('.dcard');
-  if (slot && d.cmd != null) slot.appendChild(cardEl(d.cmd, st.binder[d.cmd] ? CARDS[d.cmd].r : 'S', false, '', true));
+  if (slot && d.cmd != null) slot.appendChild(designEl(d.cmd, '', true));
   // Prüfung
   $('deck-problems').innerHTML = chk.ok
     ? '<li class="ok">Ein Commander, 100 Karten, jede nur einmal, alles in der Farbidentität. Bereit für den Export!</li>'

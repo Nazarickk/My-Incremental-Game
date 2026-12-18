@@ -28,7 +28,26 @@ export const MSETS = MTG_SETS.map(([code, name, date, vb, paths, pM, art, cols, 
   floor: Math.min(FLOORS.length - 1, Math.floor((i * FLOORS.length) / MTG_SETS.length)), cards: [],
 }));
 
-/** Alle Karten: [{ id, set, no, name, sid, r, cols, type, w, rank, alt, ci, cmd, ban, num, variants }] (id = Index, stabil solange der Import nur Sets anhängt). */
+/** Art eines Sonderdrucks für die Anzeige. */
+export const PRINT_KIND = { b: 'Borderless', s: 'Showcase', e: 'Extended Art', f: 'Full Art', x: 'Sonderdruck', a: 'Special Art' };
+
+/**
+ * Special Arts einer Karte: sp[0] ist der Haupt-Platz (nur Rare/Mythic, bringt Album-Bonus), sp[1…] sind weitere
+ * echte Sonderdrucke (jede Seltenheit, nur zum Sammeln, ohne Bonus). Eintrag: { sid, num, kind }; sid '' = das
+ * normale Artwork über die ganze Karte (Karte hat keinen Sonderdruck).
+ */
+function specialPrints(c) {
+  const v = c.variants;
+  const rm = c.r === 'R' || c.r === 'M';
+  // Haupt-Platz: der bisherige Sonderdruck, wenn er ein echter ist; sonst der erste echte; sonst Vollbild
+  let main = null;
+  if (rm) {
+    main = v.find((x) => x.sid === c.alt) || v[0] || { sid: c.alt, num: '', kind: 'a' };
+  }
+  return [main, ...v.filter((x) => x !== main)];
+}
+
+/** Alle Karten: [{ id, set, no, name, sid, r, cols, type, w, rank, alt, ci, cmd, ban, num, variants, sp }] (id = Index, stabil solange der Import nur Sets anhängt). */
 export const MCARDS = [];
 MTG_CARDS.forEach((text, si) => {
   if (!text) return;
@@ -47,6 +66,8 @@ MTG_CARDS.forEach((text, si) => {
       num: num || '',
       variants: vars ? vars.split(',').map((v) => { const [vs, vn, kind] = v.split(':'); return { sid: sid(vs), num: vn || '', kind: kind || 'x' }; }) : [],
     });
+    const c = MCARDS[id];
+    c.sp = specialPrints(c);
     MSETS[si].cards.push(id);
   }
 });

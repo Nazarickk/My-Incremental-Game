@@ -38,6 +38,9 @@ function designOf(m) {
 /** Packungen dieser Etage: ein Eintrag je Magic-Set der Etage (Index = Set-Nummer auf der Etage). */
 export const SETS = FLOOR_SETS.length ? FLOOR_SETS.map((i) => designOf(MSETS[i])) : STYLES;
 export const VARIANTS = 3; // drei Motive pro Set, wie bei echten Boostern
+// Deckbau-Modus: gewähltes Set einer anderen Etage (LOOK.mset = Index in MSETS)
+const EXT = new Map();
+const extDesign = (i) => { if (!EXT.has(i)) EXT.set(i, designOf(MSETS[i])); return EXT.get(i); };
 
 // ---------- Fotos der echten Packungen (fest eingebaut, src/boosterart.js) ----------
 const PHOTO = new Map(); // Set-Code → HTMLImageElement (geladen) | 'wait'
@@ -276,7 +279,7 @@ function packFront(set, si, v) {
  * Gewählte Booster-Sorte der Etage, wie sie auf jeder Packung steht (setPackLook):
  * grade 0/1/2 = Standard/Premium/Sammler, set = Index in SETS, wenn ein bestimmtes Set gewählt ist (alle Packungen zeigen es).
  */
-let LOOK = { grade: 0, set: null };
+let LOOK = { grade: 0, set: null, mset: null };
 const GRADE_LOOK = [
   null,
   { name: 'PREMIUM', a: '#eef4fb', b: '#7d93b0', c: '#ffffff', text: '#1b2a40' },
@@ -287,7 +290,7 @@ function drawFront(ctx, w, h, set0, si0, v) {
   {
     // Bestimmtes Set gewählt: jede Packung zeigt dieses Set
     const si = LOOK.set != null && SETS[LOOK.set] ? LOOK.set : si0;
-    const set = SETS[si] || set0;
+    const set = LOOK.mset != null && MSETS[LOOK.mset] ? extDesign(LOOK.mset) : SETS[si] || set0;
     // Foto der echten Packung: füllt die ganze Vorderseite, nur die Qualitätsstufe kommt obendrauf
     const photo = packPhoto(set.id);
     if (photo) {

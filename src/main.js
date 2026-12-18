@@ -703,9 +703,36 @@ function showSlots() {
   }
 }
 
+let everStarted = false;
+function startLabel() {
+  if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
+}
+/**
+ * Zurück zum Hauptmenü (Startbildschirm mit Spielstand-Auswahl Normal/Deckbau): PC Taste H, Handy ☰ → Hauptmenü.
+ * Speichert, schließt offene Menüs und gibt die Maus frei; „Weiter …“ setzt das Spiel fort.
+ */
+function goHome() {
+  if (!started) return;
+  started = false; // zuerst, damit beim Schließen der Menüs niemand die Maus wieder einfängt
+  mouseDown = false;
+  if (albumOpen) toggleAlbum(false);
+  if (achOpen) toggleAch(false);
+  if (shiftOpen) toggleShift(false);
+  /*#cheats*/if (cheatOpen) toggleCheat(false);/*#/cheats*/
+  if (menuOpen) toggleMenu(false);
+  if (build.active) build.exit();
+  saveNow();
+  if (locked) document.exitPointerLock();
+  showPause(false);
+  startLabel();
+  showSlots();
+  showControl();
+  document.getElementById('start').classList.add('show');
+  document.querySelector('#start .panel').scrollTop = 0;
+}
 function startGame() {
-  const again = started;
-  started = true;
+  const again = started || everStarted;
+  started = everStarted = true;
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
   requestLock(true);
@@ -780,6 +807,8 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyU') { e.preventDefault(); toggleShift(false); toggleMenu(true); }
     return;
   }
+  // Hauptmenü [H]: zurück zur Spielstand-Auswahl
+  if (e.code === 'KeyH' && !e.repeat && started) { e.preventDefault(); goHome(); return; }
   if (e.code === 'KeyP' && !e.repeat && started && !albumOpen && !build.active) {
     e.preventDefault();
     toggleShift(true);
@@ -2968,7 +2997,7 @@ for (const a of agents) { const h = homeOf(a); a.path = []; a.goalFn = null; a.f
 world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
 delete st.t;
 showSlots();
-if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
+startLabel();
 
 // ---------- Shader vorab übersetzen ----------
 // three.js übersetzt den Shader eines Materials erst, wenn es zum ersten Mal sichtbar ist. Unter Windows (ANGLE/Direct3D)

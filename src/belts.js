@@ -4,6 +4,8 @@
 //   Grading-Station (fertige Karten) → Fallrohr
 // Ohne Band bleiben die Karten an der Station liegen (oder der Spieler holt sie selbst).
 // Das Fallrohr hat 6 Anschlüsse, jeder nimmt genau ein Band auf.
+//   Merger: fasst bis zu 3 Bänder (Tisch, Grading oder Merger) zu einem zusammen → Fallrohr oder nächster Merger.
+// Jede Bandstufe hat eine Kapazität (Karten/s); was darüber liegt, bleibt an der Station liegen.
 // Bänder liegen auf einem 0,5-m-Raster, laufen nur gerade und um 90°-Ecken und kreuzen sich nicht.
 // Man kann über sie hinweglaufen (sie sind flach), Helfer auch.
 import * as THREE from 'three';
@@ -303,12 +305,13 @@ export function createBelts(o) {
     if (b.to.kind === 'chute') { o.cashIn(n, v, b, ports[b.to.port]); return; }
     const g = o.stationById(b.to.sid);
     if (g && g.type === 'table') g.queue += n;
-    else if (g) { g.queue.n += n; g.queue.v += v; } else returnToSource(b, n, v);
+    else if (g) { g.queue.n += n; g.queue.v += v; if (g.type === 'merger' && b.from.kind === 'out') { const src = o.stationById(b.from.sid); g.queue.g = !!(src && (src.type === 'grading' || (src.type === 'merger' && src.queue.g))); } } else returnToSource(b, n, v);
   }
   function returnToSource(b, n, v, into = o.getState()) {
     const s = into.stations.find((x) => x.id === b.from.sid);
     if (s && s.type === 'collector') s.queue += n;
     else if (s && s.type === 'table') { s.tray.n += n; s.tray.v += v; }
+    else if (s && s.type === 'merger') { s.queue.n += n; s.queue.v += v; }
     else if (s) { s.graded.n += n; s.graded.value += v; }
     else { into.pocket.n += n; into.pocket.v += v; }
   }
@@ -399,6 +402,9 @@ export function createBelts(o) {
       const st = o.getState();
       const speed = S.beltSpeed || 1.2;
       const tableMax = 200 * (S.npcCap || 1);
+      // Bandkapazität: so viele Karten nimmt ein Band je Takt höchstens mit (Rest bleibt an der Station liegen)
+      const capCards = Math.max(1, (S.beltCap || Infinity) * EMIT_EVERY);
+      const take = (n) => (n <= capCards ? n : Math.floor(capCards));
       for (const b of st.belts) {
         const m = meshes.get(b.id);
         const len = m ? m.len : b.cells.length * CELL + 1;
@@ -412,10 +418,11 @@ export function createBelts(o) {
             // Packs nur so viele, wie der Tisch gerade braucht (der Rest wartet in der Sammelstation)
             const t = o.stationById(b.to.sid);
             const coming = fl.reduce((a, it) => a + it.n, 0);
-            const k = t ? Math.min(s.queue, Math.max(0, Math.ceil(tableMax - t.queue - coming)), Math.max(8, Math.round(40 * speed))) : 0;
+            const k = t ? Math.min(s.queue, Math.max(0, Math.ceil(tableMax - t.queue - coming)), Math.max(1, Math.floor(capCards / 15))) : 0;
             if (k > 0) { fl.push({ d: 0, n: k, v: 0, g: 2 }); s.queue -= k; }
-          } else if (s && s.type === 'table' && s.tray.n) { fl.push({ d: 0, n: s.tray.n, v: s.tray.v, g: 0 }); s.tray.n = 0; s.tray.v = 0; }
-          else if (s && s.type === 'grading' && s.graded.n) { fl.push({ d: 0, n: s.graded.n, v: s.graded.value, g: 1 }); s.graded = { n: 0, value: 0 }; }
+          } else if (s && s.type === 'table' && s.tray.n) { const k = take(s.tray.n); const v = s.tray.v * (k / s.tray.n); fl.push({ d: 0, n: k, v, g: 0 }); s.tray.n -= k; s.tray.v -= v; }
+          else if (s && s.type === 'grading' && s.graded.n) { const k = take(s.graded.n); const v = s.graded.value * (k / s.graded.n); fl.push({ d: 0, n: k, v, g: 1 }); s.graded.n -= k; s.graded.value -= v; }
+          else if (s && s.type === 'merger' && s.queue.n) { const k = take(s.queue.n); const v = s.queue.v * (k / s.queue.n); fl.push({ d: 0, n: k, v, g: s.queue.g ? 1 : 0 }); s.queue.n -= k; s.queue.v -= v; }
         }
         emitAcc.set(b.id, acc);
         for (const it of fl) it.d += speed * dt;

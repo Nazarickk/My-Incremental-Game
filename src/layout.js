@@ -81,7 +81,7 @@ export const DECOR = {
 export const STATION_TYPES = {
   table: {
     name: 'Öffnungstisch', short: 'Tisch', w: 2.5, d: 1.1,
-    seats: [[-0.8, -0.95], [0, -0.95], [0.8, -0.95], [-1.7, -0.2], [1.7, -0.2]],
+    seats: [[-0.5, -0.95], [0.5, -0.95]], // höchstens 2 Öffner je Tisch (Marius 2026-12-18)
     robotDrop: [-1.75, 0.85],
     pickup: [1.0, 1.0], // Ablage (ungegradete Karten)
     // Förderband-Anschlüsse: at = Startpunkt des Bands am Boden, edge = Rand der Station (Rutsche), y = Höhe dort
@@ -99,20 +99,31 @@ export const STATION_TYPES = {
   },
   grading: {
     name: 'Grading-Station', short: 'Grading', w: 2.0, d: 1.1,
-    seats: [[-0.5, -0.95], [0.5, -0.95], [-1.5, -0.2], [-1.5, 0.75]],
+    seats: [[-0.5, -0.95], [0.5, -0.95]], // höchstens 2 Graderinnen je Station
     pickup: [1.0, 1.0], // fertige Karten
     outs: [{ at: [0.65, 1.45], edge: [0.65, 0.45], y: 0.88 }],
     ins: [{ at: [-0.55, 1.45], edge: [-0.55, 0.45], y: 0.88 }, { at: [1.95, -0.1], edge: [0.95, -0.1], y: 0.88 }],
+  },
+  // Merger: bis zu 3 Bänder rein (links, rechts, hinten), eins raus (vorne). Kein Personal.
+  merger: {
+    name: 'Merger', short: 'Merger', w: 1.2, d: 1.2,
+    seats: [],
+    outs: [{ at: [0, 1.15], edge: [0, 0.5], y: 0.55 }],
+    ins: [{ at: [-1.15, 0], edge: [-0.5, 0], y: 0.55 }, { at: [1.15, 0], edge: [0.5, 0], y: 0.55 }, { at: [0, -1.15], edge: [0, -0.5], y: 0.55 }],
   },
 };
 
 // Am Anfang gibt es keine Stationen: der erste Öffnungstisch kommt mit dem ersten NPC-Öffner,
 // die erste Grading-Station mit dem Upgrade „Grading-Tisch“. Hier werden sie dann aufgestellt.
 export const DEFAULT_STATIONS = [];
+// Spalten fürs automatische Aufstellen: Tisch schräg hinter seiner Grading-Station (Band läuft gerade in deren Seiteneingang),
+// davor die Merger, ganz hinten die Sammelstationen. Passt auch ins Erdgeschoss (30 m breit).
+const COLS = [-12, -6, 6, 12, 0];
 export const AUTO_SPOTS = {
-  collector: [{ x: -12, z: 5.5, rot: 0 }, { x: 12, z: 5.5, rot: 0 }, { x: -18, z: 5.5, rot: 0 }],
-  table: [{ x: -12, z: 10, rot: 0 }, { x: -12, z: 15, rot: 0 }, { x: -6, z: 10, rot: 0 }],
-  grading: [{ x: 6, z: 16, rot: 0 }, { x: 10, z: 12, rot: 0 }, { x: 6, z: 10, rot: 0 }],
+  collector: [{ x: -12, z: 5.5, rot: 0 }, { x: 12, z: 5.5, rot: 0 }, { x: -3, z: 5.5, rot: 0 }, { x: 3, z: 5.5, rot: 0 }],
+  table: [...COLS.map((x) => ({ x: x + 1.2, z: 10.5, rot: 0 })), { x: -8, z: 5.5, rot: 0 }, { x: 8, z: 5.5, rot: 0 }],
+  grading: COLS.map((x) => ({ x, z: 16, rot: 0 })),
+  merger: [{ x: -8, z: 22, rot: 0 }, { x: 8, z: 22, rot: 0 }, { x: -12.5, z: 22, rot: 0 }, { x: 12.5, z: 22, rot: 0 }],
 };
 
 /** Lokaler Punkt einer Station -> Weltkoordinaten (Drehung in 90°-Schritten). */

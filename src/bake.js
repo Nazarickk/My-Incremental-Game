@@ -26,7 +26,7 @@ export function bakeStatic(roots, scene) {
   const takenSet = new Set();
   for (const root of roots) {
     const tag = root.userData.bakeTag;
-    root.updateMatrixWorld(true);
+    root.updateWorldMatrix(true, true); // auch Eltern (z. B. Uhr-Gruppe), sonst landet ein verschachteltes Teil am Ursprung
     root.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
       if (!visibleChain(o)) return;

@@ -105,6 +105,8 @@
   #album .foot, #inventory .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
   #album-close, #inv-close { background: var(--pop) !important; }
   #album-to-inv.glow { background: var(--mint) !important; animation: pulseBtn 1.2s ease-in-out infinite; }
+  #album-all:not(:disabled), #inv-all:not(:disabled) { background: var(--pink) !important; color: #fff; }
+  #album-all:disabled, #inv-all:disabled { opacity: .45; cursor: default; }
   @keyframes pulseBtn { 50% { transform: scale(1.05); } }
   #album-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 12px; padding: 6px; }
   #album .slot { position: relative; cursor: pointer; text-align: center; }
@@ -450,7 +452,7 @@
     <p class="hint">Karten kommen nicht von selbst ins Album: Leg sie einzeln aus deinem Inventar ein. Jede eingelegte Karte erhöht dauerhaft den Erlös am Schacht, wird dafür aber nicht verkauft.</p>
     <div id="album-tabs"></div>
     <div id="album-grid"></div>
-    <div class="foot"><button id="album-to-decks">🃏 Commander-Deckbau (L)</button><button id="album-to-inv"></button><button id="album-close">Weiter (K)</button></div>
+    <div class="foot"><button id="album-to-decks">🃏 Commander-Deckbau (L)</button><button id="album-all"></button><button id="album-to-inv"></button><button id="album-close">Weiter (K)</button></div>
   </div>
 </div>
 <div id="inventory" class="overlay">
@@ -461,7 +463,7 @@
     <label class="keep"><input type="checkbox" id="inv-keep"> Karten, die im Album noch fehlen, beim Einwerfen und Graden zurückhalten (je 1 Stück)</label>
     <div id="inv-grid"></div>
     <p id="inv-bulk" class="hint"></p>
-    <div class="foot"><button id="inv-to-album">Sammelalbum (K)</button><button id="inv-close">Weiter (I)</button></div>
+    <div class="foot"><button id="inv-all"></button><button id="inv-to-album">Sammelalbum (K)</button><button id="inv-close">Weiter (I)</button></div>
   </div>
 </div>
 <div id="decks" class="overlay">

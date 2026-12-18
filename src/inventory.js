@@ -152,6 +152,15 @@ export function placeInAlbum(st, key) {
   return true;
 }
 
+/** Alle Inventarkarten einlegen, die einen freien Album-Platz füllen (oder eine normale Karte durch Foil ersetzen).
+ *  Foils zuerst, damit sie den Platz bekommen. Rückgabe: { n: eingelegte Karten, last: Schlüssel der letzten }. */
+export function placeAllInAlbum(st) {
+  const keys = Object.keys(st.inv).filter((k) => st.inv[k].n > 0).sort((a, b) => (b.endsWith('f') ? 1 : 0) - (a.endsWith('f') ? 1 : 0));
+  let n = 0, last = null;
+  for (const k of keys) if (placeInAlbum(st, k)) { n++; last = k; }
+  return { n, last };
+}
+
 /** Was in der Tasche zurückgehalten wird: je eine Kopie jeder Karte, die das Album noch braucht.
  *  Zwischengespeichert: Das Inventar hat im Spätspiel Tausende Einträge, und HUD, Hinweise und Helfer fragen
  *  mehrmals pro Sekunde nach. Neu gerechnet wird nur, wenn sich Inventar-Schlüssel oder Album ändern. */

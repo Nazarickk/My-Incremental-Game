@@ -1,10 +1,12 @@
 // Oberfläche für Inventar [I] und Sammelalbum [K].
 // Logik (Einlegen, Zurückhalten, Bonus) liegt in inventory.js.
-import { CARDS, MSETS, RARITY_NAMES, COL_NAMES, OWN, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
-import { FLOOR_SETS } from './mtgsets.js';
+import { CARDS, MSETS, RARITY_NAMES, COL_NAMES, OWN, CARDSET_KEY, cardEl, cardBackUrl, onImageMode } from './cards.js';
+import { FLOOR_SETS, setsOfFloor, PRINT_KIND } from './mtgsets.js';
+import { FLOOR, FLOORS } from './floors.js';
+import { isDeckMode, bonusCounts } from './mode.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
-import { inventoryList, bulkOf, albumWants, placeInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
+import { inventoryList, bulkOf, albumWants, placeInAlbum, placeAllInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
@@ -13,10 +15,10 @@ let getCtx = () => null; // () => { st, S }
 let onPlaced = () => {};
 let onSwitch = () => {};
 
-function zoom(id, r, foil) {
+function zoom(id, r, foil, k = 0) {
   const z = $('album-zoom');
   z.innerHTML = '';
-  z.appendChild(attachTilt(cardEl(id, r, foil, 'zoomcard')));
+  z.appendChild(attachTilt(cardEl(id, r, foil, 'zoomcard', false, k)));
   z.classList.add('show');
 }
 
@@ -26,6 +28,40 @@ function place(key, sfx) {
   onPlaced(key);
   return true;
 }
+
+/** Alle passenden Karten (oder nur Special Arts) aus dem Inventar einlegen; danach die offene Ansicht neu zeichnen. */
+function placeAll(render, onlySpecial = false) {
+  const { st } = getCtx();
+  const { n, last } = placeAllInAlbum(st, onlySpecial);
+  if (!n) { sfxRef && sfxRef.nope(); return; }
+  onPlaced(last, n);
+  render();
+}
+
+/** Anzahl Inventarkarten, die gerade ins Album passen (je Platz eine, Foil vor normal). */
+function readyCount(st, onlySpecial = false) {
+  const slots = new Set();
+  for (const e of inventoryList(st)) if ((!onlySpecial || e.r === 'S') && albumWants(st, e.key)) slots.add(e.slot);
+  return slots.size;
+}
+
+function setAllButton(id, st) {
+  const b = $(id);
+  const n = readyCount(st);
+  b.textContent = n ? `✨ Alle passenden einlegen (${fmtInt(n)})` : 'Alle passenden einlegen';
+  b.disabled = !n;
+  b.title = 'Legt jede Karte aus dem Inventar ein, die einen freien Album-Platz füllt (Foil ersetzt eine normale Karte).';
+  const sa = $(id.replace('-all', '-sa'));
+  const ns = readyCount(st, true);
+  sa.textContent = ns ? `🌈 Alle Special Arts einlegen (${fmtInt(ns)})` : 'Alle Special Arts einlegen';
+  sa.disabled = !ns;
+  sa.title = 'Legt alle Special Arts und Sonderdrucke (Borderless, Showcase, Extended Art …) aus dem Inventar ein. Sie lassen sich danach im Deckbau als Design wählen. Weitere Sonderdrucke bringen keinen Album-Bonus.';
+}
+
+/** Beschriftung eines Special-Art-Platzes: „Special Art“ oder die Art des Sonderdrucks. */
+const printName = (c, k) => (k ? PRINT_KIND[c.sp[k].kind] || 'Sonderdruck' : RARITY_NAMES.S);
+/** Bonus-Text eines Platzes (weitere Sonderdrucke: nur Sammlung). */
+const bonusText = (id, r, foil, k) => (k ? 'ohne Bonus' : pct(bonusOf(id, r, foil)));
 
 // ---------- Sammelalbum ----------
 // Pro Magic-Set eine Album-Seite. Das Album wächst mit: Es zeigt die Sets deiner Etage und jedes Set,
@@ -39,7 +75,7 @@ const ALBUM_TABS = [
   { id: 'glut', name: COL_NAMES.glut, f: (c) => c.cols.length === 1 && c.cols[0] === 'glut' },
   { id: 'hain', name: COL_NAMES.hain, f: (c) => c.cols.length === 1 && c.cols[0] === 'hain' },
   { id: 'multi', name: 'Mehrfarbig & Farblos', f: (c) => c.cols.length !== 1 },
-  { id: 'special', name: 'Special Art', special: true, f: (c) => c.r === 'R' || c.r === 'M' },
+  { id: 'special', name: 'Special Arts', special: true, f: (c) => c.sp.length > 1 || !!c.sp[0] },
 ];
 let albumTab = 'alle';
 let albumSet = null; // Index in MSETS
@@ -47,6 +83,7 @@ let sfxRef = null;
 
 /** Sets, die das Album zeigt: Sets dieser Etage und alle, aus denen schon eine Karte gesehen oder eingelegt wurde. */
 function visibleSets(st) {
+  if (isDeckMode()) return MSETS.map((m) => m.i); // Deckbau-Modus: alle Sets offen
   const vis = new Set(FLOOR_SETS);
   for (const src of [st.album || {}, st.binder || {}]) {
     for (const k of Object.keys(src)) {
@@ -62,13 +99,18 @@ export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sf
   getCtx = ctx; onPlaced = placed; onSwitch = switchTo; sfxRef = sfx;
   $('album-close').onclick = closeAlbum;
   const sw = $('album-set');
-  sw.textContent = OWN ? 'Bilder: eigene Motive · zu Kartenbildern wechseln' : 'Bilder: Scryfall · zu eigenen Motiven wechseln';
+  swLabel();
+  onImageMode(() => { swLabel(); if ($('album').classList.contains('show')) renderAlbum(); if ($('inventory').classList.contains('show')) renderInv(); });
   sw.title = 'Kartenbilder kommen von Scryfall und brauchen Internet. Ohne Netz zeigt jede Karte eines unserer eigenen Motive. Die Sammlung bleibt dieselbe.';
   sw.onclick = () => { // Bilder wechseln: Spiel mit gleichem Spielstand neu starten
     try { localStorage.setItem(CARDSET_KEY, OWN ? 'scryfall' : 'eigene'); } catch (e) { /* egal */ }
     restart();
   };
   $('album-to-inv').onclick = () => onSwitch('inv');
+  $('album-all').onclick = () => placeAll(renderAlbum);
+  $('inv-all').onclick = () => placeAll(renderInv);
+  $('album-sa').onclick = () => placeAll(renderAlbum, true);
+  $('inv-sa').onclick = () => placeAll(renderInv, true);
   $('album-zoom').onclick = () => $('album-zoom').classList.remove('show');
   const tabs = $('album-tabs');
   const pick = document.createElement('select');
@@ -94,6 +136,11 @@ export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sf
   $('inv-keep').onchange = (e) => { getCtx().st.keepNew = e.target.checked; renderInv(); };
 }
 
+/** Beschriftung des Bilder-Knopfs (OWN kann sich ohne Neustart ändern, wenn Scryfall weg ist oder zurückkommt). */
+function swLabel() {
+  $('album-set').textContent = OWN ? 'Bilder: eigene Motive · zu Kartenbildern wechseln' : 'Bilder: Scryfall · zu eigenen Motiven wechseln';
+}
+
 export function openAlbum() { $('album').classList.add('show'); renderAlbum(); }
 export function closeAlbum() { $('album').classList.remove('show'); $('album-zoom').classList.remove('show'); }
 
@@ -103,6 +150,8 @@ function bestInvKey(st, slot) {
   return null;
 }
 
+/** „im Erdgeschoss“, „im 2. Stock“, „auf dem Dachboden“ */
+const where = (f) => (f === FLOORS.length - 1 ? 'auf dem ' : 'im ') + FLOORS[f].name;
 const mult = (v) => `×${String(Math.round(v * 10) / 10).replace('.', ',')}`;
 
 function renderAlbum() {
@@ -110,26 +159,46 @@ function renderAlbum() {
   const binder = st.binder;
   const tab = ALBUM_TABS.find((t) => t.id === albumTab);
   for (const b of $('album-tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === albumTab);
-  // Set-Auswahl: sichtbare Sets mit Fortschritt; Sets mit Karten fürs Album im Inventar sind markiert
+  // Set-Auswahl: alle Sets, nach Etagen gruppiert (älteste unten im Erdgeschoss, neueste auf dem Dachboden).
+  // Sets noch gesperrter Etagen stehen mit Schloss drin, damit man sieht, was noch kommt.
   const vis = visibleSets(st);
-  if (albumSet == null || !vis.includes(albumSet)) albumSet = FLOOR_SETS[0] ?? vis[0] ?? 0;
+  const reached = st.reached || 0;
+  if (albumSet == null) albumSet = FLOOR_SETS[0] ?? vis[0] ?? 0;
   const readySets = new Set(inventoryList(st).filter((e) => albumWants(st, e.key)).map((e) => CARDS[e.id].set));
   const pick = $('album-pick');
   pick.innerHTML = '';
-  for (const si of vis) {
-    const m = MSETS[si];
-    const p = setAlbumProgress(st, si);
-    const o = document.createElement('option');
-    o.value = si;
-    o.textContent = `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}`;
-    if (si === albumSet) o.selected = true;
-    pick.appendChild(o);
+  FLOORS.forEach((fl, f) => {
+    const g = document.createElement('optgroup');
+    const locked = f > reached && !setsOfFloor(f).some((si) => vis.includes(si));
+    const noBonus = !locked && !bonusCounts(st, f);
+    g.label = `${fl.name}${f === FLOOR ? ' (hier)' : ''}${locked ? ' · 🔒 noch gesperrt' : noBonus ? ' · 🔒 Bonus erst dort' : ''}`;
+    for (const si of setsOfFloor(f)) {
+      const m = MSETS[si];
+      const p = setAlbumProgress(st, si);
+      const o = document.createElement('option');
+      o.value = si;
+      o.textContent = locked
+        ? `🔒 ${m.name} (${m.year})`
+        : `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}`;
+      if (si === albumSet) o.selected = true;
+      g.appendChild(o);
+    }
+    pick.appendChild(g);
+  });
+  const setFloor = MSETS[albumSet].floor;
+  const note = $('album-floornote');
+  if (note) {
+    note.textContent = setFloor === FLOOR
+      ? `${MSETS.length} Sets von 2020 bis heute, nach Erscheinen auf die Etagen verteilt. Booster dieses Sets gibt es ${where(FLOOR)}.`
+      : isDeckMode()
+        ? `Deckbau-Modus: „${MSETS[albumSet].name}“ (Etage: ${FLOORS[setFloor].name}). Booster gibt es auf jeder Etage (Menü U → Booster).${bonusCounts(st, setFloor) ? '' : ` 🔒 Album- und Set-Bonus zählen erst, wenn du ${where(setFloor)} angekommen bist. Einlegen und im Deckbau nutzen geht schon.`}`
+        : `Booster von „${MSETS[albumSet].name}“ stehen ${where(setFloor)}${setFloor > reached ? ' (noch gesperrt)' : ''}. Hier ${where(FLOOR)}: ${setsOfFloor(FLOOR).length} Sets.`;
   }
   const m = MSETS[albumSet];
   $('album-title').textContent = `Sammelalbum – ${m.name}`;
   const sp = setAlbumProgress(st, albumSet);
   const all = setProgress(st);
-  $('album-count').textContent = `${sp.have} / ${sp.total} Karten · ${sp.specials} / ${sp.specialTotal} Special Arts`;
+  $('album-count').textContent = `${sp.have} / ${sp.total} Karten · ${sp.specials} / ${sp.specialTotal} Special Arts${sp.extraTotal ? ` · ${sp.extras} / ${sp.extraTotal} Sonderdrucke` : ''}`;
   $('album-count').title = `Ganzes Album: ${all.have} / ${all.total} Karten aus ${MSETS.length} Sets (${vis.length} entdeckt)`;
   const cardPart = albumMult(st) / setMult(st) - 1;
   $('album-bonus').textContent = `Album-Bonus ${pct(cardPart)} Schacht-Erlös`;
@@ -140,6 +209,7 @@ function renderAlbum() {
     : `Set-Bonus +${Math.round(SET_STEP * 100)} %: noch ${sp.total - sp.have === 1 ? '1 Karte' : `${fmtInt(sp.total - sp.have)} Karten`} · ${all.sets} / ${MSETS.length} Sets komplett`;
   sb.title = `Jedes komplette Set (alle normalen Plätze, Special Arts zählen nicht) erhöht den Schacht-Erlös um ${Math.round(SET_STEP * 100)} %. Gerade: ${mult(setMult(st))}.`;
   const ready = inventoryList(st).filter((e) => albumWants(st, e.key)).length;
+  setAllButton('album-all', st);
   $('album-to-inv').textContent = ready ? `Inventar (I) · ${ready} fürs Album` : 'Inventar (I)';
   $('album-to-inv').classList.toggle('glow', ready > 0);
   const grid = $('album-grid');
@@ -147,42 +217,50 @@ function renderAlbum() {
   for (const id of m.cards) {
     const c = CARDS[id];
     if (!tab.f(c)) continue;
-    const slot = tab.special ? `s${c.id}` : String(c.id);
-    const r = tab.special ? 'S' : c.r;
-    const placed = binder[slot];
-    if (tab.missing && placed) continue;
-    const avail = bestInvKey(st, slot);
-    const el = document.createElement('div');
-    el.className = `slot r-${r}${placed ? '' : ' empty'}${avail ? ' ready' : ''}`;
-    if (placed) {
-      el.appendChild(cardEl(c.id, r, placed.foil, '', true));
-      el.insertAdjacentHTML('beforeend', `<span>${fmtMoney(placed.v)} · ${pct(bonusOf(c.id, r, placed.foil))}</span>`);
-      el.onclick = () => zoom(c.id, r, placed.foil);
-      if (avail) { // Foil liegt im Inventar: tauschen
-        const b = document.createElement('button');
-        b.className = 'place'; b.textContent = 'Foil einlegen';
-        b.onclick = (e) => { e.stopPropagation(); if (place(avail, sfxRef)) renderAlbum(); };
-        el.appendChild(b);
-      }
-    } else if (avail) {
-      el.appendChild(cardEl(c.id, r, avail.endsWith('f'), 'ghost', true));
-      el.insertAdjacentHTML('beforeend', `<span>Im Inventar · Klick: einlegen</span>`);
-      el.onclick = () => { if (place(avail, sfxRef)) renderAlbum(); };
-    } else {
-      const seen = st.album && st.album[slot];
-      // Gesehene Karten zeigen ihren Namen, ungesehene nur Nummer und Seltenheit
-      el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${RARITY_NAMES[r]}${seen ? ` · ${c.name.replace(/[<>&"]/g, '')}` : ''}</span>`;
-    }
-    grid.appendChild(el);
+    // Special-Art-Seite: Haupt-Platz (Rare/Mythic, mit Bonus) und jeder weitere Sonderdruck (nur Sammlung)
+    const ks = tab.special ? c.sp.map((p, k) => (p ? k : -1)).filter((k) => k >= 0) : [0];
+    for (const k of ks) albumSlot(grid, st, tab, c, k);
   }
   if (!grid.children.length) grid.insertAdjacentHTML('beforeend', '<p class="more">Keine Karten in dieser Ansicht.</p>');
+}
+
+/** Eine Kachel im Album. k ≥ 1 = weiterer Sonderdruck. */
+function albumSlot(grid, st, tab, c, k) {
+  const binder = st.binder;
+  const slot = tab.special ? `s${c.id}${k ? `.${k}` : ''}` : String(c.id);
+  const r = tab.special ? 'S' : c.r;
+  const placed = binder[slot];
+  if (tab.missing && placed) return;
+  const avail = bestInvKey(st, slot);
+  const el = document.createElement('div');
+  el.className = `slot r-${r}${placed ? '' : ' empty'}${avail ? ' ready' : ''}`;
+  if (placed) {
+    el.appendChild(cardEl(c.id, r, placed.foil, '', true, k));
+    el.insertAdjacentHTML('beforeend', `<span>${k ? `${printName(c, k)} · ` : ''}${fmtMoney(placed.v)} · ${bonusText(c.id, r, placed.foil, k)}</span>`);
+    el.onclick = () => zoom(c.id, r, placed.foil, k);
+    if (avail) { // Foil liegt im Inventar: tauschen
+      const b = document.createElement('button');
+      b.className = 'place'; b.textContent = 'Foil einlegen';
+      b.onclick = (e) => { e.stopPropagation(); if (place(avail, sfxRef)) renderAlbum(); };
+      el.appendChild(b);
+    }
+  } else if (avail) {
+    el.appendChild(cardEl(c.id, r, avail.endsWith('f'), 'ghost', true, k));
+    el.insertAdjacentHTML('beforeend', `<span>Im Inventar · Klick: einlegen</span>`);
+    el.onclick = () => { if (place(avail, sfxRef)) renderAlbum(); };
+  } else {
+    const seen = st.album && st.album[slot];
+    // Gesehene Karten zeigen ihren Namen, ungesehene nur Nummer und Seltenheit
+    el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${tab.special ? printName(c, k) : RARITY_NAMES[r]}${seen ? ` · ${c.name.replace(/[<>&"]/g, '')}` : ''}</span>`;
+  }
+  grid.appendChild(el);
 }
 
 // ---------- Inventar ----------
 const INV_TABS = [
   { id: 'alle', name: 'Alle', f: () => true },
   { id: 'fehlt', name: 'Fehlt im Album', f: (e, st) => albumWants(st, e.key) },
-  { id: 'S', name: 'Special Art', f: (e) => e.r === 'S' },
+  { id: 'S', name: 'Special Arts', f: (e) => e.r === 'S' },
   { id: 'M', name: 'Mythic', f: (e) => e.r === 'M' },
   { id: 'R', name: 'Rare', f: (e) => e.r === 'R' },
   { id: 'U', name: 'Uncommon', f: (e) => e.r === 'U' },
@@ -199,6 +277,7 @@ function renderInv() {
   const { st, S } = getCtx();
   for (const b of $('inv-tabs').children) b.classList.toggle('on', b.dataset.tab === invTab);
   $('inv-keep').checked = !!st.keepNew;
+  setAllButton('inv-all', st);
   $('inv-keep').parentElement.style.display = hasMappe(st) ? '' : 'none'; // Option erst mit dem Upgrade „Unikate zurückhalten“
   const list = inventoryList(st);
   const bulk = bulkOf(st);
@@ -217,17 +296,17 @@ function renderInv() {
     const placed = st.binder[e.slot];
     const row = document.createElement('div');
     row.className = `item r-${e.r}${wants ? ' wants' : ''}`;
-    const card = cardEl(e.id, e.r, e.foil, '', true);
-    card.onclick = () => zoom(e.id, e.r, e.foil);
+    const card = cardEl(e.id, e.r, e.foil, '', true, e.k);
+    card.onclick = () => zoom(e.id, e.r, e.foil, e.k);
     row.appendChild(card);
     const info = document.createElement('div');
     info.className = 'info';
-    info.innerHTML = `<b>${def.name}</b><small>${RARITY_NAMES[e.r]}${e.foil ? ' · Foil' : ''} · ${MSETS[def.set].code}</small>`
+    info.innerHTML = `<b>${def.name}</b><small>${e.r === 'S' ? printName(def, e.k) : RARITY_NAMES[e.r]}${e.foil ? ' · Foil' : ''} · ${MSETS[def.set].code}</small>`
       + `<em>${fmtMoney(e.price)}</em><small>×${fmtInt(e.n)} · zusammen ${fmtMoney(e.v)}</small>`;
     row.appendChild(info);
     const b = document.createElement('button');
     if (wants) {
-      b.textContent = placed ? `Foil einlegen ${pct(bonusOf(e.id, e.r, true))}` : `Ins Album ${pct(bonusOf(e.id, e.r, e.foil))}`;
+      b.textContent = placed ? `Foil einlegen ${bonusText(e.id, e.r, true, e.k)}` : `Ins Album ${bonusText(e.id, e.r, e.foil, e.k)}`;
       b.onclick = () => { if (place(e.key, sfxRef)) renderInv(); };
     } else {
       b.textContent = 'Im Album ✓'; b.disabled = true;

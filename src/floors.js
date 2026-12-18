@@ -3,7 +3,25 @@
 // damit Grundriss (layout.js), Wegfindung und Welt für die neue Halle frisch aufgebaut werden.
 // Die aktuelle Etage steht deshalb schon beim Laden der Module fest (FLOOR).
 
-export const SAVE_KEY = 'packrush-demo-v1';
+// Zwei Spielstände nebeneinander (Marius 18.12.): normal und Deckbau (mode.js). Welcher gerade läuft, steht in SLOT_KEY.
+export const SLOT_KEY = 'tcgm-slot';
+const SAVE_KEYS = { normal: 'packrush-demo-v1', deck: 'packrush-demo-v1-deck' };
+function readSlot() {
+  try { return localStorage.getItem(SLOT_KEY) === 'deck' ? 'deck' : 'normal'; } catch (e) { return 'normal'; }
+}
+/** Spielstand, der gerade läuft: 'normal' | 'deck' (fest bis zum nächsten Neuladen). */
+export const SLOT = readSlot();
+export const SAVE_KEY = SAVE_KEYS[SLOT];
+/** Gibt es im anderen Spielstand schon ein Spiel? */
+export function slotHasSave(slot) {
+  try { return !!localStorage.getItem(SAVE_KEYS[slot]); } catch (e) { return false; }
+}
+/** Zum anderen Spielstand wechseln (der aktuelle muss vorher gespeichert sein) und neu laden. */
+export function switchSlot(slot) {
+  try { localStorage.setItem(SLOT_KEY, slot === 'deck' ? 'deck' : 'normal'); } catch (e) { return; }
+  try { window.name = ''; } catch (e) { /* egal */ }
+  location.reload();
+}
 const HANDOFF = 'tcgm-floor:'; // Spielstand über window.name, falls localStorage fehlt
 
 /**
@@ -32,14 +50,14 @@ export const fullShelves = (f) => Array.from({ length: shelfCount(f) }, (_, i) =
 
 function readFloor() {
   try {
-    if (typeof window !== 'undefined' && window.name && window.name.startsWith(HANDOFF)) {
+    if (typeof window !== 'undefined' && window.name && window.name.length < 50e6 && window.name.startsWith(HANDOFF)) {
       const d = JSON.parse(window.name.slice(HANDOFF.length));
-      return d.floor | 0;
+      return Math.max(0, Math.min(LAST_FLOOR, d.floor | 0));
     }
   } catch (e) { /* egal */ }
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return JSON.parse(raw).floor | 0;
+    if (raw) return Math.max(0, Math.min(LAST_FLOOR, JSON.parse(raw).floor | 0));
   } catch (e) { /* egal */ }
   return 0;
 }
@@ -51,7 +69,7 @@ export const CUR = FLOORS[FLOOR];
 /** Spielstand, der beim Etagenwechsel über window.name mitgegeben wurde (einmalig). */
 export function takeHandoff() {
   try {
-    if (window.name && window.name.startsWith(HANDOFF)) {
+    if (window.name && window.name.length < 50e6 && window.name.startsWith(HANDOFF)) {
       const d = JSON.parse(window.name.slice(HANDOFF.length));
       window.name = '';
       return d;

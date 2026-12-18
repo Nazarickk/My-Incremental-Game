@@ -4,15 +4,17 @@
 // Karten in Hand, Tasche und an den Stationen. Was bleibt: geöffnete Packs (die Regale bleiben leer),
 // freigeschaltete Etagen, Sammelalbum und Inventar, Statistik – und die Erfahrung.
 //
-// Erfahrung (st.perm.xp) richtet sich nach allem, was du je am Schacht verdient hast (Wurzel-Formel),
+// Erfahrung (st.perm.xp) richtet sich nach allem, was du je am Schacht verdient hast (je Zehnerpotenz gleich viel),
 // abzüglich der Erfahrung, die du schon bekommen hast. Jeder Punkt gibt dauerhaft +2 % Kartenwert und
-// Tempo, auch wenn du ihn für Dauerhafte Upgrades ausgibst (st.perm.spent).
+// Tempo beim Aufreißen (Helfer nur über „Routine“), auch wenn du ihn für Dauerhafte Upgrades ausgibst (st.perm.spent).
 import { FLOORS } from './floors.js';
 
 /** Bonus je Erfahrungspunkt auf Kartenwert und Tempo. */
 export const XP_BONUS = 0.02;
-/** Geld (Lebenszeit) für den ersten Erfahrungspunkt; Punkte wachsen mit der Wurzel. */
-export const XP_DIV = 1000;
+/** Ab so viel verdientem Geld (Lebenszeit) gibt es Erfahrung … */
+export const XP_DIV = 1e5;
+/** … und dann so viele Punkte je Zehnerpotenz (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70). */
+export const XP_PER_DECADE = 10;
 
 const n0 = (v) => new Intl.NumberFormat('de-DE').format(Math.round(v));
 const x = (v, d = 2) => `×${v.toFixed(d).replace('.', ',')}`;
@@ -39,7 +41,7 @@ export const PERKS = [
   { id: 'kennerblick', name: 'Kennerblick', icon: '👁️', base: 2, factor: 1.6, max: 25,
     desc: (p) => `Alle Karten ${x(p.value)} wert`, next: (p) => `→ ${x(p.value * 1.2)}` },
   { id: 'routine', name: 'Routine', icon: '⚡', base: 2, factor: 1.6, max: 25,
-    desc: (p) => `Aufreißen, Greifen, Graden und Helfer ${x(p.speed)} schneller`, next: (p) => `→ ${x(p.speed * 1.15)}` },
+    desc: (p) => `Aufreißen, Greifen, Graden und Helfer ${x(p.speed)} schneller`, next: (p) => `→ ${x(p.speed * 1.1)}` },
   { id: 'trinkgeld', name: 'Trinkgeld vom Chef', icon: '💵', base: 3, factor: 2.2, max: 8,
     desc: (p) => (p.money ? `Jede Schicht startet mit ${n0(p.money)} $` : 'Jede Schicht startet mit etwas Geld'),
     next: (p) => `→ ${n0(p.moneyNext)} $` },
@@ -69,7 +71,7 @@ export function perkStats(perm, reached = 0) {
     xp,
     xpBoost: 1 + XP_BONUS * xp,
     value: 1.2 ** L('kennerblick'),
-    speed: 1.15 ** L('routine'),
+    speed: 1.1 ** L('routine'),
     money: startMoney(L('trinkgeld'), reached),
     moneyNext: startMoney(L('trinkgeld') + 1, reached),
     tools: L('werkzeugkiste'),
@@ -91,7 +93,7 @@ export function applyPerks(s, perm) {
   s.mechTime = Math.max(0.08, s.mechTime / speed);
   s.holdInterval = Math.max(0.015, s.holdInterval / p.speed);
   s.gradePerClick *= p.speed;
-  s.npcSpeed *= speed;
+  s.npcSpeed *= p.speed; // Helfer profitieren nur von „Routine“, nicht von der Erfahrung selbst
   s.mythic = Math.min(0.3, s.mythic * p.mythic);
   s.special *= p.special;
   s.perk = p;
@@ -99,13 +101,13 @@ export function applyPerks(s, perm) {
 }
 
 /** Erfahrung insgesamt, die das bisher verdiente Geld wert ist. */
-export const xpWorth = (st) => Math.floor(Math.sqrt(Math.max(0, st.stats.earned) / XP_DIV) * perkStats(st.perm).xpMult);
+export const xpWorth = (st) => Math.floor(XP_PER_DECADE * Math.log10(Math.max(1, st.stats.earned / XP_DIV)) * perkStats(st.perm).xpMult);
 /** Erfahrung, die ein Schichtende jetzt bringen würde. */
 export const xpGain = (st) => Math.max(0, xpWorth(st) - ((st.perm && st.perm.got) || 0));
 /** Geld (Lebenszeit), ab dem der nächste Erfahrungspunkt kommt. */
 export function nextXpAt(st) {
   const want = xpWorth(st) + 1;
-  return (want / perkStats(st.perm).xpMult) ** 2 * XP_DIV;
+  return XP_DIV * 10 ** (want / perkStats(st.perm).xpMult / XP_PER_DECADE);
 }
 export const xpFree = (perm) => perm.xp - perm.spent;
 

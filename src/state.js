@@ -1,5 +1,5 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
-import { CARDS, POOL, SET_POOLS, MSETS, drawFrom, colorIndex, CARDSET_ID } from './cards.js';
+import { CARDS, POOL, SET_POOLS, MSETS, drawFrom, drawIndex, colorIndex, CARDSET_ID } from './cards.js';
 import { FLOOR_SETS } from './mtgsets.js';
 
 /** Kartenset der Karten-IDs im Spielstand (echte Magic-Sets). */
@@ -114,11 +114,14 @@ export function packSetOf(s) {
 
 function makeCard(r, s, foil = false, set = packSetOf(s)) {
   const pool = poolFor(r, set);
-  const id = pool ? drawFrom(pool) : POOL.C[0];
+  // Special Art: der Pool enthält jeden Sonderdruck einzeln (k = 0 Haupt-Platz, k ≥ 1 weitere Sonderdrucke)
+  let id, k = 0;
+  if (pool && r === 'S') { const i = drawIndex(pool); id = pool.ids[i]; k = pool.ks[i]; } else id = pool ? drawFrom(pool) : POOL.C[0];
   const def = CARDS[id];
   if (r !== 'S') r = def.r; // Platz ist zur nächsten vorhandenen Seltenheit gesprungen
   const ci = colorIndex(def);
   const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
+  if (k) card.k = k;
   if (foil) card.v *= 3;
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   card.v *= s.boosterValue || 1; // Premium / Sammler-Edition (boosters.js)
@@ -404,11 +407,32 @@ export function save(st) {
   } catch (e) { /* privater Modus o. ä. */ }
 }
 
+/**
+ * Sicherheit: Ein Spielstand ist fremde Eingabe. Der Etagenwechsel-Spielstand kommt über window.name, das jede
+ * vorher besuchte Webseite setzen kann. Hier wird alles entfernt, was kein reines JSON-Datum ist: Schlüssel wie
+ * __proto__ und constructor, Zeichen, mit denen sich HTML einschleusen ließe (< > " ' ` &), viel zu lange Texte
+ * und zu tiefe Verschachtelung. Echte Spielstände enthalten nur Zahlen, Wahrheitswerte und kurze IDs.
+ */
+const BAD_KEY = new Set(['__proto__', 'constructor', 'prototype']);
+function clean(v, depth = 0) {
+  if (v == null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (typeof v === 'string') return v.length > 200 ? v.slice(0, 200).replace(/[<>"'`&]/g, '') : v.replace(/[<>"'`&]/g, '');
+  if (typeof v !== 'object' || depth > 12) return null;
+  if (Array.isArray(v)) return v.map((x) => clean(x, depth + 1));
+  const out = {};
+  for (const k of Object.keys(v)) {
+    if (BAD_KEY.has(k) || /[<>"'`&]/.test(k)) continue;
+    out[k] = clean(v[k], depth + 1);
+  }
+  return out;
+}
+
 export function load() {
   try {
     const hand = takeHandoff(); // Etagenwechsel ohne localStorage
     const raw = hand ? null : localStorage.getItem(SAVE_KEY);
-    const data = hand || (raw && JSON.parse(raw));
+    const data = clean(hand || (raw && JSON.parse(raw)));
     if (!data) return null;
     if (!data.shelves) data.shelves = (data.floorShelves || {})[data.floor | 0] || fullShelves(0);
     return onFloor(migrate(data));

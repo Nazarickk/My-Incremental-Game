@@ -1,3 +1,4 @@
+import { touchText } from './touch.js';
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
 import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText, unlockCtx } from './upgrades.js';
@@ -79,13 +80,14 @@ export function updateHud(st, s, info) {
   const bag = info.bag ?? st.pocket.n;
   if (st.pocket.n || st.inProgress.length) hand += ` · 🎒 Rucksack [I]: ${fmtInt(bag)} / ${fmtInt(s.bagCap)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})${bag >= s.bagCap ? ' VOLL – zum Schacht' : ''}`;
   if (st.streak > 0) hand += ` · 🍀 Glückssträhne ${st.streak}`;
-  setText('hands', hand);
+  setText('hands', touchText(hand));
   const disp = info.build ? 'block' : 'none';
   if (hudCache.get('bd') !== disp) { hudCache.set('bd', disp); $('build').style.display = disp; }
   if (info.build) setText('build', info.build);
 }
 
 export function setPrompt(text) {
+  text = touchText(text);
   if (hudCache.get('prompt') === text) return;
   hudCache.set('prompt', text);
   const el = $('prompt');
@@ -95,6 +97,7 @@ export function setPrompt(text) {
 
 let toastTimer = null;
 export function toast(text, kind = '', ms = 2200) {
+  text = touchText(text);
   const el = $('toast');
   el.textContent = text;
   el.className = `show ${kind}`;
@@ -104,7 +107,7 @@ export function toast(text, kind = '', ms = 2200) {
 
 export function banner(title, sub) {
   const el = $('banner');
-  el.innerHTML = `<b>${title}</b><span>${sub}</span>`;
+  el.innerHTML = `<b>${touchText(title)}</b><span>${touchText(sub)}</span>`;
   el.className = 'show';
   setTimeout(() => { el.className = ''; }, 5000);
 }
@@ -328,7 +331,7 @@ function renderFloorList(list, s) {
     el.className = 'up floor' + (x.open ? '' : ' locked') + (x.here ? ' here' : '');
     el.innerHTML = `
       <div class="up-head"><b>${x.open ? '' : '🔒 '}${x.name}</b>${x.open && x.left === 0 ? '<small>🔦 leer</small>' : ''}</div>
-      <div class="up-desc">${big(x.packs)} Packs · ${x.booster} · Kartenwert ×${x.value}<br><span>${x.open ? `${fmtInt(x.left)} übrig · ${(done * 100).toFixed(1).replace('.', ',')} % geöffnet` : `Öffnet bei ${share} % der Etage darunter`}</span></div>
+      <div class="up-desc">${big(x.packs)} Packs · ${x.booster} · Kartenwert ×${x.value}${x.sets ? `<br><small class="floor-sets">${x.sets}</small>` : ''}<br><span>${x.open ? `${fmtInt(x.left)} übrig · ${(done * 100).toFixed(1).replace('.', ',')} % geöffnet` : `Öffnet bei ${share} % der Etage darunter`}</span></div>
       <div class="up-mile"><i style="width:${(done * 100).toFixed(2)}%"></i></div>
       <button ${x.open && !x.here ? '' : 'disabled'}>${x.here ? 'Du bist hier' : x.open ? 'Hingehen' : 'Gesperrt'}</button>`;
     el.querySelector('button').onclick = () => hooks.travel(x.f);
@@ -349,7 +352,7 @@ function renderBoosters() {
   list.innerHTML = '';
   const note = document.createElement('div');
   note.className = 'up note';
-  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Jedes Magic-Set ist ein eigener Booster mit seinen echten Karten und Seltenheiten. „Gemischt“: jedes Pack ist ein Booster des Sets aus seinem Regal. Wählst du ein Set, öffnen alle nur noch dieses Set und füllen gezielt seine Album-Seite. Ein Pack bleibt ein Pack: Wertvollere Qualitätsstufen bringen mehr Geld pro Pack, öffnen sich aber langsamer. Die Wahl gilt nur für diese Etage.</div>`;
+  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Jedes Magic-Set ist ein eigener Booster mit seinen echten Karten und Seltenheiten. „Gemischt“: jedes Pack ist ein Booster des Sets aus seinem Regal. Wählst du ein Set, öffnen alle nur noch dieses Set und füllen gezielt seine Album-Seite. Ein Pack bleibt ein Pack: Wertvollere Qualitätsstufen bringen mehr Geld pro Pack, öffnen sich aber langsamer. Die Wahl gilt nur für diese Etage.${b.later ? `<br><small>${b.deck ? '' : `Hier stehen ${b.sets.length - 1} der ${b.total} Sets (${b.years}). `}${b.later}</small>` : ''}</div>`;
   list.appendChild(note);
   const sets = document.createElement('div');
   sets.className = 'up note booster-cols';

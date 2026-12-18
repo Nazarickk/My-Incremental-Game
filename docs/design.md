@@ -113,8 +113,8 @@ Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt k
 Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Geld und Upgrades werden zurückgesetzt, aber geöffnete Packs bleiben geöffnet: der Laden wird mit jeder Schicht leerer, kein Fortschritt zum Ziel geht verloren. Eingebaut in `src/shift.js` (Logik) und `src/shiftui.js` (Menü), geöffnet mit **P** oder im Upgrade-Menü über „🌙 Schichtende“.
 
 - **Kleines Extra-Menü** mit zwei Punkten: „Schicht beenden“ und „Dauerhafte Upgrades“.
-- **Belohnung:** Erfahrung insgesamt = Wurzel aus (insgesamt verdientem Geld / 1.000), abzüglich der Erfahrung, die man schon bekommen hat. 400.000 $ ergeben 20 Erfahrung, 5 Mio. $ (ein leeres Erdgeschoss) etwa 70.
-- **Erfahrung** gibt je Punkt dauerhaft +2 % auf Kartenwert und Tempo (Aufreißen, mechanische Hand, Helfer), auch nachdem man sie ausgegeben hat.
+- **Belohnung:** Erfahrung insgesamt = 10 Punkte je Zehnerpotenz des insgesamt verdienten Geldes ab 100.000 $ (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70), abzüglich der Erfahrung, die man schon bekommen hat. (Bis Dezember 2026 war es die Wurzel-Formel, die viel zu große Boni brachte.)
+- **Erfahrung** gibt je Punkt dauerhaft +2 % auf Kartenwert und Tempo (Aufreißen, mechanische Hand; Helfer nur über „Routine“), auch nachdem man sie ausgegeben hat.
 - **Weg beim Schichtende:** Geld, gekaufte Upgrades und Einrichtung, Stationen, Förderbänder, Helfer, Karten in Hand, Tasche und an Stationen. Ungeöffnete Packs in der Hand oder an den Stationen gehen zurück ins Regal.
 - **Bleibt immer:** geöffnete Packs, freigeschaltete Etagen (man arbeitet auf der Etage weiter, auf der man steht), Sammelalbum und Inventar, Statistik, Erfahrung und Dauerhafte Upgrades.
 - **Dauerhafte Upgrades** (Kosten in Erfahrung):
@@ -122,7 +122,7 @@ Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am n�
 | Upgrade | Wirkung je Stufe | Stufen |
 | --- | --- | --- |
 | Kennerblick | Kartenwert ×1,2 | 25 |
-| Routine | Aufreißen, Greifen, Graden, Helfer ×1,15 schneller | 25 |
+| Routine | Aufreißen, Greifen, Graden, Helfer ×1,1 schneller | 25 |
 | Trinkgeld vom Chef | Startgeld 300 $ ×6 je Stufe, mal Kartenwert der höchsten Etage | 8 |
 | Eigene Werkzeugkiste | behält Staubsauger, dann mechanische Hand, dann Automatik-Hand | 3 |
 | Stammpersonal | Grading-Tisch und je 1 Regal-Roboter und NPC-Öffner mehr von Anfang an | 4 |

@@ -8,22 +8,27 @@
 // • Beim Einwerfen in den Schacht oder Abgeben am Grading-Tisch wird alles verkauft. Mit dem Upgrade
 //   „Unikate zurückhalten“ lässt sich einschalten, dass die Tasche je eine Kopie jeder Karte zurückhält, die im Album noch fehlt.
 import { CARDS, MSETS } from './cards.js';
+import { bonusCounts } from './mode.js';
 
 /** Zurückhalten fürs Album gibt es erst mit dem Upgrade „Unikate zurückhalten“. */
 export const hasMappe = (st) => !!(st.levels && st.levels.sammelmappe);
 
-/** Album-Platz einer Karte: Karten-ID, Special Art mit „s“ davor. */
-export const albumKey = (c) => (c.r === 'S' ? `s${c.id}` : String(c.id));
+/** Album-Platz einer Karte: Karten-ID, Special Art mit „s“ davor, weitere Sonderdrucke zusätzlich mit „.k“ dahinter. */
+export const albumKey = (c) => (c.r === 'S' ? `s${c.id}${c.k ? `.${c.k}` : ''}` : String(c.id));
 /** Inventar-Schlüssel: Album-Platz, Foil mit „f“ dahinter. */
 export const invKey = (c) => albumKey(c) + (c.foil && c.r !== 'S' ? 'f' : '');
 
-/** Schlüssel zurück in Karte: { id, r, foil, slot } */
+/** Schlüssel zurück in Karte: { id, r, foil, slot, k } (k ≥ 1 = weiterer Sonderdruck ohne Album-Bonus) */
 export function parseKey(key) {
   const special = key[0] === 's';
   const foil = key.endsWith('f');
   const id = parseInt(key.slice(special ? 1 : 0), 10);
-  return { id, r: special ? 'S' : CARDS[id].r, foil, slot: special ? `s${id}` : String(id) };
+  const dot = special ? key.indexOf('.') : -1;
+  const k = dot > 0 ? parseInt(key.slice(dot + 1), 10) || 0 : 0;
+  return { id, r: special ? 'S' : CARDS[id].r, foil, k, slot: special ? `s${id}${k ? `.${k}` : ''}` : String(id) };
 }
+/** Weiterer Sonderdruck (nur zum Sammeln, kein Bonus)? */
+export const isExtraSlot = (slot) => slot[0] === 's' && slot.includes('.');
 
 // Album-Bonus je eingelegter Karte (Anteil am Schacht-Erlös). Foil zählt doppelt.
 // Jedes Magic-Set bringt komplett gleich viel, egal wie groß es ist: Der Bonus eines Sets je Seltenheit
@@ -50,18 +55,20 @@ export function ensureCollection(st) {
 // Set-Bonus: Liegt jede Karte eines Magic-Sets im Album (normale Plätze, Foil oder nicht; Special Arts zählen
 // nicht dazu), steigt der Schacht-Erlös um SET_STEP (+20 % je komplettem Set, zusammengezählt).
 // Dazu kommen Meilensteine und Erfolge für viele verschiedene Karten und komplette Sets.
-export const SET_STEP = 0.2;
+export const SET_STEP = 0.1;
 
-/** Fortschritt eines Sets im Album: { have, total, done, specials, specialTotal } */
+/** Fortschritt eines Sets im Album: { have, total, done, specials, specialTotal, extras, extraTotal } */
 export function setAlbumProgress(st, si) {
   const b = st.binder || {};
-  let have = 0, specials = 0, specialTotal = 0;
+  let have = 0, specials = 0, specialTotal = 0, extras = 0, extraTotal = 0;
   const ids = MSETS[si] ? MSETS[si].cards : [];
   for (const id of ids) {
     if (b[id]) have++;
-    if (CARDS[id].r === 'R' || CARDS[id].r === 'M') { specialTotal++; if (b[`s${id}`]) specials++; }
+    const sp = CARDS[id].sp;
+    if (sp[0]) { specialTotal++; if (b[`s${id}`]) specials++; }
+    for (let k = 1; k < sp.length; k++) { extraTotal++; if (b[`s${id}.${k}`]) extras++; }
   }
-  return { have, total: ids.length, done: ids.length > 0 && have >= ids.length, specials, specialTotal };
+  return { have, total: ids.length, done: ids.length > 0 && have >= ids.length, specials, specialTotal, extras, extraTotal };
 }
 
 /** Wie weit ist das ganze Album? { have (Karten), total, sets (komplette Sets), setTotal, done (alles komplett) } */
@@ -74,7 +81,8 @@ export function setProgress(st) {
     const c = CARDS[+k];
     if (c) { have++; per[c.set]++; }
   }
-  const sets = MSETS.filter((s) => s.cards.length && per[s.i] >= s.cards.length).length;
+  // Deckbau-Modus: komplette Sets noch nicht erreichter Etagen zählen (noch) nicht
+  const sets = MSETS.filter((s) => s.cards.length && per[s.i] >= s.cards.length && bonusCounts(st, s.floor)).length;
   return { have, total: CARDS.length, sets, setTotal: MSETS.length, done: sets === MSETS.length };
 }
 
@@ -88,19 +96,23 @@ export function albumMult(st) {
   let b = 0;
   for (const [slot, e] of Object.entries(st.binder || {})) {
     const special = slot[0] === 's';
+    if (special && slot.includes('.')) continue; // weitere Sonderdrucke: nur Sammlung, kein Bonus
     const id = +(special ? slot.slice(1) : slot);
-    if (CARDS[id]) b += bonusOf(id, special ? 'S' : CARDS[id].r, e && e.foil);
+    if (CARDS[id] && bonusCounts(st, MSETS[CARDS[id].set].floor)) b += bonusOf(id, special ? 'S' : CARDS[id].r, e && e.foil);
   }
   // Meilenstein-Upgrade „Sammlerstolz“: +50 % Album-Bonus je Stufe (gleiche Formel wie albumBoost in upgrades.js)
-  return (1 + b * (1 + 0.5 * ((st.levels && st.levels.sammlerstolz) || 0))) * setMult(st);
+  return (1 + b * (1 + 0.2 * ((st.levels && st.levels.sammlerstolz) || 0))) * setMult(st);
 }
 
 /** Geöffnete Karten ins Inventar (und in die Tasche) legen. */
 export function addToInventory(st, cards) {
   for (const c of cards) {
     const k = invKey(c);
-    const e = st.inv[k] || (st.inv[k] = { n: 0, v: 0 });
+    let e = st.inv[k];
+    const fresh = !e || e.n <= 0;
+    if (!e) e = st.inv[k] = { n: 0, v: 0 };
     e.n++; e.v += c.v;
+    if (fresh) heldAdd(st, k);
     st.pocket.n++; st.pocket.v += c.v;
   }
 }
@@ -136,6 +148,7 @@ export function placeInAlbum(st, key) {
   const price = e.v / e.n;
   e.n--; e.v -= price;
   if (e.n <= 0) delete st.inv[key];
+  invVer++;
   st.pocket.n = Math.max(0, st.pocket.n - 1);
   st.pocket.v = Math.max(0, st.pocket.v - price);
   const old = st.binder[p.slot];
@@ -148,21 +161,57 @@ export function placeInAlbum(st, key) {
   return true;
 }
 
-/** Was in der Tasche zurückgehalten wird: je eine Kopie jeder Karte, die das Album noch braucht. */
+/** Alle Inventarkarten einlegen, die einen freien Album-Platz füllen (oder eine normale Karte durch Foil ersetzen).
+ *  Foils zuerst, damit sie den Platz bekommen. onlySpecial: nur Special Arts und Sonderdrucke. Rückgabe: { n: eingelegte Karten, last: Schlüssel der letzten }. */
+export function placeAllInAlbum(st, onlySpecial = false) {
+  const keys = Object.keys(st.inv).filter((k) => st.inv[k].n > 0 && (!onlySpecial || k[0] === 's')).sort((a, b) => (b.endsWith('f') ? 1 : 0) - (a.endsWith('f') ? 1 : 0));
+  let n = 0, last = null;
+  for (const k of keys) if (placeInAlbum(st, k)) { n++; last = k; }
+  return { n, last };
+}
+
+/** Was in der Tasche zurückgehalten wird: je eine Kopie jeder Karte, die das Album noch braucht.
+ *  Zwischengespeichert: Das Inventar hat im Spätspiel Tausende Einträge, und HUD, Hinweise und Helfer fragen
+ *  mehrmals pro Sekunde nach. Neu gerechnet wird nur, wenn sich Inventar-Schlüssel oder Album ändern. */
+let invVer = 0;
+/** Nach Änderungen an st.inv oder st.binder von außen aufrufen (die Funktionen hier tun das selbst). */
+export const touchInv = () => { invVer++; };
+let heldCache = null;
+const slotOf = (k) => (k.endsWith('f') ? k.slice(0, -1) : k);
+/** wie albumWants(), nur ohne parseKey (spart bei Tausenden Einträgen ein Objekt je Schlüssel) */
+function wants(b, k) {
+  const placed = b[slotOf(k)];
+  return !placed || (k.endsWith('f') && !placed.foil);
+}
+const cacheFits = (st) => {
+  const c = heldCache;
+  return c && c.ver === invVer && c.st === st && c.inv === st.inv && c.binder === st.binder;
+};
 function heldKeys(st) {
   if (!st.keepNew || !hasMappe(st)) return [];
-  const held = [];
-  const slots = new Set();
-  // Foils zuerst, damit eine Foil-Kopie den Platz belegt
-  const keys = Object.keys(st.inv).filter((k) => st.inv[k].n > 0).sort((a, b) => (b.endsWith('f') ? 1 : 0) - (a.endsWith('f') ? 1 : 0));
-  for (const k of keys) {
-    if (!albumWants(st, k)) continue;
-    const p = parseKey(k);
-    if (slots.has(p.slot)) continue;
-    slots.add(p.slot);
-    held.push(k);
+  const nBinder = Object.keys(st.binder).length; // fängt auch Änderungen von außen (Cheats) ab
+  if (cacheFits(st) && heldCache.nBinder === nBinder) {
+    if (!heldCache.held) heldCache.held = [...heldCache.map.values()];
+    return heldCache.held;
   }
-  return held;
+  // Je Album-Platz eine Kopie; eine Foil-Kopie hat Vorrang (sie füllt den Platz besser)
+  const map = new Map();
+  const b = st.binder;
+  for (const k of Object.keys(st.inv)) {
+    if (!(st.inv[k].n > 0) || !wants(b, k)) continue;
+    const slot = slotOf(k), had = map.get(slot);
+    if (!had || (k.endsWith('f') && !had.endsWith('f'))) map.set(slot, k);
+  }
+  heldCache = { ver: invVer, st, inv: st.inv, binder: st.binder, nBinder, map, held: [...map.values()] };
+  return heldCache.held;
+}
+/** Neuer Inventar-Schlüssel: Zwischenspeicher nachführen statt alles neu zu rechnen. */
+function heldAdd(st, k) {
+  if (!cacheFits(st)) { invVer++; return; }
+  const c = heldCache;
+  if (!wants(st.binder, k)) return;
+  const slot = slotOf(k), had = c.map.get(slot);
+  if (!had || (k.endsWith('f') && !had.endsWith('f'))) { c.map.set(slot, k); c.held = null; }
 }
 
 /** Wie viele Karten würden beim Einwerfen/Abgeben gehen? */
@@ -183,6 +232,7 @@ export function releasePocket(st) {
   const out = { n: Math.max(0, st.pocket.n - n), v: Math.max(0, st.pocket.v - v) };
   st.inv = inv;
   st.pocket = { n, v };
+  invVer++;
   return out;
 }
 
@@ -192,9 +242,10 @@ export function divertForAlbum(st, cards) {
   if (!st.keepNew || !hasMappe(st)) { const all = cards.slice(); all.diverted = []; return all; }
   const rest = [];
   const taken = [];
+  const seen = new Set();
   for (const c of cards) {
     const k = invKey(c);
-    if (albumWants(st, k) && !(st.inv[k] && st.inv[k].n) && !taken.some((t) => invKey(t) === k)) taken.push(c);
+    if (!seen.has(k) && !(st.inv[k] && st.inv[k].n) && albumWants(st, k)) { taken.push(c); seen.add(k); }
     else rest.push(c);
   }
   if (taken.length) addToInventory(st, taken);

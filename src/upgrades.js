@@ -48,7 +48,7 @@ export const UPGRADES = [
   { id: 'sauger', cat: 'regal', key: true, name: 'Booster-Staubsauger', base: 2500, req: { opened: 1500 },
     desc: () => 'Neues Werkzeug (Mausrad oder Taste 2): Maustaste am Regal gedrückt halten saugt Packs am laufenden Band ein, auch aus 6 m Entfernung.',
     next: () => '' },
-  { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 2000, factor: 1.45, max: 40, every: 20, req: { up: ['sauger', 1] },
+  { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 2000, factor: 1.7, max: 40, every: 20, req: { up: ['sauger', 1] },
     desc: (s) => `${n0(s.vacuumRate)} Packs pro Sekunde`, next: (s, n) => `→ ${n0(n.vacuumRate)}` },
   { id: 'saugbeutel', cat: 'regal', name: 'XXL-Saugbeutel', base: 15000, factor: 3.2, max: 10, req: { up: ['sauger', 1] },
     desc: (s) => `Sauger fasst ${x(s.bagMult, 0)} (${n0(s.vacuumCap)} Packs)`, next: (s, n) => `→ ${x(n.bagMult, 0)}` },
@@ -59,7 +59,7 @@ export const UPGRADES = [
   { id: 'industriesauger', cat: 'regal', name: 'Industriesauger', base: 400000, factor: 2.6, max: 10, req: { up: ['sauger', 1], floor: 1 },
     desc: (s) => `Saugkraft ×${n0(s.vacuumBoost)} (Etage 1. Stock)`, next: (s, n) => `→ ×${n0(n.vacuumBoost)}` },
   { id: 'reihenduese', cat: 'regal', key: true, name: 'Reihen-Düse', base: 20000000, req: { up: ['saugkraft', 20], floor: 2 },
-    desc: () => 'Der Sauger zieht ganze Booster-Reihen auf einmal: Saugkraft und Griff ×5.', next: () => '' },
+    desc: () => 'Der Sauger zieht ganze Booster-Reihen auf einmal: Saugkraft und Griff ×3.', next: () => '' },
   { id: 'turbine', cat: 'regal', name: 'Turbinen-Sauger', base: 5e9, factor: 3, max: 10, req: { up: ['sauger', 1], floor: 3 },
     desc: (s) => `Saugkraft ×${n0(s.turbine)}, Tragen ×${n0(s.turbine)}`, next: (s, n) => `→ ×${n0(n.turbine)}` },
   { id: 'schwarzesloch', cat: 'regal', name: 'Schwarzes-Loch-Sauger', base: 2e12, factor: 3.5, max: 10, req: { up: ['turbine', 5], floor: 4 },
@@ -70,7 +70,7 @@ export const UPGRADES = [
   { id: 'korb', cat: 'haende', name: 'Handgröße', base: 30, factor: 1.8, max: 30, every: 10,
     desc: (s) => `Bis zu ${n0(s.handCap)} Packs in der Hand`, next: (s, n) => `→ ${n0(n.handCap)}` },
   // Rucksack: so viele Karten trägst du, bevor du am Schacht (oder Grading-Tisch) verkaufen musst
-  { id: 'rucksack', cat: 'haende', name: 'Rucksack', base: 15, factor: 1.55, max: 40,
+  { id: 'rucksack', cat: 'haende', name: 'Rucksack', base: 15, factor: 2, max: 40,
     desc: (s) => `Rucksack fasst ${n0(s.bagCap)} Karten`, next: (s, n) => `→ ${n0(n.bagCap)}` },
   { id: 'trekking', cat: 'haende', name: 'Trekkingrucksack', base: 3e5, factor: 3, max: 10, req: { up: ['rucksack', 10], floor: 1 },
     desc: (s) => `Rucksack ${x(s.trekking, 0)}`, next: (s, n) => `→ ${x(n.trekking, 0)}` },
@@ -94,17 +94,17 @@ export const UPGRADES = [
     next: () => '' },
 
   // ---------- Öffnen ----------
-  { id: 'finger', cat: 'oeffnen', name: 'Flinke Finger', base: 8, factor: 1.38, max: 40, every: 20,
+  { id: 'finger', cat: 'oeffnen', name: 'Flinke Finger', base: 8, factor: 1.5, max: 40, every: 20,
     desc: (s) => `Aufreißen dauert ${s.openTime.toFixed(2)} s`, next: (s, n) => `→ ${n.openTime.toFixed(2)} s` },
-  { id: 'messer', cat: 'oeffnen', name: 'Teppichmesser', base: 80, factor: 1.95, max: 10,
+  { id: 'messer', cat: 'oeffnen', name: 'Teppichmesser', base: 80, factor: 2.4, max: 10,
     desc: (s) => `${n0(s.parallel)} Pack(s) gleichzeitig in der Hand`, next: (s, n) => `→ ${n0(n.parallel)}` },
   // Mechanische Hand: reißt mit einem Druck auf R / Rechtsklick ALLE Packs in der Hand auf einmal auf
   { id: 'arm', cat: 'oeffnen', key: true, name: 'Mechanische Hand', base: 8000, req: { opened: 4000 },
     desc: () => 'Neues Werkzeug (Mausrad oder Taste 3): Mit der mechanischen Hand reißt R oder Rechtsklick alle Packs auf einmal auf, die du gerade hältst.',
     next: () => '' },
-  { id: 'greifarme', cat: 'oeffnen', name: 'Greifkraft', base: 15000, factor: 2.2, max: 15, req: { up: ['arm', 1] },
+  { id: 'greifarme', cat: 'oeffnen', name: 'Greifkraft', base: 15000, factor: 2.8, max: 15, req: { up: ['arm', 1] },
     desc: (s) => `Mechanische Hand fasst ${n0(s.mechCap)} Packs pro Zug`, next: (s, n) => `→ ${n0(n.mechCap)}` },
-  { id: 'hydraulik', cat: 'oeffnen', name: 'Hydraulik', base: 12000, factor: 1.8, max: 20, every: 10, req: { up: ['arm', 1] },
+  { id: 'hydraulik', cat: 'oeffnen', name: 'Hydraulik', base: 12000, factor: 2.1, max: 20, every: 10, req: { up: ['arm', 1] },
     desc: (s) => `Ein Zug dauert ${s.mechTime.toFixed(2).replace('.', ',')} s`, next: (s, n) => `→ ${n.mechTime.toFixed(2).replace('.', ',')} s` },
   { id: 'automatik', cat: 'oeffnen', key: true, name: 'Automatik-Hand', base: 1500000, req: { up: ['arm', 1], floor: 1 },
     desc: () => 'Die mechanische Hand arbeitet von selbst: Solange du sie ausgewählt hast und Packs hältst, reißt sie sie auf.',
@@ -112,7 +112,7 @@ export const UPGRADES = [
   { id: 'presse', cat: 'oeffnen', name: 'Hydraulikpresse', base: 2e8, factor: 3, max: 10, req: { up: ['arm', 1], floor: 2 },
     desc: (s) => `Mechanische Hand fasst ×${n0(s.press)}`, next: (s, n) => `→ ×${n0(n.press)}` },
   { id: 'titanhand', cat: 'oeffnen', name: 'Titan-Hand', base: 1e10, factor: 3.2, max: 10, req: { up: ['presse', 3], floor: 3 },
-    desc: (s) => `Mechanische Hand fasst ×${n0(s.titan)} und ist doppelt so schnell je Stufe ab 5`, next: (s, n) => `→ ×${n0(n.titan)}` },
+    desc: (s) => `Mechanische Hand fasst ×${n0(s.titan)} und ist ab Stufe 5 je Stufe 25 % schneller`, next: (s, n) => `→ ×${n0(n.titan)}` },
   { id: 'stapel', cat: 'oeffnen', name: 'Stapelriss', base: 80000, factor: 2.8, max: 10, req: { up: ['messer', 4], floor: 1 },
     desc: (s) => `${s.packsPerRip} Packs pro Riss`, next: (s, n) => `→ ${n.packsPerRip}` },
   { id: 'fingerspitzen', cat: 'oeffnen', name: 'Fingerspitzengefühl', base: 5e6, factor: 2, max: 10, req: { up: ['arm', 1], floor: 2 },
@@ -194,9 +194,9 @@ export const UPGRADES = [
   { id: 'schulung', cat: 'auto', name: 'Schulung', base: 5e7, factor: 2.2, max: 12, req: { floor: 2 },
     desc: (s) => `Helfer schaffen ${x(s.npcCap, 1)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.npcCap, 1)}` },
   { id: 'roboflotte', cat: 'auto', name: 'Roboter Mk II', base: 2e10, factor: 3, max: 10, req: { up: ['roboter', 1], floor: 3 },
-    desc: (s) => `Helfer schaffen ${x(s.fleet, 0)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.fleet, 0)}` },
+    desc: (s) => `Helfer schaffen ${x(s.fleet, 1)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.fleet, 1)}` },
   { id: 'helferki', cat: 'auto', name: 'Helfer-KI', base: 5e12, factor: 3.5, max: 10, req: { up: ['roboflotte', 3], floor: 4 },
-    desc: (s) => `Helfer-Tempo und Menge ${x(s.ai, 0)}`, next: (s, n) => `→ ${x(n.ai, 0)}` },
+    desc: (s) => `Helfer schaffen ${x(s.ai, 1)} pro Arbeitsgang`, next: (s, n) => `→ ${x(n.ai, 1)}` },
 
   // ---------- Stockwerke ----------
   // Generalschlüssel: die Treppe zur nächsten Etage öffnet früher (98 % → bis 90 %).
@@ -240,16 +240,36 @@ const MILE_UPGRADES = [
 ];
 UPGRADES.push(...MILE_UPGRADES);
 
+// ---------- Etagen-Grenzen für alle Stufen-Upgrades ----------
+// Damit nicht schon im Erdgeschoss alles ausgebaut ist (der Laden wäre sonst in einer halben Stunde leer),
+// gelten für jedes Stufen-Upgrade ohne eigene `caps` Obergrenzen je Etage: ein Anteil der Höchststufe,
+// verteilt über die Etagen ab der, auf der es freigeschaltet wird. Stufen über der Grenze der ersten
+// Etage kosten wie bei den Helfern ×FLOOR_PRICE je Etage mehr. Etagen-Upgrades (Reiter Stockwerke) sind ausgenommen.
+export const FLOOR_SHARE = [0.4, 0.47, 0.57, 0.7, 0.86];
+for (const u of UPGRADES) {
+  if (u.caps || u.key || !(u.max > 1) || u.cat === 'etagen') continue;
+  const k = (u.req && u.req.floor) || 0;
+  const n = FLOOR_SHARE.length - k; // Etagen, auf denen es das Upgrade gibt
+  u.capFrom = k;
+  u.caps = FLOOR_SHARE.map((_, f) => {
+    const i = Math.max(0, f - k); // 0 = Etage, auf der es freigeschaltet wird
+    const share = k === 0 ? FLOOR_SHARE[f] : n <= 1 ? 1 : FLOOR_SHARE[0] + ((1 - FLOOR_SHARE[0]) * i) / (n - 1);
+    return Math.max(1, Math.min(u.max, Math.round(u.max * share)));
+  });
+}
+
 const FLOOR_NAMES = ['Erdgeschoss', '1. Stock', '2. Stock', '3. Stock', 'Dachboden'];
 
 export const byId = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 
 // ---------- Obergrenzen je Etage ----------
 /** Stufen über der Erdgeschoss-Grenze kosten je Etage so viel mehr. */
-export const FLOOR_PRICE = 8;
+export const FLOOR_PRICE = 40;
 let reachedNow = 0;
 /** Höchste erreichte Etage setzen (main.js, nach jedem Freischalten). Bestimmt die aktuellen Obergrenzen. */
-export function setReached(r) { reachedNow = Math.max(0, r | 0); }
+let gearFloor = 0;
+/** `real` = wirklich erreichte Etage (ohne Vorgriff des Lastenaufzugs), bestimmt die Helfer-Ausrüstung. */
+export function setReached(r, real = r) { reachedNow = Math.max(0, r | 0); gearFloor = Math.max(0, real | 0); }
 let emptyNow = 0;
 /** Anzahl komplett leerer Etagen setzen (main.js). Bestimmt den Bonus der Taschenlampe. */
 export function setEmptyFloors(n) { emptyNow = Math.max(0, n | 0); }
@@ -257,17 +277,43 @@ export function setEmptyFloors(n) { emptyNow = Math.max(0, n | 0); }
 export const fullMax = (u) => (u.key ? 1 : u.max);
 /** Maximum, wenn Etage r die höchste erreichte ist. */
 export const capAt = (u, r) => (u.caps ? Math.min(fullMax(u), u.caps[Math.min(r, u.caps.length - 1)]) : fullMax(u));
+
+// ---------- Stufen wachsen mit dem Etagen-Fortschritt ----------
+// Damit es auf einer Etage keine langen Strecken ohne Kauf gibt (Balance-Test 2026-12-18: bis 48 Min. auf dem
+// Dachboden), gibt jede volle 10 % der höchsten Etage einen Teil der Stufen frei, die sonst erst die nächste Etage bringt:
+// PROG_SHARE davon bis 90 %; auf dem Dachboden wachsen die Grenzen bis zur Höchststufe. Mit Lastenaufzug-Vorgriff
+// gelten schon die Grenzen der nächsten Etage, dann kommt nichts dazu.
+export const PROG_SHARE = 0.35;
+export const PROG_END = 0.9;
+let progNow = 0;
+/** Anteil geöffnet auf der höchsten erreichten Etage (main.js). */
+export function setFloorProgress(p) { progNow = Math.max(0, Math.min(1, +p || 0)); }
+/** Fortschritts-Stufe 0…10 (je 10 % bis PROG_END), ändert sich selten: main.js rechnet dann neu. */
+export const progStep = (p = progNow) => Math.floor(Math.min(1, p / PROG_END) * 10 + 1e-9);
+function capWith(u, step) {
+  const c = capAt(u, reachedNow);
+  if (!u.caps || reachedNow > gearFloor || (u.capFrom || 0) > reachedNow) return c;
+  const last = reachedNow >= u.caps.length - 1;
+  const nxt = last ? fullMax(u) : capAt(u, reachedNow + 1);
+  return Math.min(fullMax(u), c + Math.round((nxt - c) * (last ? 1 : PROG_SHARE) * step / 10));
+}
 /** Aktuelles Maximum (gilt für Upgrades und Einrichtung). */
-export const maxOf = (u) => capAt(u, reachedNow);
+export const maxOf = (u) => capWith(u, progStep());
 /** Zu welcher Etage gehört Stufe lvl (0 = Erdgeschoss-Stufe)? */
 export function tierOf(u, lvl) {
   if (!u.caps) return 0;
-  for (let f = 0; f < u.caps.length; f++) if (lvl < u.caps[f]) return f;
-  return u.caps.length - 1;
+  const k = u.capFrom || 0; // automatische Grenzen zählen ab der Etage, auf der das Upgrade freigeschaltet wird
+  for (let f = k; f < u.caps.length; f++) if (lvl < u.caps[f]) return f - k;
+  return u.caps.length - 1 - k;
 }
 /** Hinweis auf die nächste höhere Grenze, z. B. „1. Stock: bis 4“, oder '' wenn keine mehr kommt. */
 export function nextCapText(u) {
   const now = maxOf(u);
+  // nächste Freigabe auf dieser Etage
+  for (let k = progStep() + 1; k <= 10; k++) {
+    const c = capWith(u, k);
+    if (c > now) return `${FLOOR_NAMES[reachedNow]} bei ${Math.round((k / 10) * PROG_END * 100)} %: bis ${c}`;
+  }
   for (let f = reachedNow + 1; f < FLOOR_NAMES.length; f++) if (capAt(u, f) > now) return `${FLOOR_NAMES[f]}: bis ${capAt(u, f)}`;
   return '';
 }
@@ -275,6 +321,13 @@ export function nextCapText(u) {
 // Kartenpreise (state.js RARITY) bringen im Schnitt ~10,40 $ pro Pack statt früher ~6,30 $.
 // Damit das Tempo gleich bleibt, sind alle Kosten (Upgrades und Einrichtung) um diesen Faktor teurer.
 export const COST_SCALE = 1.6;
+
+// Rucksack: Grundgröße in Karten und Faktor je Stufe. Großeinwurf zählt höchstens BULK_MAX Karten.
+export const BAG_START = 1000;
+export const BAG_STEP = 1.33;
+export const BULK_MAX = 1500;
+// Helfer-Ausrüstung je höchster Etage (EG, 1. Stock … Dachboden): ab dem 1. Stock tragen und öffnen Helfer ganze Kisten.
+export const HELPER_GEAR = [1, 16, 16, 16, 16];
 
 export function upgradeCost(u, lvl) {
   return Math.ceil(u.base * COST_SCALE * Math.pow(u.factor || 1, lvl) * FLOOR_PRICE ** tierOf(u, lvl));
@@ -336,25 +389,26 @@ function baseDerive(levels) {
   const L = (id) => levels[id] || 0;
   const hands = L('beidhaendig') ? 2 + L('extrahand') : 1;
   // Handarbeit-Upgrades der oberen Etagen
-  const quickGrab = 1 + L('schnellgriff'), master = 1.8 ** L('meisterhaende'), divine = 2 ** L('goetterhaende');
+  const quickGrab = 1 + L('schnellgriff'), master = 1.3 ** L('meisterhaende'), divine = 1.4 ** L('goetterhaende');
   const manual = master * divine; // wirkt auf alles, was du selbst machst
   const fingertip = 1 + L('fingerspitzen'), fingertipMech = 1 + 0.5 * L('fingerspitzen');
   const fan = 1 + L('kartenfaecher');
-  const row = L('reihenduese') ? 5 : 1;
+  const row = L('reihenduese') ? 3 : 1;
   const grab = (1 + L('arme')) * ms(L('arme'), 25) * hands * row * quickGrab * manual;
   const vacuum = !!L('sauger');
-  const turbine = 3 ** L('turbine'), blackHole = 4 ** L('schwarzesloch');
+  const turbine = 1.7 ** L('turbine'), blackHole = 1.8 ** L('schwarzesloch');
   const bagMult = 2 ** L('saugbeutel') * turbine * blackHole;
   const vacuumBoost = 2 ** L('industriesauger');
-  const fleet = 2 ** L('roboflotte'), ai = 3 ** L('helferki');
-  const npcCap = (1 + 0.5 * L('schulung')) * fleet * ai;
+  const fleet = 1.15 ** L('roboflotte'), ai = 1.15 ** L('helferki');
+  // Helfer-Ausrüstung: auf jeder höheren Etage tragen und öffnen Helfer ganze Kisten statt einzelner Packs
+  const npcCap = HELPER_GEAR[Math.min(gearFloor, HELPER_GEAR.length - 1)] * (1 + 0.25 * L('schulung')) * fleet * ai;
   const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
   // Rucksack (Kartentasche): Grundwert 200 Karten, je Stufe ×1,35, Etagen-Upgrades und Handarbeit obendrauf
-  const trekking = 2 ** L('trekking'), bottomless = 4 ** L('bodenlos');
-  const bagCap = Math.round(200 * 1.35 ** L('rucksack') * trekking * bottomless * manual);
+  const trekking = 1.08 ** L('trekking'), bottomless = 1.05 ** L('bodenlos');
+  const bagCap = Math.round(BAG_START * BAG_STEP ** L('rucksack') * trekking * bottomless);
   const mech = !!L('arm');
-  const press = 3 ** L('presse'), titan = 4 ** L('titanhand');
-  const torch = 0.25 * L('taschenlampe'), torchMult = 1 + torch * emptyNow;
+  const press = 1.7 ** L('presse'), titan = 1.8 ** L('titanhand');
+  const torch = 0.1 * L('taschenlampe'), torchMult = 1 + torch * emptyNow;
   return mileDerive(L, {
     // Einsammeln
     grab,
@@ -381,7 +435,7 @@ function baseDerive(levels) {
     // Mechanische Hand: ein Zug reißt bis zu mechCap Packs auf einmal auf
     mech,
     mechCap: mech ? Math.round(25 * 1.6 ** L('greifarme')) * hands * press * titan * fingertipMech * manual : 0,
-    mechTime: Math.max(0.15, 1.5 * Math.pow(0.9, L('hydraulik')) / ms(L('hydraulik'), 10) / (L('titanhand') >= 5 ? 2 ** (L('titanhand') - 4) : 1)),
+    mechTime: Math.max(0.15, 1.5 * Math.pow(0.9, L('hydraulik')) / ms(L('hydraulik'), 10) / (L('titanhand') >= 5 ? 1.25 ** (L('titanhand') - 4) : 1)),
     press, titan,
     autoOpen: mech && !!L('automatik'),
     packsPerRip: 1 + L('stapel'),
@@ -394,8 +448,8 @@ function baseDerive(levels) {
     tenMult: 1.5 + 0.25 * L('gemmint'),
     gradeStep: 0.05 + 0.03 * L('notenskala'),
     // Schacht
-    valueMult: (1 + 0.1 * L('schacht')) * (1 + 0.5 * L('boerse')) * torchMult,
-    exchange: 1 + 0.5 * L('boerse'),
+    valueMult: (1 + 0.1 * L('schacht')) * (1 + 0.25 * L('boerse')) * torchMult,
+    exchange: 1 + 0.25 * L('boerse'),
     bulk: 0.015 * L('grosseinwurf'),
     rareMult: 1 + 0.1 * L('sammler'),
     chaseMult: L('auktion') ? 2 : 1,
@@ -414,7 +468,7 @@ function baseDerive(levels) {
     beltTier: Math.min(BELT_TIERS.length - 1, L('bandstufe')),
     beltTierMult: 1.6 ** L('bandstufe'),
     beltSpeed: 1.2 * (1 + 0.25 * L('bandmotor')) * 1.6 ** L('bandstufe'),
-    npcSpeed: (1 + 0.15 * L('kaffee')) * ms(L('kaffee'), 15) * ai,
+    npcSpeed: (1 + 0.15 * L('kaffee')) * ms(L('kaffee'), 15),
     npcCap, fleet, ai,
     robotSpeed: (1 + 0.15 * L('robotempo')) * ms(L('robotempo'), 10),
     openerSpeed: (1 + 0.15 * L('oeffnertempo')) * ms(L('oeffnertempo'), 10),
@@ -431,25 +485,25 @@ function baseDerive(levels) {
 
 /** Wirkung der Meilenstein-Upgrades auf die Spielwerte. Kartenwerte je Seltenheit rechnet state.js makeCard. */
 function mileDerive(L, s) {
-  s.commonMult = 1 + 0.5 * L('commonkenner');
-  s.uncommonMult = 1 + 0.5 * L('uncommonkenner');
-  s.rareOnly = 1 + 0.3 * L('rarekenner');
-  s.mythicMult = 1 + 0.25 * L('mythicjaeger');
+  s.commonMult = 1 + 0.2 * L('commonkenner');
+  s.uncommonMult = 1 + 0.2 * L('uncommonkenner');
+  s.rareOnly = 1 + 0.15 * L('rarekenner');
+  s.mythicMult = 1 + 0.15 * L('mythicjaeger');
   s.holo = 1 + 0.2 * L('holosammler');
   s.special *= s.holo;
-  s.albumBoost = 1 + 0.5 * L('sammlerstolz');
+  s.albumBoost = 1 + 0.2 * L('sammlerstolz');
   s.pity = 30 - 2 * L('glueckskette');
-  s.goldChute = 1 + 0.2 * L('goldschacht');
-  s.soldOut = 1 + 0.5 * L('ausverkauft');
+  s.goldChute = 1 + 0.08 * L('goldschacht');
+  s.soldOut = 1 + 0.2 * L('ausverkauft');
   s.flow = 1 / 0.9 ** L('fliessband');
-  s.legend = 1.5 ** L('ladenlegende');
+  s.legend = 1.2 ** L('ladenlegende');
   s.valueMult *= s.goldChute * s.soldOut * s.legend;
   if (s.flow > 1) {
     s.openTime = Math.max(0.03, s.openTime / s.flow);
     s.mechTime = Math.max(0.08, s.mechTime / s.flow);
   }
   if (s.legend > 1) {
-    for (const k of ['grab', 'handCap', 'vacuumCap', 'carry', 'bagCap', 'vacuumRate', 'parallel', 'mechCap', 'gradePerClick', 'npcSpeed']) s[k] *= s.legend;
+    for (const k of ['grab', 'handCap', 'vacuumCap', 'carry', 'vacuumRate', 'parallel', 'mechCap', 'gradePerClick']) s[k] *= s.legend;
   }
   return s;
 }
@@ -478,5 +532,5 @@ export function gradeMult(g, s) {
 
 /** Bonus für viele Karten auf einmal im Schacht. */
 export function bulkMult(n, s) {
-  return 1 + s.bulk * Math.log2(1 + n / 15);
+  return 1 + s.bulk * Math.log2(1 + Math.min(n, BULK_MAX) / 15);
 }

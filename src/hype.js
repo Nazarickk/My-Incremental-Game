@@ -107,6 +107,16 @@ const CSS = `
 #hype .hit.t4 .title { font-size: 46px; background: linear-gradient(90deg, #ff5d8f, #ffb347, #ffe066, #7ed6c0, #47a8ff, #9b6bff); }
 #hype .hit.t5 .title { font-size: 58px; color: #ffe066; background: #d4142e; animation: hyJack .25s steps(2) infinite; }
 #hype .hit.t5 .title span { display: inline-block; animation: hyRoll .5s calc(var(--j) * 90ms) both cubic-bezier(.2,1.6,.4,1); }
+/* Gebündelte Treffer: mehrere Karten nebeneinander */
+#hype .hit.bundle .row { display: flex; gap: 14px; justify-content: center; align-items: flex-end; margin-top: 8px; }
+#hype .hit.bundle .cell { position: relative; width: 150px; animation: hyPopIn .45s calc(var(--j) * 110ms) cubic-bezier(.2,1.6,.4,1) both; }
+#hype .hit.bundle .cell .tcg.big { width: 150px; height: 210px; margin: 6px auto 0; border-radius: 11px; box-shadow: 0 0 0 4px var(--tc), 0 0 34px 8px var(--tc); }
+#hype .hit.bundle .cell.t4 .tcg.big, #hype .hit.bundle .cell.t5 .tcg.big { box-shadow: 0 0 0 4px #fff, 0 0 40px 12px rgba(255,93,240,.9); }
+#hype .hit.bundle .cell .tag { display: inline-block; padding: 1px 8px; font-size: 13px; font-weight: 900; color: #fff; background: var(--tc); border: 3px solid var(--ink); border-radius: 9px; -webkit-text-stroke: .5px var(--ink); }
+#hype .hit.bundle .cell .name { font-size: 12px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hype .hit.bundle .cell .badge { position: absolute; top: 22px; right: -6px; padding: 1px 6px; font-size: 11px; font-weight: 900; color: var(--ink); background: var(--pop); border: 2px solid var(--ink); border-radius: 8px; }
+#hype .hit.bundle .more { display: block; margin-top: 4px; font-size: 14px; font-weight: 900; color: #fff; text-shadow: 0 2px 0 var(--ink); }
+.ui-narrow #hype .hit.bundle { zoom: calc(var(--ui, 1) * .55); }
 #hype .combo { position: absolute; right: 22px; bottom: 56px; transform-origin: 100% 50%; font-size: 22px; font-weight: 900; color: #fff; -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 3px 0 var(--ink); opacity: 0; transition: opacity .2s; }
 #hype .combo.on { opacity: 1; }
 #hype .combo.bump { animation: hyBump .18s ease-out; }
@@ -128,6 +138,7 @@ const CSS = `
 @keyframes hyDeal { from { transform: translateX(0) rotate(0) translateY(160px) scale(.4); opacity: 0; } to { transform: translateX(var(--x)) rotate(var(--rot)); opacity: 1; } }
 @keyframes hyShake { 0% { transform: translate(0,0) rotate(0); } 25% { transform: translate(calc(var(--k) * 1px), calc(var(--k) * -1px)) rotate(calc(var(--k) * .6deg)); } 50% { transform: translate(calc(var(--k) * -1px), 0) rotate(0); } 75% { transform: translate(0, calc(var(--k) * 1px)) rotate(calc(var(--k) * -.6deg)); } }
 @keyframes hyPop { from { transform: translate(-50%, -50%) scale(.2) rotate(-10deg); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@keyframes hyPopIn { from { transform: translateY(40px) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes hyBlink { 50% { filter: brightness(1.5); } }
 @keyframes hyJack { 50% { color: #fff; background: #ff7a1a; } }
 @keyframes hyRoll { from { transform: translateY(-60px) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -153,7 +164,7 @@ function init() {
 }
 
 function cardFace(c, cls = '', small = false) {
-  const e = cardEl(c.id, c.r, c.foil, cls, small);
+  const e = cardEl(c.id, c.r, c.foil, cls, small, c.k || 0);
   e.querySelector('img').loading = 'eager'; // Enthüllung: sofort laden
   return e;
 }
@@ -191,7 +202,15 @@ export function reveal(cards, { fresh = new Set(), s = {}, fast = false, record 
   init();
   const tier = tierOf(cards, s);
   const now = performance.now();
-  // Eine laufende größere Enthüllung wird nicht von einer gleich- oder kleineren überschrieben
+  // Läuft gerade ein Highlight (ab MYTHIC), wird ein weiterer Treffer nicht dazwischengeschoben, sondern
+  // gesammelt und danach gebündelt gezeigt. Kleinere Packs überschreiben eine laufende Enthüllung nicht.
+  if (pending.length || (now < busyUntil && busyTier >= 2)) {
+    if (tier >= 2) {
+      const best = cards.reduce((a, b) => (b.v > a.v ? b : a));
+      queueHit({ tier, best, record, fresh: fresh.has(best), onBig, hits: 0 });
+    }
+    return tier;
+  }
   if (now < busyUntil && tier <= busyTier) return tier;
   clear();
   const id = run;
@@ -239,49 +258,112 @@ export function reveal(cards, { fresh = new Set(), s = {}, fast = false, record 
     tEnd += stepMs;
   }
   // Der große Moment
-  const t = TIERS[tier];
+  const hits = cards.filter((c) => c.r === 'R' || c.r === 'M' || c.r === 'S').length;
   later(tEnd, () => {
     last.classList.remove('charging'); last.classList.add('open');
     if (tier === 0) { snd.flip(n); return; }
-    fanfare(tier);
-    doFlash(tier >= 4 ? 'radial-gradient(circle, #fff, rgba(255,93,240,.6) 60%, rgba(71,168,255,.4))' : `radial-gradient(circle, #fff, ${t.glow} 70%)`, tier >= 3 ? 0.9 : 0.5);
-    vig.style.background = `radial-gradient(ellipse at 50% 45%, transparent ${tier >= 4 ? 40 : 58}%, ${t.glow} 125%)`;
-    vig.style.setProperty('--vo', tier >= 3 ? 1 : 0.6);
     fan.classList.add('sunk');
-    vig.classList.add('on');
-    const hit = el('div', `hit t${tier}`, hitBox);
-    hit.style.setProperty('--tc', t.color);
-    const title = best.foil && tier < 4 ? t.name.replace('!', ' FOIL!') : t.name;
-    const tt = el('div', 'title', hit);
-    if (tier === 5) title.split('').forEach((ch, j) => { const sp = el('span', '', tt); sp.textContent = ch; sp.style.setProperty('--j', j); });
-    else tt.textContent = title;
-    const hits = cards.filter((c) => c.r === 'R' || c.r === 'M' || c.r === 'S').length;
-    if (hits >= 2) el('span', 'multi', hit).textContent = hits === 2 ? 'DOPPELTREFFER!' : `${hits}-FACH-TREFFER!`;
+    showHit([{ tier, best, hits, record, total, fresh: fresh.has(best), onBig }]);
+  });
+  const show = SHOW[tier];
+  busyUntil = now + tEnd + show * 0.7; busyTier = tier;
+  bigAt = now + tEnd; endAt = now + tEnd + show;
+  later(tEnd + show, finish);
+  return tier;
+}
+
+// Wie lange ein Highlight stehen bleibt (ms, je Stufe)
+const SHOW = [0, 1600, 2300, 3200, 4200, 5200];
+// Bündeln: Wer schneller aufreißt, als die Highlights laufen, bekommt die weiteren Treffer gesammelt
+// in EINER Anzeige (mehrere Karten nebeneinander) statt sich gegenseitig abbrechender Animationen.
+let pending = [];      // wartende Treffer (Stufe ≥ 2), werden nach dem laufenden Highlight gebündelt gezeigt
+let bigAt = 0;         // wann der große Moment des laufenden Highlights kommt/kam
+let endAt = 0;         // wann das laufende Highlight regulär endet
+const MIN_SHOW = 1100; // so lange bleibt ein Highlight mindestens stehen, auch wenn schon weitere warten
+const MAX_PENDING = 8;
+const BUNDLE_CARDS = 5; // so viele Karten passen in die Bündel-Anzeige, der Rest wird nur gezählt
+
+function queueHit(item) {
+  pending.push(item);
+  if (pending.length > MAX_PENDING) { pending.sort(byRank); pending.length = MAX_PENDING; }
+  // Das laufende Highlight wird verkürzt, damit die gesammelten Treffer bald drankommen
+  const now = performance.now();
+  const at = Math.min(endAt, Math.max(bigAt + MIN_SHOW, now + 250));
+  later(Math.max(0, at - now), finish);
+}
+const byRank = (a, b) => b.tier - a.tier || b.best.v - a.best.v;
+
+/** Laufendes Highlight beenden: warten Treffer, kommen sie jetzt gebündelt, sonst aufräumen. */
+function finish() {
+  if (!pending.length) { busyUntil = 0; busyTier = -1; hitBox.innerHTML = ''; fanBox.innerHTML = ''; vig.classList.remove('on'); dim.classList.remove('on'); return; }
+  const items = pending.sort(byRank); pending = [];
+  clear();
+  showHit(items);
+  const tier = items[0].tier;
+  const show = SHOW[tier] + Math.min(4, items.length - 1) * 450;
+  const now = performance.now();
+  busyUntil = now + show * 0.7; busyTier = tier;
+  bigAt = now; endAt = now + show;
+  later(show, finish);
+}
+
+/** Trefferanzeige: eine Karte (wie gewohnt) oder mehrere Karten gebündelt nebeneinander. */
+function showHit(items) {
+  const id = run;
+  const tier = items[0].tier, best = items[0].best, t = TIERS[tier];
+  const multi = items.length > 1;
+  fanfare(tier);
+  if (multi) snd.bells(Math.min(10, items.length * 2), 0.08);
+  doFlash(tier >= 4 ? 'radial-gradient(circle, #fff, rgba(255,93,240,.6) 60%, rgba(71,168,255,.4))' : `radial-gradient(circle, #fff, ${t.glow} 70%)`, tier >= 3 ? 0.9 : 0.5);
+  vig.style.background = `radial-gradient(ellipse at 50% 45%, transparent ${tier >= 4 ? 40 : 58}%, ${t.glow} 125%)`;
+  vig.style.setProperty('--vo', tier >= 3 ? 1 : 0.6);
+  vig.classList.add('on');
+  const hit = el('div', `hit t${tier}${multi ? ' bundle' : ''}`, hitBox);
+  hit.style.setProperty('--tc', t.color);
+  const title = !multi && best.foil && tier < 4 ? t.name.replace('!', ' FOIL!') : t.name;
+  const tt = el('div', 'title', hit);
+  if (tier === 5) title.split('').forEach((ch, j) => { const sp = el('span', '', tt); sp.textContent = ch; sp.style.setProperty('--j', j); });
+  else tt.textContent = title;
+  let target;
+  if (!multi) {
+    const it = items[0];
+    if (it.hits >= 2) el('span', 'multi', hit).textContent = it.hits === 2 ? 'DOPPELTREFFER!' : `${it.hits}-FACH-TREFFER!`;
     if (tier >= 2) hit.appendChild(raysNode(best.r === 'S' ? 'S' : best.r === 'M' ? 'M' : 'R'));
     hit.appendChild(cardFace(best, 'big sway'));
     const nm = el('span', 'name', hit); nm.textContent = cardName(best);
-    const val = el('div', 'val', hit); val.textContent = fmtMoney(0);
-    // Geldzähler rollt hoch
-    const target = tier >= 3 ? total || best.v : best.v;
-    const rollMs = 350 + tier * 220;
-    const t0 = performance.now();
-    let ticks = 0;
-    const roll = () => {
-      if (id !== run) return;
-      const p = Math.min(1, (performance.now() - t0) / rollMs);
-      val.textContent = (tier >= 3 && total ? 'Pack: ' : '') + fmtMoney(target * (1 - Math.pow(1 - p, 3)));
-      if (++ticks % 3 === 0 && p < 1) snd.coinTick(ticks);
-      if (p < 1) requestAnimationFrame(roll);
-    };
-    requestAnimationFrame(roll);
-    if (record) el('span', 'rec', hit).textContent = 'NEUER REKORD!';
-    if (tier >= 3) coinRain(tier === 3 ? 24 : tier === 4 ? 46 : 90, tier === 5 ? ['🪙', '💰', '💎', '⭐'] : tier === 4 ? ['✨', '💎', '⭐', '🪙'] : ['🪙', '✨']);
-    onBig(tier, best);
-  });
-  const show = [0, 1600, 2300, 3200, 4200, 5200][tier];
-  busyUntil = now + tEnd + show * 0.7; busyTier = tier;
-  later(tEnd + show, () => { hitBox.innerHTML = ''; fanBox.innerHTML = ''; vig.classList.remove('on'); dim.classList.remove('on'); });
-  return tier;
+    target = tier >= 3 ? it.total || best.v : best.v;
+  } else {
+    el('span', 'multi', hit).textContent = `${items.length} HIGHLIGHTS AUF EINMAL!`;
+    const row = el('div', 'row', hit);
+    items.slice(0, BUNDLE_CARDS).forEach((it, j) => {
+      const cell = el('div', `cell t${it.tier}`, row);
+      cell.style.setProperty('--tc', TIERS[it.tier].color);
+      cell.style.setProperty('--j', j);
+      el('b', 'tag', cell).textContent = TIERS[it.tier].name.replace('!', '');
+      cell.appendChild(cardFace(it.best, 'big'));
+      if (it.fresh) el('b', 'badge', cell).textContent = 'NEU';
+      el('span', 'name', cell).textContent = cardName(it.best);
+    });
+    if (items.length > BUNDLE_CARDS) el('span', 'more', hit).textContent = `+${items.length - BUNDLE_CARDS} weitere`;
+    target = items.reduce((a, it) => a + it.best.v, 0);
+  }
+  const val = el('div', 'val', hit); val.textContent = fmtMoney(0);
+  // Geldzähler rollt hoch
+  const label = multi ? 'Zusammen: ' : tier >= 3 && items[0].total ? 'Pack: ' : '';
+  const rollMs = 350 + tier * 220;
+  const t0 = performance.now();
+  let ticks = 0;
+  const roll = () => {
+    if (id !== run) return;
+    const p = Math.min(1, (performance.now() - t0) / rollMs);
+    val.textContent = label + fmtMoney(target * (1 - Math.pow(1 - p, 3)));
+    if (++ticks % 3 === 0 && p < 1) snd.coinTick(ticks);
+    if (p < 1) requestAnimationFrame(roll);
+  };
+  requestAnimationFrame(roll);
+  if (items.some((it) => it.record)) el('span', 'rec', hit).textContent = 'NEUER REKORD!';
+  if (tier >= 3 || multi) coinRain(Math.min(120, (tier <= 3 ? 24 : tier === 4 ? 46 : 90) + (items.length - 1) * 12), tier === 5 ? ['🪙', '💰', '💎', '⭐'] : tier === 4 ? ['✨', '💎', '⭐', '🪙'] : ['🪙', '✨']);
+  items[0].onBig(tier, best);
 }
 
 /** Combo-Anzeige: viele Packs kurz hintereinander. */

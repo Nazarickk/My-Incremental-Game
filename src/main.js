@@ -1,11 +1,12 @@
 // TCG Madness – First-Person-Demo (fünf Etagen, siehe floors.js)
+import { TOUCH, CONTROL, stick, initTouch, touchText, controlNote, setControl, noticeTouch } from './touch.js';
 import * as THREE from 'three';
 import {
   FLOOR_PACKS, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
@@ -13,7 +14,7 @@ import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { SHADOW_LAYER } from './bake.js';
-import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
+import { LAST_FLOOR, shelfCap, travelTo, floorLabel, SAVE_KEY, slotHasSave, switchSlot } from './floors.js';
 import { makeHand } from './hand.js';
 import { makeVacuum, makeMechHand } from './tools.js';
 import { createBuildMode } from './build.js';
@@ -31,11 +32,14 @@ import { initUiScale } from './uiscale.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
-import { probeCardImages, SET, CARDS, MSETS } from './cards.js';
+import { probeCardImages, onImageMode, SET, CARDS, MSETS } from './cards.js';
 import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
+import { isDeckMode, bonusCounts } from './mode.js';
 import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
+import * as deckUi from './deckui.js';
+import { ensureDecks } from './decks.js';
 import * as achUi from './achui.js';
 import { ensureCollection, albumMult, setProgress, setMult, SET_STEP, setAlbumProgress, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
@@ -49,6 +53,8 @@ try {
   if (GFX_ORDER.includes(v)) gfxTier = v;
   // Im Playtester-Fenster (F12) teilt sich das Spiel den Rechner mit dem Playtester: ohne gespeicherte Wahl mit „Mittel“ beginnen
   else if (window.tcgEmbed) gfxTier = 'mid';
+  // Handy/Tablet ohne gespeicherte Wahl: mit „Mittel“ beginnen (Akku, Wärme); Auto senkt bei Bedarf weiter
+  else if (TOUCH) gfxTier = 'mid';
   // ältere Spielstände kannten nur „high“ (Standard) und „low“ (von Hand gewählt)
   gfxAuto = mode ? mode === 'auto' : v !== 'low';
 } catch (e) { /* egal */ }
@@ -221,13 +227,14 @@ let packValue = 0;
 const emptyFloors = () => { let n = 0; for (let f = 0; f <= st.reached; f++) if (floorLeft(st, f) === 0) n++; return n; };
 /** Lastenaufzug: gelten die Grenzen der nächsten Etage schon? Dann zählt sie für die Obergrenzen als erreicht. */
 const capReach = () => (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= S.capLead ? st.reached + 1 : st.reached);
-let emptyNow = -1, leadNow = false;
+let emptyNow = -1, leadNow = false, progNow = -1, progShown = -1;
 const recompute = () => {
   emptyNow = emptyFloors();
   setEmptyFloors(emptyNow);
   S = derive(st.levels);
   leadNow = capReach() > st.reached;
-  setReached(leadNow ? st.reached + 1 : st.reached);
+  setReached(leadNow ? st.reached + 1 : st.reached, st.reached);
+  setFloorProgress(floorDone(st, st.reached)); progNow = progStep();
   S.floorValue = FLOORS[FLOOR].value;
   applyTool();
   applyBooster(S, boosterOf(st, FLOOR)); // gewählte Booster-Sorte dieser Etage: Farbe, Qualität, Öffnungsdauer
@@ -576,6 +583,7 @@ let lockExitAt = -1e9; // Chrome lehnt ~1 s nach Verlassen der Sperre (Esc) jede
 document.addEventListener('pointerlockerror', () => { const f = lockFail; lockFail = null; if (f) f(); });
 let lockBlocked = false; // Seite verbietet den Mausfang grundsätzlich (z. B. abgeschottete Vorschau ohne allow-pointer-lock)
 function requestLock(fromClick = false, retries = 0) {
+  if (TOUCH) return; // Handy: kein Mausfang, Umsehen per Wischen
   if (!canvas.requestPointerLock || lockBlocked) { enableDrag(); return; }
   if (document.pointerLockElement === canvas) return;
   lockWantedAt = performance.now();
@@ -634,20 +642,70 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 function showPause(on) {
+  if (TOUCH) on = false;
   document.getElementById('pause').classList.toggle('show', on);
 }
 
 document.getElementById('start-btn').onclick = () => startGame();
+// Steuerung (src/touch.js): Automatisch erkennt PC oder Handy/Tablet; drei Knöpfe wählen von Hand, sofort und ohne Neuladen
+const ctlBox = document.querySelector('#start .ctl');
+function showControl() {
+  if (!ctlBox || !ctlBox.isConnected) return;
+  for (const b of ctlBox.querySelectorAll('[data-ctl]')) b.classList.toggle('on', b.dataset.ctl === CONTROL);
+  const note = ctlBox.querySelector('.ctl-note');
+  if (note) note.textContent = controlNote();
+}
+if (ctlBox) {
+  if (window.tcgEmbed) ctlBox.remove();
+  else {
+    for (const b of ctlBox.querySelectorAll('[data-ctl]')) b.onclick = (e) => { e.stopPropagation(); setControl(b.dataset.ctl); };
+    showControl();
+  }
+}
+// Automatisch hat einen PC erkannt, aber der Startbildschirm wird mit Finger oder Stift bedient: das ist ein Tablet.
+// Sofort auf Touch umstellen (noch vor dem Klick auf „Schicht beginnen“, pointerdown kommt vor click).
+window.addEventListener('pointerdown', (e) => {
+  if (!started && CONTROL === 'auto' && !TOUCH && (e.pointerType === 'touch' || e.pointerType === 'pen')) noticeTouch();
+}, true);
+// Touchscreen-Laptop mit Maus-Steuerung mitten im Spiel: einmal Bescheid geben, dass es auch Touch-Steuerung gibt
+window.addEventListener('touchstart', () => {
+  if (started && !TOUCH && CONTROL === 'auto') ui.toast('Touchscreen erkannt: Im Startbildschirm (Seite neu laden) kannst du die Steuerung auf Touch umstellen.', '', 6000);
+}, { once: true, passive: true });
 document.getElementById('pause').onclick = () => { showPause(false); requestLock(true); };
+// Zwei Spielstände (normal / Deckbau, mode.js): auf dem Startbildschirm wechseln (nicht im eingebetteten F12-Fenster)
+if (window.tcgEmbed) document.getElementById('start-mode').remove();
+for (const b of document.querySelectorAll('#start-mode [data-mode]')) {
+  b.onclick = (e) => {
+    e.stopPropagation();
+    if ((b.dataset.mode === 'deck') === isDeckMode()) return;
+    saveNow();
+    resetting = true;
+    switchSlot(b.dataset.mode);
+  };
+}
+/** Startbildschirm: welcher Spielstand läuft, und ob es im anderen schon ein Spiel gibt. */
+function showSlots() {
+  if (window.tcgEmbed) return;
+  for (const x of document.querySelectorAll('#start-mode [data-mode]')) {
+    const mine = (x.dataset.mode === 'deck') === isDeckMode();
+    x.classList.toggle('on', mine);
+    const st2 = x.querySelector('em');
+    st2.textContent = mine ? (st.seenIntro ? '▶ läuft gerade' : '▶ neues Spiel') : slotHasSave(x.dataset.mode) ? 'Klick: zu diesem Spielstand' : 'Klick: neues Spiel starten';
+  }
+}
 
 function startGame() {
+  const again = started;
   started = true;
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
   requestLock(true);
+  if (again) return;
+  if (isDeckMode()) ui.toast('🃏 Deckbau-Spielstand: alle Sets auf jeder Etage (Menü U → Booster). Bonus zählt erst ab der Etage des Sets.', 'good', 6000);
   audio.setFloorMusic(FLOOR);
   audio.setShredderPos(world.chute.mouth);
   audio.startAudio();
+  if (TOUCH && touchUi) touchUi.fullscreen();
 }
 
 let dragDist = 0;
@@ -682,12 +740,20 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 window.addEventListener('keydown', (e) => {
+  // Tippen in Eingabefeldern (Deckbau: Suche, Deckname) steuert nicht das Spiel; Esc verlässt nur das Feld
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' && !/^(checkbox|radio|button)$/.test(tg.type) || tg.tagName === 'TEXTAREA')) {
+    if (e.code === 'Escape') { e.preventDefault(); tg.blur(); }
+    return;
+  }
+  /*#cheats*/
   // Dev-Cheat-Menü: Einfg (Insert) oder S-Abf (PrintScreen, kommt oft nur als keyup an) oder F8
   if (e.code === 'Insert' || e.code === 'F8' || (e.code === 'Escape' && cheatOpen)) {
     e.preventDefault();
     if (started) toggleCheat();
     return;
   }
+  /*#/cheats*/
   if (cheatOpen) return;
   // Erfolge [J]
   if (achOpen) {
@@ -710,10 +776,10 @@ window.addEventListener('keydown', (e) => {
     toggleShift(true);
     return;
   }
-  if (e.code === 'KeyK' || e.code === 'KeyI' || (e.code === 'Escape' && albumOpen)) {
-    if (!started || (menuOpen && !albumOpen)) return;
+  if (e.code === 'KeyK' || e.code === 'KeyI' || e.code === 'KeyL' || (e.code === 'Escape' && albumOpen)) {
+    if (!started || (menuOpen && !albumOpen) || e.repeat) return;
     e.preventDefault();
-    const want = e.code === 'KeyI' ? 'inv' : e.code === 'KeyK' ? 'album' : null;
+    const want = e.code === 'KeyI' ? 'inv' : e.code === 'KeyK' ? 'album' : e.code === 'KeyL' ? 'deck' : null;
     toggleAlbum(want && albumOpen !== want ? want : false);
     return;
   }
@@ -769,7 +835,9 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  /*#cheats*/
   if (e.code === 'PrintScreen' && started) { e.preventDefault(); toggleCheat(); }
+  /*#/cheats*/
 });
 
 // ---------- Hilfe-Panel (Tab) ----------
@@ -783,8 +851,9 @@ function toggleHelp(force) {
 }
 toggleHelp(helpOn);
 
-// ---------- Dev-Cheat-Menü ----------
+// ---------- Dev-Cheat-Menü (fehlt in der cheatfreien Fassung: npm run build -- --ohne-cheats) ----------
 let cheatOpen = false;
+/*#cheats*/
 function toggleCheat(force) {
   if (albumOpen) toggleAlbum(false);
   if (shiftOpen) toggleShift(false);
@@ -962,6 +1031,7 @@ function updateCheatInfo() {
     `${fmtMoney(st.money)} · ${fmtInt(st.stats.opened)} Packs geöffnet · ${FLOORS[FLOOR].name} ${(floorDone(st, FLOOR) * 100).toFixed(1).replace('.', ',')} %`;
 }
 document.getElementById('cheat-close').onclick = () => toggleCheat(false);
+/*#/cheats*/
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Mausrad: Werkzeug wechseln (Hand, Staubsauger, mechanische Hand)
 let wheelAt = 0;
@@ -980,14 +1050,32 @@ function use() {
 }
 window.addEventListener('blur', () => keys.clear());
 
-// Sammelalbum [K] und Inventar [I]: albumOpen = 'album' | 'inv' | false
+// Handy/Tablet: Joystick, Wischen zum Umsehen, Knöpfe statt Tasten (src/touch.js)
+const touchUi = initTouch({
+  player,
+  started: () => started,
+  active: () => started && !menuOpen,
+  building: () => build.active,
+  useDown: () => { if (!started || menuOpen) return; mouseDown = true; dragDist = 0; holdTimer = 0.28; use(); },
+  useUp: () => { mouseDown = false; },
+  key: (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true })),
+}, (touch, was) => {
+  // Steuerung wurde gewechselt (Startbildschirm oder ☰ → PC-Steuerung), ohne Neuladen
+  showControl();
+  if (touch === was) return;
+  mouseDown = false; keys.clear();
+  if (touch) { if (locked) document.exitPointerLock(); showPause(false); }
+  else if (started && !menuOpen) showPause(true); // Klick fängt die Maus wieder ein
+});
+
+// Sammelalbum [K], Inventar [I] und Commander-Deckbau [L]: albumOpen = 'album' | 'inv' | 'deck' | false
 let albumOpen = false;
 function toggleAlbum(which = false) {
-  coll.closeAlbum(); coll.closeInv();
+  coll.closeAlbum(); coll.closeInv(); deckUi.closeDecks();
   albumOpen = which;
   menuOpen = !!albumOpen; // Steuerung pausiert wie im Upgrade-Menü
   if (albumOpen) {
-    if (albumOpen === 'inv') coll.openInv(); else coll.openAlbum();
+    if (albumOpen === 'inv') coll.openInv(); else if (albumOpen === 'deck') deckUi.openDecks(); else coll.openAlbum();
     if (locked) document.exitPointerLock();
   } else if (started) requestLock();
 }
@@ -1012,6 +1100,16 @@ coll.initCollection({
   sfx: ui.sfx,
 });
 
+ensureDecks(st);
+deckUi.initDecks({
+  getState: () => st,
+  change: () => doSave(),
+  close: () => toggleAlbum(false),
+  toAlbum: () => toggleAlbum('album'),
+  sfx: ui.sfx,
+});
+document.getElementById('album-to-decks').onclick = () => toggleAlbum('deck');
+
 function toggleMenu(force) {
   if (albumOpen || cheatOpen || shiftOpen || achOpen) return;
   menuOpen = force ?? !menuOpen;
@@ -1029,9 +1127,9 @@ function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
   for (const b of [...st.belts]) belts.remove(b.id, false);
-  st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
+  openQueue.length = 0; st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
-  ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
+  ui.refreshMenu(); toggleMenu(false); ui.toast(isDeckMode() ? 'Neuer Deckbau-Spielstand!' : 'Neuer Arbeitstag!');
 }
 // Entf (außerhalb des Bau-Modus): Sicherheitsabfrage, ein zweites Entf innerhalb von 4 s setzt zurück
 let resetArmedUntil = 0;
@@ -1039,7 +1137,7 @@ function askReset() {
   const now = performance.now();
   if (now < resetArmedUntil) { resetArmedUntil = 0; resetGame(); return; }
   resetArmedUntil = now + 4000;
-  ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
+  ui.banner(isDeckMode() ? 'DECKBAU-SPIELSTAND ZURÜCKSETZEN?' : 'SPIELSTAND ZURÜCKSETZEN?', `Alles in diesem Spielstand geht verloren: Geld, Upgrades, Etagen, Album, Decks. Der andere Spielstand bleibt. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.`);
   ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
 }
 // ---------- Erfolge (achievements.js, Menü [J]) ----------
@@ -1144,6 +1242,7 @@ function announceMiles(fresh) {
 function endShift() {
   const gain = xpGain(st);
   if (gain <= 0) { ui.sfx.nope(); return; }
+  drainOpens(Infinity);
   build.exit();
   // Was unterwegs ist, an die Stationen zurück; ungeöffnete Packs wandern danach zurück ins Regal
   for (const a of agents) releaseWork(a);
@@ -1259,6 +1358,19 @@ function buyFurniture(f) {
   doSave();
 }
 
+// Auto-Kauf fasst schnelle Käufe in einer Meldung zusammen („Lupe 3 → 12 · Lichtbox → 2“), statt bei jedem Kauf neu zu blinken
+let autoLog = [], autoLogAt = -1e9;
+function autoToast(u, from, to) {
+  const now = performance.now();
+  if (now - autoLogAt > 3000) autoLog = [];
+  autoLogAt = now;
+  let e = autoLog.find((x) => x.id === u.id);
+  if (!e) { e = { id: u.id, name: u.name, from }; autoLog.push(e); }
+  e.to = to;
+  autoLog = autoLog.filter((x) => x === e).concat(autoLog.filter((x) => x !== e)).slice(0, 3); // neuester Kauf vorn
+  const txt = autoLog.map((x) => `${x.name} ${x.to - x.from > 1 ? `${x.from + 1} → ${x.to}` : `Stufe ${x.to}`}`).join(' · ');
+  ui.toast(`🤖 Auto-Kauf: ${txt}`, 'good');
+}
 function buy(u, want = 1, auto = false) {
   const lvl = st.levels[u.id] || 0;
   const { n, cost } = bulkCost(u, lvl, st.money, want);
@@ -1270,7 +1382,8 @@ function buy(u, want = 1, auto = false) {
   syncAgents();
   ui.sfx.buy();
   if (u.key) { ui.sfx.unlock(); ui.banner(u.name, u.desc(S)); }
-  else ui.toast(`${auto ? '🤖 Auto-Kauf: ' : ''}${u.name} gekauft (Stufe ${lvl + n})`, 'good');
+  else if (auto) autoToast(u, lvl, lvl + n);
+  else ui.toast(`${u.name} gekauft (Stufe ${lvl + n})`, 'good');
   ui.renderMenu(st);
   doSave();
   return true;
@@ -1338,15 +1451,16 @@ function movePlayer(dt) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
   if (keys.has('KeyA')) s -= 1;
   if (keys.has('KeyD')) s += 1;
+  if (stick.f || stick.s) { f += stick.f; s += stick.s; } // Touch-Joystick (analog)
   if (keys.has('ArrowLeft')) player.yaw += dt * 2.2;
   if (keys.has('ArrowRight')) player.yaw -= dt * 2.2;
   const wants = (f || s) && !menuOpen;
-  const running = wants && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  const running = wants && (keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run);
   // Beschleunigen und Abbremsen statt sofortiger Geschwindigkeit: wirkt wie ein Körper mit Gewicht
   let wx = 0, wz = 0;
   if (wants) {
-    const speed = (running ? 7 : 4.5) * (S.walkMult || 1);
     const len = Math.hypot(f, s);
+    const speed = (running ? 7 : 4.5) * (S.walkMult || 1) * Math.min(1, len); // Joystick halb ausgelenkt = langsamer
     const ys = Math.sin(player.yaw), yc = Math.cos(player.yaw);
     wx = ((-ys * f + yc * s) / len) * speed;
     wz = ((-yc * f - ys * s) / len) * speed;
@@ -1400,10 +1514,25 @@ ray.far = 3.4;
 const center = new THREE.Vector2(0, 0);
 let target = null;
 
+const CAT_NAME = 'Arti';
+const camDir = new THREE.Vector3();
 function look() {
   ray.setFromCamera(center, camera);
   const hit = ray.intersectObjects(hitList, false)[0];
   target = hit ? hit.object.userData : null;
+  // Arti ist klein und läuft herum: Steht sie nah genug und ungefähr vor dir, zählt sie als Ziel, auch wenn
+  // das Fadenkreuz knapp danebenliegt (wichtig am Handy, wo genaues Zielen schwer ist)
+  if (amb.cat && (!target || target.kind !== 'cat')) {
+    const c = amb.cat.position;
+    const dx = c.x - camera.position.x, dz = c.z - camera.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 2.4 && d > 0.15 && (!hit || hit.distance > d + 0.3)) {
+      camera.getWorldDirection(camDir);
+      const fl = Math.hypot(camDir.x, camDir.z);
+      // nur wenn man nicht über sie hinweg nach oben schaut und sie im Blickfeld (±28°) liegt
+      if (fl > 0.01 && camDir.y < 0.25 && (dx * camDir.x + dz * camDir.z) / (d * fl) > 0.88) target = amb.catHit.userData;
+    }
+  }
   return target;
 }
 
@@ -1493,7 +1622,7 @@ function promptFor(t) {
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
     case 'cat':
-      return amb.catState === 'sleep' ? 'Ladenkatze (schläft) · Klick: streicheln' : 'Ladenkatze · Klick: streicheln';
+      return amb.catState === 'sleep' ? `${CAT_NAME}, die Ladenkatze (schläft) · Klick: streicheln` : amb.catState === 'pet' ? `${CAT_NAME} schnurrt … · Klick: weiter streicheln` : `${CAT_NAME}, die Ladenkatze · Klick: streicheln`;
     case 'door':
       if (st.reached > FLOOR || FLOOR > 0) return 'Klick: Treppenhaus – Etage wählen';
       return `Treppe zum ${nextName()} – öffnet bei ${sharePct()} (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere())))} Packs fehlen)`;
@@ -1689,6 +1818,7 @@ function interact(fromHold = false) {
       if (fromHold) return false;
       if (amb.petCat()) ui.sfx.meow();
       ui.sfx.purr();
+      ui.floatText(`${CAT_NAME} ❤`, window.innerWidth / 2, window.innerHeight / 2 - 44, 'pack');
       for (let i = 0; i < 3; i++) setTimeout(() => ui.floatText('❤', window.innerWidth / 2 + (Math.random() - 0.5) * 60, window.innerHeight / 2 - 30 - i * 14, 'pack'), i * 180);
       return false;
     case 'door':
@@ -1759,6 +1889,7 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
   audio.shred(n, byPlayer ? 1 : 0.55);
   ui.sfx.coin();
   world.chute.open = 1;
+  if (amb) amb.tubeCards(n);
   const [x, y] = screenOf(world.chute.group, 3.2);
   ui.floatText(`+${fmtMoney(v)}`, x + (byPlayer ? 0 : (Math.random() - 0.5) * 60), y, 'money');
   if (viaPipe) { burst(world.chute.mouth, 6, 0xffe066, 1.5, true); return; }
@@ -1791,7 +1922,7 @@ function bigMoment(tier) {
 }
 
 /** `n` Packs fertig geöffnet. Spieler-Karten (table = null) gehen in die Kartentasche, NPC-Karten in die Tisch-Ablage. */
-function finishOpen(table, n = 1, packSet = null) {
+function finishOpen(table, n = 1, packSet = null, sample = 120) {
   const byPlayer = !table;
   // Set des Packs: aus der Hand bekannt (Regal, von dem es kam), bei Öffnern am Tisch zufällig eins der Etage
   const withSet = (o) => (packSet != null && FLOOR_SETS.includes(packSet) ? { ...o, packSet } : o);
@@ -1802,7 +1933,7 @@ function finishOpen(table, n = 1, packSet = null) {
   if (n > 200) packs += Math.round(n * (S.bonusPack || 0));
   else for (let i = 0; i < n; i++) if (S.bonusPack && Math.random() < S.bonusPack) packs++;
   // Sehr viele Packs auf einmal (mechanische Hand, höhere Etagen): 120 Packs echt öffnen und hochrechnen
-  const SAMPLE = 120;
+  const SAMPLE = sample;
   const scale = packs > SAMPLE ? packs / SAMPLE : 1;
   let pityHit = false;
   const opened = [];
@@ -2263,7 +2394,7 @@ function think(a, dt) {
       if (!own) { if (atHome(a)) a.wait = 1; return; }
       if (a.working) {
         a.work -= dt * S.npcSpeed * S.openerSpeed;
-        if (a.work <= 0) { a.working = false; finishOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) { ui.sfx.ripAt(own); if (gate('wrap' + own.id, 0.6)) dropWrapper(own.x + (Math.random() - 0.5) * 2.4, own.z + (Math.random() - 0.5) * 2.4); } }
+        if (a.work <= 0) { a.working = false; queueOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) { ui.sfx.ripAt(own); if (gate('wrap' + own.id, 0.6)) dropWrapper(own.x + (Math.random() - 0.5) * 2.4, own.z + (Math.random() - 0.5) * 2.4); } }
         return;
       }
       if (!atHome(a)) return;
@@ -2295,7 +2426,32 @@ function think(a, dt) {
   }
 }
 
+// Helfer-Öffnungen: Ein Öffner reißt im Spätspiel Dutzende Packs auf einmal auf (bis zu 120 echt gezogen, je 16 Karten).
+// Wenn mehrere im selben Bild fertig werden, kostete das bis zu 30 ms am Stück. Darum kommen sie in eine Warteschlange,
+// die jedes Bild nur ein paar Millisekunden abarbeitet. Bei Rückstand (oder beim Aufholen) wird alles abgearbeitet.
+const openQueue = [];
+function queueOpen(table, n) {
+  if (quiet) { finishOpen(table, n); return; }
+  // Große Arbeitsgänge in Häppchen von etwa 20 echt gezogenen Packs teilen (zusammen höchstens 120 wie bisher)
+  const parts = Math.max(1, Math.ceil(Math.min(n, 120) / 20));
+  const sample = Math.ceil(Math.min(n, 120) / parts);
+  for (let i = 0; i < parts; i++) {
+    const k = Math.floor(n / parts) + (i < n % parts ? 1 : 0);
+    if (k > 0) openQueue.push({ table, n: k, sample });
+  }
+}
+function drainOpens(budgetMs = 3) {
+  const t0 = performance.now();
+  while (openQueue.length && (budgetMs === Infinity || openQueue.length > 200 || performance.now() - t0 < budgetMs)) {
+    const { table, n, sample } = openQueue.shift();
+    // Station inzwischen abgebaut: Packs zurück an eine andere Station bzw. ins Regal
+    if (!st.stations.includes(table)) { const t = st.stations.find((x) => x.type === 'table'); if (t) t.queue += n; else st.shelves[0] += n; continue; }
+    finishOpen(table, n, null, sample);
+  }
+}
+
 function updateAgents(dt) {
+  nav.frameBudget(1); // höchstens ein großes Wegfeld pro Bild neu rechnen
   for (const a of agents) {
     const moving = step(a, dt);
     if (!moving) think(a, dt);
@@ -2305,7 +2461,11 @@ function updateAgents(dt) {
 
 /** Beim Speichern: was Helfer in der Hand halten, zurück an die Stationen. */
 function snapshot() {
-  const copy = JSON.parse(JSON.stringify(st));
+  drainOpens(Infinity);
+  // Nur kopieren, was unten verändert wird. Inventar, Album und Statistik (im Spätspiel Hunderte KB) bleiben geteilt:
+  // eine tiefe Kopie davon kostete bei jedem Speichern spürbar Zeit.
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const copy = { ...st, stations: clone(st.stations), floorShelves: clone(st.floorShelves), pocket: { ...st.pocket }, hands: { ...st.hands }, inProgress: clone(st.inProgress) };
   copy.shelves = copy.floorShelves[FLOOR];
   for (const a of agents) releaseWork(a, copy);
   belts.releaseInto(copy);
@@ -2322,7 +2482,17 @@ function snapshot() {
   copy.inProgress = [];
   return copy;
 }
-function doSave() { save(snapshot()); }
+/** Sofort speichern (Seite wird verlassen, Tab im Hintergrund, Etagenwechsel). */
+function saveNow() { saveQueued = false; save(snapshot()); }
+// Speichern kostet im Spätspiel einige Millisekunden (Spielstand mit Inventar und Album). Nach Käufen, Erfolgen usw.
+// wird darum in der nächsten ruhigen Lücke zwischen zwei Bildern gespeichert, mehrere Anlässe ergeben ein Speichern.
+let saveQueued = false;
+const whenIdle = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 1500 }) : (fn) => setTimeout(fn, 0);
+function doSave() {
+  if (saveQueued) return;
+  saveQueued = true;
+  whenIdle(() => { if (saveQueued && !resetting) saveNow(); });
+}
 
 // ---------- Entfernen im Bau-Modus ----------
 /** Entfernte Deko ausblenden (Kollision und Hitboxen fallen in layoutChanged weg). */
@@ -2347,6 +2517,7 @@ function removeDecor(id) {
 
 /** Station abbauen: kommt ins Lager, Inhalt geht zurück (Packs ins Regal, Karten in die Kartentasche). */
 function removeStation(s) {
+  drainOpens(Infinity);
   // Bänder an dieser Station abbauen (Geld zurück)
   for (const b of [...(st.belts || [])]) if (b.from.sid === s.id || b.to.sid === s.id) belts.remove(b.id, true);
   for (const a of agents) if (st.crew[a.kind][a.slot] === s.id) { releaseWork(a); a.phase = 'idle'; a.wait = 0; }
@@ -2448,6 +2619,7 @@ function simulate(dt) {
   if (S.autoOpen && st.hands.kind === 'packs' && !st.inProgress.some((e) => e.mech)) ripInHand(true);
   if (pipeTimer > 0) pipeTimer -= dt;
   updateAgents(dt);
+  drainOpens(quiet ? Infinity : 3);
   belts.tick(dt, S);
   cleanLowerFloors(dt);
   floorCheck -= dt;
@@ -2464,7 +2636,12 @@ let floorCheck = 0;
 /** Taschenlampe und Lastenaufzug: neu rechnen, sobald eine Etage leer wird oder der Aufzug die nächsten Grenzen bringt. */
 function stairsCheck() {
   const lead = capReach() > st.reached;
-  if (emptyFloors() === emptyNow && lead === leadNow) return;
+  const step = progStep(floorDone(st, st.reached));
+  // Meldung für neue Stufen getrennt merken: recompute() (z. B. nach jedem Kauf) übernimmt die Stufe sonst schon vorher
+  const newStep = step > progShown && progShown >= 0 && !lead;
+  if (step !== progShown) progShown = step;
+  if (newStep && !quiet) ui.toast(`🔓 ${FLOORS[st.reached].name} zu ${step * 9} % leer: neue Upgrade-Stufen im Menü [U]`, 'good');
+  if (emptyFloors() === emptyNow && lead === leadNow && step === progNow) return;
   const newEmpty = emptyFloors() > emptyNow && emptyNow >= 0, newLead = lead && !leadNow;
   recompute();
   ui.refreshMenu();
@@ -2512,7 +2689,7 @@ function travel(f) {
   if (f === FLOOR || f > st.reached) return;
   st.floor = f;
   const json = serialize(snapshot());
-  try { localStorage.setItem('packrush-demo-v1', json); } catch (e) { /* egal */ }
+  try { localStorage.setItem(SAVE_KEY, json); } catch (e) { /* egal */ }
   resetting = true;
   toggleMenu(false);
   document.getElementById('travel-text').textContent = f > FLOOR ? `Treppe hoch in den ${FLOORS[f].name} …` : `Treppe runter ins ${floorLabel(f)} …`;
@@ -2524,12 +2701,16 @@ function travel(f) {
 function restartSame() {
   if (resetting) return;
   const json = serialize(snapshot());
-  try { localStorage.setItem('packrush-demo-v1', json); } catch (e) { /* egal */ }
+  try { localStorage.setItem(SAVE_KEY, json); } catch (e) { /* egal */ }
   resetting = true;
   travelTo(json);
 }
-// Bilder der Deckbibliothek erreichbar? Sonst mit den eigenen Motiven weiterspielen.
-probeCardImages(restartSame);
+// Scryfall-Bilder erreichbar? Sonst eigene Motive, bis die Verbindung wieder da ist (ohne Neustart, cards.js)
+onImageMode((own) => {
+  redrawPacks(); refreshPackAtlases();
+  if (!quiet) ui.toast(own ? 'Kartenbilder (Scryfall) gerade nicht erreichbar: eigene Motive, bis die Verbindung wieder steht' : 'Kartenbilder von Scryfall sind wieder da', own ? 'warn' : 'good', 5000);
+});
+probeCardImages();
 
 // ---------- Booster-Sorten (boosters.js) ----------
 /** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Sets und Qualitätsstufen. */
@@ -2541,10 +2722,16 @@ function boosterInfo() {
       if (code === 'alle') return { id: code, name: 'Gemischt', sub: 'jedes Regal sein Set', hex: '#c9b6ff' };
       const m = MSETS.find((x) => x.code === code);
       const p = setAlbumProgress(st, m.i);
-      return { id: code, name: m.name, sub: `${m.year} · ${p.have}/${p.total} im Album`, hex: setHex(code), done: p.done };
+      // Deckbau-Modus: Sets anderer Etagen mit Etage und Hinweis, ab wann ihr Album-Bonus zählt
+      const away = m.floor !== FLOOR ? ` · ${FLOORS[m.floor].short}${bonusCounts(st, m.floor) ? '' : ' · 🔒 Bonus erst dort'}` : '';
+      return { id: code, name: m.name, sub: `${m.year} · ${p.have}/${p.total} im Album${away}`, hex: setHex(code), done: p.done };
     }),
     grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: GRADES[g.id].name })),
     opened: st.stats.opened || 0,
+    total: MSETS.length, deck: isDeckMode(),
+    years: floorSetsLabel(FLOOR).replace(/^\d+ Magic-Sets /, ''),
+    later: isDeckMode() ? `Deckbau-Modus: Hier lassen sich alle ${MSETS.length} Sets öffnen. Album- und Set-Bonus eines Sets zählen erst, wenn du seine Etage erreicht hast (🔒). „Gemischt“ bleibt der Mix dieser Etage.`
+      : FLOOR < LAST_FLOOR ? `Neuere Sets bis ${MSETS[MSETS.length - 1].year} warten auf den Etagen darüber (${FLOORS.slice(FLOOR + 1).map((fl, k) => `${fl.name}: ${floorSetsLabel(FLOOR + 1 + k).replace(/^\d+ Magic-Sets /, '')}`).join(', ')}).` : 'Hier oben stehen die neuesten Sets.',
   };
 }
 // Artwork der Packungen kommt nach und nach von Scryfall: gesammelt neu zeichnen und die Regal-Atlanten nachziehen
@@ -2557,7 +2744,9 @@ onPackArt(() => {
 function applyPackLook() {
   const sel = boosterOf(st, FLOOR);
   const si = sel.set === 'alle' ? null : FLOOR_SETS.findIndex((i) => MSETS[i].code === sel.set);
-  const changed = setPackLook({ grade: sel.grade, set: si != null && si >= 0 ? si : null });
+  // Deckbau-Modus: Set einer anderen Etage
+  const mi = sel.set !== 'alle' && si < 0 ? MSETS.findIndex((m) => m.code === sel.set) : -1;
+  const changed = setPackLook({ grade: sel.grade, set: si != null && si >= 0 ? si : null, mset: mi >= 0 ? mi : null });
   if (changed) refreshPackAtlases();
 }
 function setBooster(sel) {
@@ -2583,7 +2772,7 @@ function floorSetsLabel(f) {
 /** Übersicht für den Reiter „Stockwerke“. */
 function floorInfo() {
   return FLOORS.map((fl, f) => ({
-    f, name: fl.name, booster: floorSetsLabel(f), packs: fl.packs, value: fl.value,
+    f, name: fl.name, booster: floorSetsLabel(f), sets: setsOfFloor(f).map((i) => MSETS[i].name.replace(/[<>&"]/g, '')).join(' · '), packs: fl.packs, value: fl.value,
     open: f <= st.reached, here: f === FLOOR,
     left: f <= st.reached ? (f === FLOOR ? leftHere : floorLeft(st, f)) : fl.packs,
   })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won, lead: leadNow ? floorLabel(st.reached + 1) : '' }]);
@@ -2609,17 +2798,22 @@ function touchGrass() {
   ui.showWin({ opened: st.stats.opened, earned: st.stats.earned, ach: achDone(st), achAll: ACHIEVEMENTS.length }, () => { menuOpen = false; if (started) requestLock(true); });
 }
 
-let labelTimer = 0;
+// Schilder neu malen kostet (Canvas zeichnen + Textur hochladen). Früher alle zusammen alle 0,4 s: bei voller
+// Automatisierung Dutzende Texturen im selben Bild, ein spürbarer Ruckler. Jetzt reihum: jedes Bild ein Teil der Stationen,
+// jede Station kommt etwa alle 0,4 s dran.
+const LABEL_SLOTS = 24;
+let labelPhase = 0;
 function updateWorldVisuals(dt) {
   world.shelves.forEach((s, i) => setShelfCount(s, st.shelves[i]));
   belts.update(dt, S);
   const t = performance.now() / 1000;
-  labelTimer -= dt;
-  const labels = labelTimer <= 0;
-  if (labels) labelTimer = 0.4; // Schilder neu malen kostet (Canvas + Textur hochladen), 2,5-mal pro Sekunde reicht
+  labelPhase = (labelPhase + 1) % LABEL_SLOTS;
+  let si = 0;
   for (const s of st.stations) {
     const v = views.get(s.id);
+    const turn = si++ % LABEL_SLOTS === labelPhase;
     if (!v) continue;
+    const labels = turn || v.label.text == null; // neue Station: Schilder sofort beschriften
     if (s.type === 'collector') {
       const f = Math.min(1, s.queue / 600);
       v.fill.visible = s.queue > 0;
@@ -2659,7 +2853,7 @@ function updateWorldVisuals(dt) {
   ch.glow.emissiveIntensity = glow;
   ch.light.intensity = 3 + ch.open * 10;
   world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
-  if (labels) {
+  if (labelPhase === LABEL_SLOTS - 1) {
     ch.label.set(['SCHACHT', `Wert ×${S.valueMult.toFixed(2).replace('.', ',')}`]);
     world.door.label.set(st.reached > FLOOR || FLOOR > 0 ? 'Treppenhaus' : `${nextName()} 🔒 ${sharePct()}`);
     world.counterSign.set(leftHere, `${fmtInt(leftHere)} Packs übrig`);
@@ -2679,12 +2873,35 @@ quiet = false;
 for (const a of agents) { const h = homeOf(a); a.path = []; a.goalFn = null; a.fig.position.set(h.x, 0, h.z); }
 world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
 delete st.t;
+showSlots();
 if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
 
+// ---------- Shader vorab übersetzen ----------
+// three.js übersetzt den Shader eines Materials erst, wenn es zum ersten Mal sichtbar ist. Unter Windows (ANGLE/Direct3D)
+// dauert das pro Shader spürbar lange: Der erste Grading-Tisch, der erste Roboter, der Bau-Modus oder ein ausgeblendetes
+// Teil, das plötzlich auftaucht, ließ das Spiel kurz hängen. Darum einmal beim Laden alles übersetzen, auch Unsichtbares,
+// und dazu je ein Muster jeder Station und jedes Helfers. Mit compileAsync übersetzt der Grafiktreiber im Hintergrund.
+function prewarmShaders() {
+  const tmp = new THREE.Group();
+  tmp.position.set(player.pos.x, -40, player.pos.z);
+  for (const type of ['table', 'collector', 'grading']) tmp.add(createStationMesh(type).group);
+  tmp.add(makeRobot(), makePerson());
+  scene.add(tmp);
+  const hidden = [];
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  let p = null;
+  try { p = renderer.compileAsync ? renderer.compileAsync(scene, camera) : (renderer.compile(scene, camera), null); } catch (e) { /* egal */ }
+  for (const o of hidden) o.visible = false;
+  scene.remove(tmp);
+  if (p && p.catch) p.catch(() => {});
+}
+prewarmShaders();
+
 // Kein Offline-Ertrag (Marius): im Hintergrund oder geschlossen ruht der Laden
-document.addEventListener('visibilitychange', () => { if (document.hidden) doSave(); });
-window.addEventListener('beforeunload', () => { if (!resetting) doSave(); });
-setInterval(() => { if (!resetting) doSave(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+window.addEventListener('beforeunload', () => { if (!resetting) saveNow(); });
+// Regelmäßig speichern, aber in einer ruhigen Lücke zwischen zwei Bildern (Speichern kostet im Spätspiel einige Millisekunden)
+setInterval(() => { if (!resetting) doSave(); }, 8000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${floorSetsLabel(FLOOR)} · ${fmtInt(leftHere)} Packs`, 'good');
 
 // ---------- Grafik automatisch anpassen ----------
@@ -2746,7 +2963,7 @@ function frame(now) {
       ui.setPrompt(promptFor(t));
       document.getElementById('crosshair').classList.toggle('on', !!t);
       // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
-      const holding = (mouseDown && (locked || dragMode)) || S.autoHold;
+      const holding = (mouseDown && (locked || dragMode || TOUCH)) || S.autoHold;
       const repeatable = !!t && ['shelf', 'grading'].includes(t.kind);
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {
@@ -2790,4 +3007,6 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
-window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+/*#cheats*/
+window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave: saveNow, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+/*#/cheats*/

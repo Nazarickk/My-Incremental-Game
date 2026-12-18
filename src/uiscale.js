@@ -9,7 +9,14 @@
 export const UI_MIN = 0.7;
 export const UI_MAX = 2;
 
+// Touch-Geräte (Handy, Tablet, siehe src/touch.js): Finger brauchen größere Ziele als die Maus, und Tablets
+// hält man näher als einen Monitor. Deshalb dort eine eigene Kurve: 1 bei ca. 1000 × 640 (kleines Tablet quer),
+// größere Tablets bis 1,4, Handys bis UI_MIN. Gerechnet mit kurzer und langer Seite, damit hochkant gleich groß wie quer.
+let touchMode = false;
+export function setTouchScale(on) { touchMode = on; last = ''; applyUiScale(); }
+
 export function uiScale(w, h) {
+  if (touchMode) return Math.max(UI_MIN, Math.min(1.4, Math.max(w, h) / 1000, Math.min(w, h) / 640));
   const fit = Math.min(w / 1440, h / 860);
   if (fit < 1) return Math.max(UI_MIN, fit);
   return Math.min(UI_MAX, Math.max(1, Math.min(w / 1920, h / 1080)));

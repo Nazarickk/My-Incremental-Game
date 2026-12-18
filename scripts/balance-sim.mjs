@@ -350,7 +350,7 @@ function maybePrestige() {
   const s = SH.startLevels(g.levels, g.perm, g.reached, capOf);
   g.levels = s.levels; g.money = s.money;
   g.shifts.push([g.t, gain, g.perm.xp]);
-  log(`SCHICHTENDE #${g.perm.shifts}: +${gain} XP (gesamt ${g.perm.xp}, Bonus ×${(1 + 0.02 * g.perm.xp).toFixed(1)}), Perks ${JSON.stringify(g.perm.levels)}`);
+  log(`SCHICHTENDE #${g.perm.shifts}: +${gain} XP (gesamt ${g.perm.xp}, Bonus ×${(1 + SH.XP_BONUS * g.perm.xp).toFixed(1)}), Perks ${JSON.stringify(g.perm.levels)}`);
 }
 
 // ---------- Hauptschleife ----------

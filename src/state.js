@@ -124,7 +124,7 @@ function makeCard(r, s, foil = false, set = packSetOf(s)) {
   if (r !== 'S') {
     r = def.r; // Platz ist zur nächsten vorhandenen Seltenheit gesprungen
     // Normale Zufallschance je Karte: statt der normalen Fassung ein Sonderdruck derselben Karte
-    if (def.sp.length > 1 && Math.random() < VARIANT_CHANCE * Math.sqrt((s.special || BASE_SPECIAL) / BASE_SPECIAL)) {
+    if (def.sp.length > 1 && Math.random() < variantChance(s)) {
       r = 'S'; k = 1 + ((Math.random() * (def.sp.length - 1)) | 0);
     }
   }
@@ -143,8 +143,12 @@ function makeCard(r, s, foil = false, set = packSetOf(s)) {
 
 /** Chance je Karte, dass statt der normalen Fassung ein Sonderdruck derselben Karte kommt (Borderless, Showcase …),
  *  sofern es einen gibt. Glücks-Upgrades für Special Arts heben sie etwas an. */
-export const VARIANT_CHANCE = 1 / 8;
+export const VARIANT_CHANCE = 1 / 10;
 const BASE_SPECIAL = 1 / 500;
+/** Höchstens doppelte Grundchance (1 zu 5), auch wenn alle Glücks-Boni zusammenkommen. */
+const VARIANT_MAX = 2;
+/** Sonderdruck-Chance je Karte: Glücks-Upgrades heben sie nur leicht an (vierte Wurzel ihres Faktors, gedeckelt). */
+export const variantChance = (s) => VARIANT_CHANCE * Math.min(VARIANT_MAX, ((s.special || BASE_SPECIAL) / BASE_SPECIAL) ** 0.25);
 /** Grundchance je Uncommon-Platz auf einen zusätzlichen Treffer (Rare oder Mythic). */
 export const BONUS_HIT = 0.02;
 

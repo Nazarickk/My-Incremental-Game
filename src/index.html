@@ -289,6 +289,9 @@
   #auto-buy { font: inherit; font-weight: 800; font-size: 14px; padding: 3px 9px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; cursor: pointer; line-height: 1.15; text-align: left; }
   #auto-buy.on { background: var(--mint); }
   #auto-buy small { display: block; font-size: 11px; font-weight: 700; opacity: .75; }
+  #menu-opts { display: flex; flex-direction: column; gap: 4px; }
+  #hype-toggle { font: inherit; font-weight: 800; font-size: 13px; padding: 2px 9px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; cursor: pointer; text-align: left; }
+  #hype-toggle.on { background: var(--mint); }
   .up { position: relative; }
   .up.key { background: linear-gradient(135deg, #fff6d6, #ffe0f5); border-width: 4px; }
   .up.key.can { background: linear-gradient(135deg, #fff2a8, #ffc8ec); box-shadow: 0 0 0 3px #ffd84a; }
@@ -472,7 +475,7 @@
 <div id="pause" class="overlay"><div class="panel">Pause – klicken zum Weiterspielen</div></div>
 <div id="menu" class="overlay">
   <div class="panel">
-    <header><h2>Upgrades</h2><div id="buy-amount"></div><button id="auto-buy" title="Einstellung: kauft laufend die günstigste bezahlbare Upgrade-Stufe aus allen Reitern (ohne Einrichtung)"></button><div id="menu-money"></div></header>
+    <header><h2>Upgrades</h2><div id="buy-amount"></div><div id="menu-opts"><button id="auto-buy" title="Einstellung: kauft laufend die günstigste bezahlbare Upgrade-Stufe aus allen Reitern (ohne Einrichtung)"></button><button id="hype-toggle" title="Einstellung: Highlight-Enthüllung beim Booster-Öffnen (Karten-Fächer, große Treffer-Anzeige, Serie, Kamera-Effekte) an oder aus. Aus: gute Treffer kommen nur noch als kurze Meldung."></button></div><div id="menu-money"></div></header>
     <div id="tabs"></div>
     <div id="upgrades"></div>
     <footer><button id="menu-reset">Spielstand zurücksetzen</button><span><button id="menu-ach">🏅 Erfolge (J)</button> <button id="menu-shift">🌙 Schichtende (P)</button></span><button id="menu-close">Weiter (U)</button></footer>

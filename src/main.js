@@ -1323,6 +1323,7 @@ ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   crew: () => crewInfo(),
   assign: (kind, slot, sid) => { assign(kind, slot, sid); ui.renderMenu(st); },
   setAutoBuy: (on) => setAutoBuy(on),
+  setHype: (on) => setHype(on),
   cheapest: () => cheapestUpgrade(),
 });
 
@@ -1444,6 +1445,13 @@ function setAutoBuy(on) {
   st.autoBuy = on;
   autoTimer = 0;
   ui.toast(on ? '🤖 Auto-Kauf an: das günstigste Upgrade wird automatisch gekauft' : 'Auto-Kauf aus', on ? 'good' : '');
+  ui.renderMenu(st);
+  doSave();
+}
+/** Einstellung „Highlights beim Öffnen“ (im Menükopf unter Auto-Kauf). Aus: keine Enthüllung, nur eine kurze Meldung. */
+function setHype(on) {
+  st.noHype = !on;
+  ui.toast(on ? '✨ Highlights beim Öffnen an' : 'Highlights beim Öffnen aus: gute Treffer nur noch als kurze Meldung', on ? 'good' : '');
   ui.renderMenu(st);
   doSave();
 }
@@ -2078,25 +2086,32 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
     const now = performance.now();
     comboN = now - comboAt < 2500 ? comboN + n : n;
     comboAt = now;
-    hype.combo(comboN);
     achEvent(st, 'combo', comboN, 'max');
     const top = shown.reduce((a, b) => (b.v > a.v ? b : a));
     const record = st.stats.opened > 20 && top.v > (st.stats.bestPull || 0) && (top.r === 'M' || top.r === 'S');
     if (top.v > (st.stats.bestPull || 0)) st.stats.bestPull = top.v;
-    const fast = S.openTime < 0.35 || n > 1 || comboN >= 15;
-    hype.reveal(shown, {
-      fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
-      onBig: (tier) => bigMoment(tier),
-    });
-    hype.pity(st.dry || 0, pityAt(), st.stats.opened > 3);
     const msgs = pityHit ? ['Glücksdruck entladen: Mythic garantiert!'] : [];
     let good = pityHit;
+    if (st.noHype) {
+      // Highlights aus (Einstellung): kein Karten-Fächer, keine Treffer-Anzeige, keine Serie, keine Kamera-Effekte.
+      // Ein guter Treffer (ab Stufe 2) erscheint nur als Zeile in der Meldung.
+      const t = hype.tierOf(shown, S);
+      if (t >= 2) { msgs.push(`${hype.TIERS[t].name.replace('!', '')}: ${cardName(top)} · ${fmtMoney(top.v * S.valueMult)}${record ? ' · Rekord!' : ''}`); good = true; }
+    } else {
+      hype.combo(comboN);
+      const fast = S.openTime < 0.35 || n > 1 || comboN >= 15;
+      hype.reveal(shown, {
+        fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
+        onBig: (tier) => bigMoment(tier),
+      });
+    }
+    hype.pity(st.dry || 0, pityAt(), st.stats.opened > 3);
     if (extraHits) {
       const parts = [5, 4, 3, 2].filter((t) => extraHits[t]).map((t) => `${extraHits[t]}× ${hype.TIERS[t].name.replace('!', '')}`);
-      good = parts.length > 0;
-      msgs.push(`Andere ${opened.length - 1} Packs${scale > 1 ? ' (Stichprobe)' : ''}: ${good ? parts.join(', ') : 'nichts Besonderes'}`);
+      good = good || parts.length > 0;
+      msgs.push(`Andere ${opened.length - 1} Packs${scale > 1 ? ' (Stichprobe)' : ''}: ${parts.length ? parts.join(', ') : 'nichts Besonderes'}`);
     }
-    const other = [...fresh].filter((c) => !shown.includes(c));
+    const other = [...fresh].filter((c) => st.noHype || !shown.includes(c));
     if (other.length) msgs.push(`Neue Karte: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''} · ins Album über Inventar [I]`);
     if (msgs.length) ui.toast(msgs.join(' · '), good ? 'good' : '');
   } else if (diverted.length) { if (gate('diverted', 2)) ui.toast(`Helfer legen neue Karte beiseite: ${cardName(diverted.slice().sort((a, b) => b.v - a.v)[0])}${diverted.length > 1 ? ` (+${diverted.length - 1})` : ''} · Inventar [I]`); }

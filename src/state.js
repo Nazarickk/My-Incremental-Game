@@ -274,6 +274,7 @@ export function newState() {
     binder: {}, // Sammelalbum: Album-Platz → { foil, v } (selbst eingelegt)
     keepNew: true, // fürs Album fehlende Karten beim Einwerfen zurückhalten
     autoBuy: false, // Einstellung „Auto-Kauf“: günstigstes Upgrade automatisch kaufen (main.js)
+    noHype: false, // Einstellung „Highlights beim Öffnen“ aus: keine Enthüllungs-Animation, nur kurze Meldung (main.js)
     removed: [], // im Bau-Modus entfernte Deko (IDs aus layout.js)
     scrapped: {}, // Etage -> Nummern verschrotteter (leerer) Regale; bleibt auch beim Schichtende
     belts: [], // Förderbänder { id, from, to, cells, cost } (belts.js)

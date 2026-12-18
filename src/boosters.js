@@ -10,8 +10,8 @@ import { FLOORS } from './floors.js';
 import { MSETS, setsOfFloor } from './mtgsets.js';
 import { isDeckMode } from './mode.js';
 
-/** Set-Wahl einer Etage: 'alle' oder ein Set-Code der Etage (Deckbau-Modus: jedes Set; „alle“ bleibt der Mix der Etage). */
-export const boosterSets = (f) => ['alle', ...(isDeckMode() ? [...setsOfFloor(f), ...MSETS.map((m) => m.i).filter((i) => MSETS[i].floor !== f)] : setsOfFloor(f)).map((i) => MSETS[i].code)];
+/** Set-Wahl einer Etage: 'alle' oder ein Set-Code der Etage. Deckbau-Spielstand: keine Wahl, jedes Set hat eigene Regale. */
+export const boosterSets = (f) => (isDeckMode() ? ['alle'] : ['alle', ...setsOfFloor(f).map((i) => MSETS[i].code)]);
 /** Farbton eines Sets für Knöpfe (nach seiner Hauptfarbe). */
 const COL_HEX = { licht: '#f3ecd2', flut: '#5b9dff', schatten: '#8a7a99', glut: '#e8573a', hain: '#3fae5a' };
 export const setHex = (code) => {

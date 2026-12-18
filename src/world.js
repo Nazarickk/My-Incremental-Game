@@ -220,7 +220,7 @@ function shelfDetails(g, idx, W, D, H) {
 }
 
 /** Plakat-Atlas: je Set ein Werbeplakat mit der Pack-Vorderseite (neu gezeichnet, wenn sich die Booster-Sorte ändert). */
-const POSTER_W = 256, POSTER_H = 384, POSTER_COLS = 5;
+const POSTER_W = 256, POSTER_H = 384, POSTER_COLS = Math.max(5, Math.ceil(Math.sqrt(SETS.length * 1.5)));
 function drawPosters(c) {
   const rows = Math.ceil(SETS.length / POSTER_COLS);
   c.width = POSTER_W * POSTER_COLS; c.height = POSTER_H * rows;
@@ -302,7 +302,8 @@ const SHELF_D = 0.6;
 const STACK_BACK = SHELF_D / 2 - 0.06 - (ROWS - 1) * STACK_STEP - PACK_D / 2;
 const STACK_CELL = 6;
 const ROW_W = (COLS - 1) * 0.118 + PACK_W; // Breite einer Regalebene voller Packs
-const ATLAS_COLS = 6, ATLAS_TILE = 256;
+// Deckbau-Spielstand: alle 52 Sets auf der Etage, dann mehr Spalten, damit der Atlas nicht zu hoch wird (Grenze 4096 px)
+const ATLAS_COLS = Math.max(6, Math.ceil(Math.sqrt(SETS.length * VARIANTS))), ATLAS_TILE = 256;
 let STACK_MESHES = null;
 let STACK_MATS = null;
 

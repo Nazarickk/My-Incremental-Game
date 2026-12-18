@@ -367,7 +367,7 @@ function renderBoosters() {
     btn.onclick = () => hooks.setBooster({ set: c.id });
     sets.querySelector('.opts').appendChild(btn);
   }
-  list.appendChild(sets);
+  if (b.sets.length > 1) list.appendChild(sets); // Deckbau-Spielstand: keine Set-Wahl, jedes Set hat eigene Regale
   for (const g of b.grades) {
     const on = g.id === b.sel.grade;
     const el = document.createElement('div');

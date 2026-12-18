@@ -173,6 +173,9 @@ export function openPack(s) {
   // Bonus-Treffer: jeder Uncommon-Platz kann selten zur Rare/Mythic werden, so gibt es auch mal Packs mit mehreren Treffern
   for (let i = 10; i < 13; i++) if (Math.random() < (s.bonusHit ?? BONUS_HIT)) cards[i] = mk(rm());
   if (Math.random() < s.special && SET_POOLS[set].S.ids.length) cards[(Math.random() * 9) | 0] = mk('S');
+  // Land-Platz: ein echtes Standardland des Sets (schaltet sein Design für den Deckbau frei, kein Geldwert)
+  const ls = MSETS[set] && MSETS[set].lands;
+  if (ls && ls.length) cards.land = ls[(Math.random() * ls.length) | 0];
   return cards;
 }
 

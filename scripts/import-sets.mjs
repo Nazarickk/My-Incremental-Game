@@ -91,6 +91,7 @@ const typeLine = (c) => [...(c.supertypes || []), ...(c.types || [])].join(' ');
 
 const seen = new Set(); // Kartennamen, die schon einem früheren Set gehören
 const sets = [];
+const basics = []; // je Set: Standardländer-Drucke [Name, Scryfall-ID, Sammlernummer] (Land-Platz im Booster, Designs im Deckbau)
 const cards = [];
 const report = [];
 for (const s of candidates) {
@@ -165,11 +166,22 @@ for (const s of candidates) {
   for (const c of mine) for (const k of c.cols) colCount[k] = (colCount[k] || 0) + 1;
   const topCols = Object.entries(colCount).sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const pM = eR + eM > 0 ? eM / (eR + eM) : 0;
+  // Standardländer des Sets mit allen Art-Varianten (auch Snow-Covered, Full Art), ohne Promos und Online-Drucke
+  const lands = [];
+  const lseen = new Set();
+  for (const c of data.cards) {
+    if (!(c.supertypes || []).includes('Basic') || (c.side && c.side !== 'a') || c.isOnlineOnly || c.isPromo || c.isFunny) continue;
+    if (!c.identifiers || !c.identifiers.scryfallId || lseen.has(c.identifiers.scryfallId)) continue;
+    lseen.add(c.identifiers.scryfallId);
+    lands.push([c.name, hex(c.identifiers.scryfallId), c.number || '']);
+  }
+  lands.sort((a, b) => a[0].localeCompare(b[0]) || (parseInt(a[2], 10) || 0) - (parseInt(b[2], 10) || 0));
+  basics.push(lands);
   sets.push([s.code, data.name, s.releaseDate, icon.vb, icon.d, Math.round(pM * 1000) / 1000, art, topCols.slice(0, 2), bname]);
   cards.push(...mine);
   const cnt = { C: 0, U: 0, R: 0, M: 0 };
   for (const c of mine) cnt[c.r]++;
-  report.push(`- ${s.code} ${data.name} (${s.releaseDate}, ${bname}-Booster): ${mine.length} Karten (C ${cnt.C}, U ${cnt.U}, R ${cnt.R}, M ${cnt.M}), Mythic-Anteil ${(pM * 100).toFixed(1)} %, Special Arts ${mine.filter((c) => c.alt).length}, Sonderdrucke ${mine.reduce((a, c) => a + c.variants.length, 0)}, Symbol ${icon.d.length ? 'ja' : 'nein'}`);
+  report.push(`- ${s.code} ${data.name} (${s.releaseDate}, ${bname}-Booster): ${mine.length} Karten (C ${cnt.C}, U ${cnt.U}, R ${cnt.R}, M ${cnt.M}), Mythic-Anteil ${(pM * 100).toFixed(1)} %, Special Arts ${mine.filter((c) => c.alt).length}, Standardländer ${lands.length}, Sonderdrucke ${mine.reduce((a, c) => a + c.variants.length, 0)}, Symbol ${icon.d.length ? 'ja' : 'nein'}`);
 }
 
 // ---------- Ausgabe ----------
@@ -191,6 +203,8 @@ out += 'export const MTG_SETS = [\n' + setsOut.map((s) => '  ' + q(s)).join(',\n
 out += 'export const MTG_TYPES = ' + q(types) + ';\n';
 out += '// MTG_CARDS: je Set ein Text, eine Zeile pro Karte: Name, Scryfall-ID (Base64), Seltenheit, Farben, Typ-Nummer, Gewicht (je 1000 Booster), EDHREC-Rang, Special-Art-ID, Farbidentität (W U B R G), Commander-Flags (c = darf Commander sein, b = in Commander gebannt), Sammlernummer, Sonderdrucke (Scryfall-ID:Sammlernummer:Art, mit Komma getrennt; Art b/s/e/f/x)\n';
 out += 'export const MTG_CARDS = [\n' + bySet.map((rows) => '  ' + q(rows.join('\n'))).join(',\n') + '\n];\n';
+out += '// MTG_BASICS: je Set die Standardländer-Drucke, eine Zeile pro Druck: Name, Scryfall-ID (Base64), Sammlernummer\n';
+out += 'export const MTG_BASICS = [\n' + basics.map((l) => '  ' + q(l.map(([n, sid, num]) => [n, b64(sid), num].join('\t')).join('\n'))).join(',\n') + '\n];\n';
 writeFileSync('src/mtgdata.js', out);
 
 const md = `# Importierte Magic-Sets\n\nErzeugt von \`scripts/import-sets.mjs\` am ${TODAY}. ${sets.length} Sets, ${cards.length} Karten, src/mtgdata.js ${(out.length / 1024).toFixed(0)} KB.\n\n${report.join('\n')}\n`;

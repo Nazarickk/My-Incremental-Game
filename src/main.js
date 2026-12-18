@@ -32,7 +32,7 @@ import { initUiScale } from './uiscale.js';
 import * as hype from './hype.js';
 import * as audio from './audio.js';
 import * as coll from './collection.js';
-import { probeCardImages, SET, CARDS, MSETS } from './cards.js';
+import { probeCardImages, onImageMode, SET, CARDS, MSETS } from './cards.js';
 import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
 import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
@@ -1472,10 +1472,25 @@ ray.far = 3.4;
 const center = new THREE.Vector2(0, 0);
 let target = null;
 
+const CAT_NAME = 'Arti';
+const camDir = new THREE.Vector3();
 function look() {
   ray.setFromCamera(center, camera);
   const hit = ray.intersectObjects(hitList, false)[0];
   target = hit ? hit.object.userData : null;
+  // Arti ist klein und läuft herum: Steht sie nah genug und ungefähr vor dir, zählt sie als Ziel, auch wenn
+  // das Fadenkreuz knapp danebenliegt (wichtig am Handy, wo genaues Zielen schwer ist)
+  if (amb.cat && (!target || target.kind !== 'cat')) {
+    const c = amb.cat.position;
+    const dx = c.x - camera.position.x, dz = c.z - camera.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 2.4 && d > 0.15 && (!hit || hit.distance > d + 0.3)) {
+      camera.getWorldDirection(camDir);
+      const fl = Math.hypot(camDir.x, camDir.z);
+      // nur wenn man nicht über sie hinweg nach oben schaut und sie im Blickfeld (±28°) liegt
+      if (fl > 0.01 && camDir.y < 0.25 && (dx * camDir.x + dz * camDir.z) / (d * fl) > 0.88) target = amb.catHit.userData;
+    }
+  }
   return target;
 }
 
@@ -1565,7 +1580,7 @@ function promptFor(t) {
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
     case 'cat':
-      return amb.catState === 'sleep' ? 'Ladenkatze (schläft) · Klick: streicheln' : 'Ladenkatze · Klick: streicheln';
+      return amb.catState === 'sleep' ? `${CAT_NAME}, die Ladenkatze (schläft) · Klick: streicheln` : amb.catState === 'pet' ? `${CAT_NAME} schnurrt … · Klick: weiter streicheln` : `${CAT_NAME}, die Ladenkatze · Klick: streicheln`;
     case 'door':
       if (st.reached > FLOOR || FLOOR > 0) return 'Klick: Treppenhaus – Etage wählen';
       return `Treppe zum ${nextName()} – öffnet bei ${sharePct()} (${fmtInt(Math.max(0, leftHere - (FLOOR_PACKS - neededHere())))} Packs fehlen)`;
@@ -1761,6 +1776,7 @@ function interact(fromHold = false) {
       if (fromHold) return false;
       if (amb.petCat()) ui.sfx.meow();
       ui.sfx.purr();
+      ui.floatText(`${CAT_NAME} ❤`, window.innerWidth / 2, window.innerHeight / 2 - 44, 'pack');
       for (let i = 0; i < 3; i++) setTimeout(() => ui.floatText('❤', window.innerWidth / 2 + (Math.random() - 0.5) * 60, window.innerHeight / 2 - 30 - i * 14, 'pack'), i * 180);
       return false;
     case 'door':
@@ -2646,8 +2662,12 @@ function restartSame() {
   resetting = true;
   travelTo(json);
 }
-// Bilder der Deckbibliothek erreichbar? Sonst mit den eigenen Motiven weiterspielen.
-probeCardImages(restartSame);
+// Scryfall-Bilder erreichbar? Sonst eigene Motive, bis die Verbindung wieder da ist (ohne Neustart, cards.js)
+onImageMode((own) => {
+  redrawPacks(); refreshPackAtlases();
+  if (!quiet) ui.toast(own ? 'Kartenbilder (Scryfall) gerade nicht erreichbar: eigene Motive, bis die Verbindung wieder steht' : 'Kartenbilder von Scryfall sind wieder da', own ? 'warn' : 'good', 5000);
+});
+probeCardImages();
 
 // ---------- Booster-Sorten (boosters.js) ----------
 /** Übersicht für den Reiter „Booster“: Wahl dieser Etage, Sets und Qualitätsstufen. */
@@ -2663,6 +2683,9 @@ function boosterInfo() {
     }),
     grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: GRADES[g.id].name })),
     opened: st.stats.opened || 0,
+    total: MSETS.length,
+    years: floorSetsLabel(FLOOR).replace(/^\d+ Magic-Sets /, ''),
+    later: FLOOR < LAST_FLOOR ? `Neuere Sets bis ${MSETS[MSETS.length - 1].year} warten auf den Etagen darüber (${FLOORS.slice(FLOOR + 1).map((fl, k) => `${fl.name}: ${floorSetsLabel(FLOOR + 1 + k).replace(/^\d+ Magic-Sets /, '')}`).join(', ')}).` : 'Hier oben stehen die neuesten Sets.',
   };
 }
 // Artwork der Packungen kommt nach und nach von Scryfall: gesammelt neu zeichnen und die Regal-Atlanten nachziehen
@@ -2701,7 +2724,7 @@ function floorSetsLabel(f) {
 /** Übersicht für den Reiter „Stockwerke“. */
 function floorInfo() {
   return FLOORS.map((fl, f) => ({
-    f, name: fl.name, booster: floorSetsLabel(f), packs: fl.packs, value: fl.value,
+    f, name: fl.name, booster: floorSetsLabel(f), sets: setsOfFloor(f).map((i) => MSETS[i].name.replace(/[<>&"]/g, '')).join(' · '), packs: fl.packs, value: fl.value,
     open: f <= st.reached, here: f === FLOOR,
     left: f <= st.reached ? (f === FLOOR ? leftHere : floorLeft(st, f)) : fl.packs,
   })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won, lead: leadNow ? floorLabel(st.reached + 1) : '' }]);

@@ -1,7 +1,8 @@
 // Oberfläche für Inventar [I] und Sammelalbum [K].
 // Logik (Einlegen, Zurückhalten, Bonus) liegt in inventory.js.
-import { CARDS, MSETS, RARITY_NAMES, COL_NAMES, OWN, CARDSET_KEY, cardEl, cardBackUrl } from './cards.js';
-import { FLOOR_SETS } from './mtgsets.js';
+import { CARDS, MSETS, RARITY_NAMES, COL_NAMES, OWN, CARDSET_KEY, cardEl, cardBackUrl, onImageMode } from './cards.js';
+import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
+import { FLOOR, FLOORS } from './floors.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
 import { inventoryList, bulkOf, albumWants, placeInAlbum, placeAllInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
@@ -86,7 +87,8 @@ export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sf
   getCtx = ctx; onPlaced = placed; onSwitch = switchTo; sfxRef = sfx;
   $('album-close').onclick = closeAlbum;
   const sw = $('album-set');
-  sw.textContent = OWN ? 'Bilder: eigene Motive · zu Kartenbildern wechseln' : 'Bilder: Scryfall · zu eigenen Motiven wechseln';
+  swLabel();
+  onImageMode(() => { swLabel(); if ($('album').classList.contains('show')) renderAlbum(); if ($('inventory').classList.contains('show')) renderInv(); });
   sw.title = 'Kartenbilder kommen von Scryfall und brauchen Internet. Ohne Netz zeigt jede Karte eines unserer eigenen Motive. Die Sammlung bleibt dieselbe.';
   sw.onclick = () => { // Bilder wechseln: Spiel mit gleichem Spielstand neu starten
     try { localStorage.setItem(CARDSET_KEY, OWN ? 'scryfall' : 'eigene'); } catch (e) { /* egal */ }
@@ -120,6 +122,11 @@ export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sf
   $('inv-keep').onchange = (e) => { getCtx().st.keepNew = e.target.checked; renderInv(); };
 }
 
+/** Beschriftung des Bilder-Knopfs (OWN kann sich ohne Neustart ändern, wenn Scryfall weg ist oder zurückkommt). */
+function swLabel() {
+  $('album-set').textContent = OWN ? 'Bilder: eigene Motive · zu Kartenbildern wechseln' : 'Bilder: Scryfall · zu eigenen Motiven wechseln';
+}
+
 export function openAlbum() { $('album').classList.add('show'); renderAlbum(); }
 export function closeAlbum() { $('album').classList.remove('show'); $('album-zoom').classList.remove('show'); }
 
@@ -129,6 +136,8 @@ function bestInvKey(st, slot) {
   return null;
 }
 
+/** „im Erdgeschoss“, „im 2. Stock“, „auf dem Dachboden“ */
+const where = (f) => (f === FLOORS.length - 1 ? 'auf dem ' : 'im ') + FLOORS[f].name;
 const mult = (v) => `×${String(Math.round(v * 10) / 10).replace('.', ',')}`;
 
 function renderAlbum() {
@@ -136,20 +145,37 @@ function renderAlbum() {
   const binder = st.binder;
   const tab = ALBUM_TABS.find((t) => t.id === albumTab);
   for (const b of $('album-tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === albumTab);
-  // Set-Auswahl: sichtbare Sets mit Fortschritt; Sets mit Karten fürs Album im Inventar sind markiert
+  // Set-Auswahl: alle Sets, nach Etagen gruppiert (älteste unten im Erdgeschoss, neueste auf dem Dachboden).
+  // Sets noch gesperrter Etagen stehen mit Schloss drin, damit man sieht, was noch kommt.
   const vis = visibleSets(st);
-  if (albumSet == null || !vis.includes(albumSet)) albumSet = FLOOR_SETS[0] ?? vis[0] ?? 0;
+  const reached = st.reached || 0;
+  if (albumSet == null) albumSet = FLOOR_SETS[0] ?? vis[0] ?? 0;
   const readySets = new Set(inventoryList(st).filter((e) => albumWants(st, e.key)).map((e) => CARDS[e.id].set));
   const pick = $('album-pick');
   pick.innerHTML = '';
-  for (const si of vis) {
-    const m = MSETS[si];
-    const p = setAlbumProgress(st, si);
-    const o = document.createElement('option');
-    o.value = si;
-    o.textContent = `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}`;
-    if (si === albumSet) o.selected = true;
-    pick.appendChild(o);
+  FLOORS.forEach((fl, f) => {
+    const g = document.createElement('optgroup');
+    const locked = f > reached && !setsOfFloor(f).some((si) => vis.includes(si));
+    g.label = `${fl.name}${f === FLOOR ? ' (hier)' : ''}${locked ? ' · 🔒 noch gesperrt' : ''}`;
+    for (const si of setsOfFloor(f)) {
+      const m = MSETS[si];
+      const p = setAlbumProgress(st, si);
+      const o = document.createElement('option');
+      o.value = si;
+      o.textContent = locked
+        ? `🔒 ${m.name} (${m.year})`
+        : `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}`;
+      if (si === albumSet) o.selected = true;
+      g.appendChild(o);
+    }
+    pick.appendChild(g);
+  });
+  const setFloor = MSETS[albumSet].floor;
+  const note = $('album-floornote');
+  if (note) {
+    note.textContent = setFloor === FLOOR
+      ? `${MSETS.length} Sets von 2020 bis heute, nach Erscheinen auf die Etagen verteilt. Booster dieses Sets gibt es ${where(FLOOR)}.`
+      : `Booster von „${MSETS[albumSet].name}“ stehen ${where(setFloor)}${setFloor > reached ? ' (noch gesperrt)' : ''}. Hier ${where(FLOOR)}: ${setsOfFloor(FLOOR).length} Sets.`;
   }
   const m = MSETS[albumSet];
   $('album-title').textContent = `Sammelalbum – ${m.name}`;

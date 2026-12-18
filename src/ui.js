@@ -331,7 +331,7 @@ function renderFloorList(list, s) {
     el.className = 'up floor' + (x.open ? '' : ' locked') + (x.here ? ' here' : '');
     el.innerHTML = `
       <div class="up-head"><b>${x.open ? '' : '🔒 '}${x.name}</b>${x.open && x.left === 0 ? '<small>🔦 leer</small>' : ''}</div>
-      <div class="up-desc">${big(x.packs)} Packs · ${x.booster} · Kartenwert ×${x.value}<br><span>${x.open ? `${fmtInt(x.left)} übrig · ${(done * 100).toFixed(1).replace('.', ',')} % geöffnet` : `Öffnet bei ${share} % der Etage darunter`}</span></div>
+      <div class="up-desc">${big(x.packs)} Packs · ${x.booster} · Kartenwert ×${x.value}${x.sets ? `<br><small class="floor-sets">${x.sets}</small>` : ''}<br><span>${x.open ? `${fmtInt(x.left)} übrig · ${(done * 100).toFixed(1).replace('.', ',')} % geöffnet` : `Öffnet bei ${share} % der Etage darunter`}</span></div>
       <div class="up-mile"><i style="width:${(done * 100).toFixed(2)}%"></i></div>
       <button ${x.open && !x.here ? '' : 'disabled'}>${x.here ? 'Du bist hier' : x.open ? 'Hingehen' : 'Gesperrt'}</button>`;
     el.querySelector('button').onclick = () => hooks.travel(x.f);
@@ -352,7 +352,7 @@ function renderBoosters() {
   list.innerHTML = '';
   const note = document.createElement('div');
   note.className = 'up note';
-  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Jedes Magic-Set ist ein eigener Booster mit seinen echten Karten und Seltenheiten. „Gemischt“: jedes Pack ist ein Booster des Sets aus seinem Regal. Wählst du ein Set, öffnen alle nur noch dieses Set und füllen gezielt seine Album-Seite. Ein Pack bleibt ein Pack: Wertvollere Qualitätsstufen bringen mehr Geld pro Pack, öffnen sich aber langsamer. Die Wahl gilt nur für diese Etage.</div>`;
+  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Jedes Magic-Set ist ein eigener Booster mit seinen echten Karten und Seltenheiten. „Gemischt“: jedes Pack ist ein Booster des Sets aus seinem Regal. Wählst du ein Set, öffnen alle nur noch dieses Set und füllen gezielt seine Album-Seite. Ein Pack bleibt ein Pack: Wertvollere Qualitätsstufen bringen mehr Geld pro Pack, öffnen sich aber langsamer. Die Wahl gilt nur für diese Etage.${b.later ? `<br><small>Hier stehen ${b.sets.length - 1} der ${b.total} Sets (${b.years}). ${b.later}</small>` : ''}</div>`;
   list.appendChild(note);
   const sets = document.createElement('div');
   sets.className = 'up note booster-cols';

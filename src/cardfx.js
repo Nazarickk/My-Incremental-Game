@@ -93,7 +93,8 @@ export function cardNode(url, r, cls = '') {
   const el = document.createElement('div');
   el.className = `tcg r-${r} ${cls}`.trim();
   const img = document.createElement('img');
-  img.src = url; img.alt = ''; img.draggable = false;
+  if (url) img.src = url;
+  img.alt = ''; img.draggable = false;
   el.appendChild(img);
   return addFx(el);
 }

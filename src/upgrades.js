@@ -36,11 +36,11 @@ const n0 = (v) => new Intl.NumberFormat('de-DE').format(Math.round(v));
 // Band-Typen: cap = so viele Karten pro Sekunde trägt ein Band höchstens (Marius 2026-12-18: Bänder haben eine Kapazität,
 // mehr Stationen zum Schacht über Merger und bessere Band-Typen)
 export const BELT_TIERS = [
-  { name: 'Gummiband', frame: 0x5b6472, edge: '#f2c230', cap: 150 },
-  { name: 'Rollenband', frame: 0x3d6fb3, edge: '#9fd3ff', cap: 1200 },
-  { name: 'Express-Band', frame: 0x2f9a5a, edge: '#7dffb0', cap: 10000 },
-  { name: 'Turbo-Band', frame: 0xc9861f, edge: '#ffe066', cap: 90000 },
-  { name: 'Hyper-Band', frame: 0x8a3ad1, edge: '#ff7df0', cap: 2500000 },
+  { name: 'Gummiband', frame: 0x5b6472, edge: '#f2c230', cap: 2300 },
+  { name: 'Rollenband', frame: 0x3d6fb3, edge: '#9fd3ff', cap: 30000 },
+  { name: 'Express-Band', frame: 0x2f9a5a, edge: '#7dffb0', cap: 300000 },
+  { name: 'Turbo-Band', frame: 0xc9861f, edge: '#ffe066', cap: 3200000 },
+  { name: 'Hyper-Band', frame: 0x8a3ad1, edge: '#ff7df0', cap: 28000000 },
 ];
 
 export const UPGRADES = [
@@ -178,7 +178,7 @@ export const UPGRADES = [
     desc: (s) => `${s.robots} Roboter bringen Packs zur Sammelstation`, next: (s, n) => `→ ${n.robots}` },
   { id: 'oeffner', cat: 'auto', name: 'NPC-Öffner', base: 150, factor: 1.7, max: 24, caps: [12, 16, 20, 24, 24], req: { opened: 1500 },
     desc: (s) => `${s.openers} Helfer öffnen am Tisch`, next: (s, n) => `→ ${n.openers}` },
-  { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 250, factor: 1.7, max: 24, caps: [8, 12, 16, 20, 24], req: { up: ['gradingtisch', 1], opened: 1500 },
+  { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 250, factor: 1.7, max: 24, caps: [12, 16, 20, 24, 24], req: { up: ['gradingtisch', 1], opened: 1500 },
     desc: (s) => `${s.graders} Graderinnen bewerten die Karten ihrer Station`, next: (s, n) => `→ ${n.graders}` },
   { id: 'bandmotor', cat: 'auto', name: 'Förderband-Motor', base: 400, factor: 2.2, max: 15, caps: [3, 6, 9, 12, 15], req: { opened: 2000 },
     desc: (s) => `Förderbänder laufen ${s.beltSpeed.toFixed(1).replace('.', ',')} m/s`, next: (s, n) => `→ ${n.beltSpeed.toFixed(1).replace('.', ',')} m/s` },
@@ -336,7 +336,7 @@ export const BULK_MAX = 1500;
 export const HELPER_GEAR = [1, 1, 1, 1, 1];
 /** Takt der Helfer (Marius 2026-12-18: aufeinander abgestimmt, 2 Helfer je Station). Sekunden je Arbeitsgang,
  *  Roboter-Ladung in Packs je npcCap. 2 Öffner = 1 Tisch = 2 Graderinnen; ein Roboter versorgt etwa einen Öffner. */
-export const NPC = { openWork: 4, gradeWork: 4, robotLoad: 20, seats: 2 };
+export const NPC = { openWork: 4, gradeWork: 4, robotLoad: 60, seats: 2 };
 
 export function upgradeCost(u, lvl) {
   return Math.ceil(u.base * COST_SCALE * Math.pow(u.factor || 1, lvl) * FLOOR_PRICE ** tierOf(u, lvl));
@@ -410,7 +410,7 @@ function baseDerive(levels) {
   const vacuumBoost = 2 ** L('industriesauger');
   const fleet = 1.08 ** L('roboflotte'), ai = 1.08 ** L('helferki');
   // Helfer-Ausrüstung: auf jeder höheren Etage tragen und öffnen Helfer ganze Kisten statt einzelner Packs
-  const npcCap = 2 ** L('kisten') * (1 + 0.1 * L('schulung')) * fleet * ai;
+  const npcCap = 1.75 ** L('kisten') * (1 + 0.1 * L('schulung')) * fleet * ai;
   const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
   // Rucksack (Kartentasche): Grundwert 200 Karten, je Stufe ×1,35, Etagen-Upgrades und Handarbeit obendrauf
   const trekking = 1.08 ** L('trekking'), bottomless = 1.05 ** L('bodenlos');

@@ -1816,10 +1816,10 @@ function interact(fromHold = false) {
       return false;
     case 'cat':
       if (fromHold) return false;
-      if (amb.petCat()) ui.sfx.meow();
+      // Streicheln: Arti schnurrt (läuft weiter, solange man nachstreichelt) und es steigen nur Herzen auf
+      amb.petCat();
       ui.sfx.purr();
-      ui.floatText(`${CAT_NAME} ❤`, window.innerWidth / 2, window.innerHeight / 2 - 44, 'pack');
-      for (let i = 0; i < 3; i++) setTimeout(() => ui.floatText('❤', window.innerWidth / 2 + (Math.random() - 0.5) * 60, window.innerHeight / 2 - 30 - i * 14, 'pack'), i * 180);
+      for (let i = 0; i < 5; i++) setTimeout(() => ui.floatText(i % 3 === 1 ? '💕' : '❤', window.innerWidth / 2 + (Math.random() - 0.5) * 90, window.innerHeight / 2 - 20 - Math.random() * 30, 'heart'), i * 140);
       return false;
     case 'door':
       if (fromHold) return false;

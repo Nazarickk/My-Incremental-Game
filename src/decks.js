@@ -10,7 +10,12 @@
 //
 // Spielstand: st.decks = [{ name, cmd: Karten-ID | null, cards: [IDs], basics: { W, U, B, R, G, C } }],
 // st.deckSel = Index des offenen Decks. Decks bleiben beim Schichtende (wie das Album).
-import { CARDS } from './cards.js';
+// d.art = { Karten-ID: Album-Platz } merkt sich das gewählte Design (normal, Foil, Special Art, Sonderdruck).
+//
+// Export mit Designs (Archidekt / Moxfield): „1x Name (set) 123 *F*“, Commander mit „[Commander]“.
+// Der MTG-Playtester entfernt diese Zusätze beim Import, dieselbe Datei funktioniert also auch dort.
+import { CARDS, MSETS } from './cards.js';
+import { PRINT_KIND } from './mtgsets.js';
 
 export const DECK_SIZE = 100;
 export const MAX_DECKS = 20;
@@ -34,7 +39,40 @@ export function albumIds(st) {
 }
 
 export function newDeck(name = 'Neues Deck') {
-  return { name, cmd: null, cards: [], basics: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 } };
+  return { name, cmd: null, cards: [], basics: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, art: {} };
+}
+
+/**
+ * Designs einer Karte, die im Album liegen: [{ slot, label, foil, special, k }].
+ * slot: Album-Platz ('123' normal, 's123' Special Art, 's123.2' weiterer Sonderdruck).
+ */
+export function printOptions(st, id) {
+  const b = st.binder || {};
+  const c = CARDS[id];
+  const out = [];
+  if (!c) return out;
+  if (b[id]) out.push({ slot: String(id), label: b[id].foil ? 'Foil' : 'Normal', foil: !!b[id].foil, special: false, k: 0 });
+  c.sp.forEach((p, k) => {
+    const slot = `s${id}${k ? `.${k}` : ''}`;
+    if (p && b[slot]) out.push({ slot, label: k ? PRINT_KIND[p.kind] || 'Sonderdruck' : 'Special Art', foil: false, special: true, k });
+  });
+  return out;
+}
+
+/** Gewähltes Design einer Deck-Karte (fällt auf das erste vorhandene zurück, wenn das gewählte nicht mehr im Album liegt). */
+export function artOf(st, d, id) {
+  const opts = printOptions(st, id);
+  const want = d.art && d.art[id];
+  return opts.find((o) => o.slot === want) || opts[0] || { slot: String(id), label: 'Normal', foil: false, special: false, k: 0 };
+}
+
+/** Druck einer Karte als Archidekt-Zusatz „(set) 123 *F*“. Ohne bekannte Sammlernummer: der normale Druck. */
+export function printSuffix(c, o) {
+  const set = MSETS[c.set].code.toLowerCase();
+  const p = o && o.special ? c.sp[o.k] : null;
+  const num = p && p.num ? p.num : c.num;
+  if (!num) return ` (${set})`;
+  return ` (${set}) ${num}${o && o.foil ? ' *F*' : ''}`;
 }
 
 /** st.decks anlegen bzw. alte oder kaputte Einträge reparieren. */
@@ -48,6 +86,7 @@ export function ensureDecks(st) {
     const b = d.basics && typeof d.basics === 'object' ? d.basics : {};
     d.basics = {};
     for (const [k] of BASICS) d.basics[k] = Math.max(0, Math.min(DECK_SIZE, b[k] | 0));
+    if (!d.art || typeof d.art !== 'object' || Array.isArray(d.art)) d.art = {};
   }
   if (!st.decks.length) st.decks.push(newDeck('Mein erstes Deck'));
   st.deckSel = Math.max(0, Math.min(st.decks.length - 1, st.deckSel | 0));
@@ -155,15 +194,22 @@ export function typeGroup(c) {
 /**
  * Deckliste als Text, eine Zeile je Karte: „Anzahl Name“ (z. B. „25 Mountain“, „1 Sol Ring“).
  * withHeaders: Abschnitte „Commander“ und „Deck“, die der MTG-Playtester beim Import erkennt.
+ * st (optional): mit Spielstand werden die gewählten Designs mitgeschrieben, im Format von Archidekt/Moxfield
+ * („1x Sol Ring (c21) 263 *F*“, Commander zusätzlich mit „[Commander]“).
  */
-export function deckText(d, withHeaders = true) {
+export function deckText(d, withHeaders = true, st = null) {
   const lines = [];
-  const cmd = d.cmd != null && CARDS[d.cmd] ? `1 ${CARDS[d.cmd].name}` : null;
+  const line = (id) => {
+    const c = CARDS[id];
+    if (!st) return `1 ${c.name}`;
+    return `1x ${c.name}${printSuffix(c, artOf(st, d, id))}${id === d.cmd ? ' [Commander]' : ''}`;
+  };
+  const cmd = d.cmd != null && CARDS[d.cmd] ? line(d.cmd) : null;
   if (withHeaders && cmd) lines.push('Commander', cmd, '', 'Deck');
   else if (cmd) lines.push(cmd);
-  for (const [k, name] of BASICS) if (d.basics[k] > 0) lines.push(`${d.basics[k]} ${name}`);
-  const names = d.cards.filter((id) => CARDS[id]).map((id) => CARDS[id].name).sort((a, b) => a.localeCompare(b, 'en'));
-  for (const n of names) lines.push(`1 ${n}`);
+  for (const [k, name] of BASICS) if (d.basics[k] > 0) lines.push(`${d.basics[k]}${st ? 'x' : ''} ${name}`);
+  const ids = d.cards.filter((id) => CARDS[id]).sort((a, b) => CARDS[a].name.localeCompare(CARDS[b].name, 'en'));
+  for (const id of ids) lines.push(line(id));
   return lines.join('\n') + '\n';
 }
 

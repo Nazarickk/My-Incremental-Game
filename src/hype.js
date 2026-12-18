@@ -164,7 +164,7 @@ function init() {
 }
 
 function cardFace(c, cls = '', small = false) {
-  const e = cardEl(c.id, c.r, c.foil, cls, small);
+  const e = cardEl(c.id, c.r, c.foil, cls, small, c.k || 0);
   e.querySelector('img').loading = 'eager'; // Enthüllung: sofort laden
   return e;
 }

@@ -1,5 +1,5 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
-import { CARDS, POOL, SET_POOLS, MSETS, drawFrom, colorIndex, CARDSET_ID } from './cards.js';
+import { CARDS, POOL, SET_POOLS, MSETS, drawFrom, drawIndex, colorIndex, CARDSET_ID } from './cards.js';
 import { FLOOR_SETS } from './mtgsets.js';
 
 /** Kartenset der Karten-IDs im Spielstand (echte Magic-Sets). */
@@ -114,11 +114,14 @@ export function packSetOf(s) {
 
 function makeCard(r, s, foil = false, set = packSetOf(s)) {
   const pool = poolFor(r, set);
-  const id = pool ? drawFrom(pool) : POOL.C[0];
+  // Special Art: der Pool enthält jeden Sonderdruck einzeln (k = 0 Haupt-Platz, k ≥ 1 weitere Sonderdrucke)
+  let id, k = 0;
+  if (pool && r === 'S') { const i = drawIndex(pool); id = pool.ids[i]; k = pool.ks[i]; } else id = pool ? drawFrom(pool) : POOL.C[0];
   const def = CARDS[id];
   if (r !== 'S') r = def.r; // Platz ist zur nächsten vorhandenen Seltenheit gesprungen
   const ci = colorIndex(def);
   const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
+  if (k) card.k = k;
   if (foil) card.v *= 3;
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   card.v *= s.boosterValue || 1; // Premium / Sammler-Edition (boosters.js)

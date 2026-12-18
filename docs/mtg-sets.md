@@ -1,65 +1,65 @@
 # Importierte Magic-Sets
 
-Erzeugt von `scripts/import-sets.mjs` am 2026-12-18. 52 Sets, 13017 Karten, src/mtgdata.js 1084 KB.
+Erzeugt von `scripts/import-sets.mjs` am 2026-12-18. 52 Sets, 13017 Karten, src/mtgdata.js 1345 KB.
 
-- THB Theros Beyond Death (2020-01-24, draft-Booster): 249 Karten (C 101, U 80, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 63, Symbol ja
-- IKO Ikoria: Lair of Behemoths (2020-04-24, draft-Booster): 258 Karten (C 110, U 80, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 68, Symbol ja
-- M21 Core Set 2021 (2020-07-03, draft-Booster): 244 Karten (C 97, U 79, R 53, M 15), Mythic-Anteil 12.7 %, Special Arts 68, Symbol ja
+- THB Theros Beyond Death (2020-01-24, draft-Booster): 249 Karten (C 101, U 80, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 63, Sonderdrucke 69, Symbol ja
+- IKO Ikoria: Lair of Behemoths (2020-04-24, draft-Booster): 258 Karten (C 110, U 80, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 68, Sonderdrucke 106, Symbol ja
+- M21 Core Set 2021 (2020-07-03, draft-Booster): 244 Karten (C 97, U 79, R 53, M 15), Mythic-Anteil 12.7 %, Special Arts 68, Sonderdrucke 91, Symbol ja
 - JMP Jumpstart: kein passender Booster, übersprungen
-- 2XM Double Masters (2020-08-07, draft-Booster): 328 Karten (C 87, U 80, R 121, M 40), Mythic-Anteil 14.2 %, Special Arts 34, Symbol ja
-- ZNR Zendikar Rising (2020-09-25, draft-Booster): 265 Karten (C 101, U 80, R 64, M 20), Mythic-Anteil 13.5 %, Special Arts 84, Symbol ja
+- 2XM Double Masters (2020-08-07, draft-Booster): 328 Karten (C 87, U 80, R 121, M 40), Mythic-Anteil 14.2 %, Special Arts 34, Sonderdrucke 40, Symbol ja
+- ZNR Zendikar Rising (2020-09-25, draft-Booster): 265 Karten (C 101, U 80, R 64, M 20), Mythic-Anteil 13.5 %, Special Arts 84, Sonderdrucke 99, Symbol ja
 - PLST The List: kein passender Booster, übersprungen
-- CMR Commander Legends (2020-11-20, draft-Booster): 376 Karten (C 133, U 113, R 76, M 54), Mythic-Anteil 12.7 %, Special Arts 98, Symbol ja
-- KHM Kaldheim (2021-02-05, draft-Booster): 271 Karten (C 107, U 80, R 64, M 20), Mythic-Anteil 13.5 %, Special Arts 74, Symbol ja
-- TSR Time Spiral Remastered (2021-03-19, draft-Booster): 384 Karten (C 118, U 96, R 155, M 15), Mythic-Anteil 6.7 %, Special Arts 1, Symbol ja
-- STX Strixhaven: School of Mages (2021-04-23, draft-Booster): 274 Karten (C 105, U 79, R 69, M 21), Mythic-Anteil 13.2 %, Special Arts 90, Symbol ja
+- CMR Commander Legends (2020-11-20, draft-Booster): 376 Karten (C 133, U 113, R 76, M 54), Mythic-Anteil 12.7 %, Special Arts 98, Sonderdrucke 163, Symbol ja
+- KHM Kaldheim (2021-02-05, draft-Booster): 271 Karten (C 107, U 80, R 64, M 20), Mythic-Anteil 13.5 %, Special Arts 74, Sonderdrucke 90, Symbol ja
+- TSR Time Spiral Remastered (2021-03-19, draft-Booster): 384 Karten (C 118, U 96, R 155, M 15), Mythic-Anteil 6.7 %, Special Arts 1, Sonderdrucke 0, Symbol ja
+- STX Strixhaven: School of Mages (2021-04-23, draft-Booster): 274 Karten (C 105, U 79, R 69, M 21), Mythic-Anteil 13.2 %, Special Arts 90, Sonderdrucke 91, Symbol ja
 - H1R Modern Horizons 1 Timeshifts: kein passender Booster, übersprungen
-- MH2 Modern Horizons 2 (2021-06-18, draft-Booster): 300 Karten (C 101, U 99, R 77, M 23), Mythic-Anteil 12.5 %, Special Arts 86, Symbol ja
-- AFR Adventures in the Forgotten Realms (2021-07-23, draft-Booster): 259 Karten (C 99, U 80, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 73, Symbol ja
-- MID Innistrad: Midnight Hunt (2021-09-24, draft-Booster): 260 Karten (C 95, U 81, R 64, M 20), Mythic-Anteil 13.4 %, Special Arts 84, Symbol ja
-- VOW Innistrad: Crimson Vow (2021-11-19, draft-Booster): 261 Karten (C 95, U 82, R 64, M 20), Mythic-Anteil 13.4 %, Special Arts 84, Symbol ja
+- MH2 Modern Horizons 2 (2021-06-18, draft-Booster): 300 Karten (C 101, U 99, R 77, M 23), Mythic-Anteil 12.5 %, Special Arts 86, Sonderdrucke 114, Symbol ja
+- AFR Adventures in the Forgotten Realms (2021-07-23, draft-Booster): 259 Karten (C 99, U 80, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 73, Sonderdrucke 113, Symbol ja
+- MID Innistrad: Midnight Hunt (2021-09-24, draft-Booster): 260 Karten (C 95, U 81, R 64, M 20), Mythic-Anteil 13.4 %, Special Arts 84, Sonderdrucke 102, Symbol ja
+- VOW Innistrad: Crimson Vow (2021-11-19, draft-Booster): 261 Karten (C 95, U 82, R 64, M 20), Mythic-Anteil 13.4 %, Special Arts 84, Sonderdrucke 120, Symbol ja
 - DBL Innistrad: Double Feature: nur 0 eigene Karten, übersprungen
-- NEO Kamigawa: Neon Dynasty (2022-02-18, draft-Booster): 271 Karten (C 107, U 87, R 59, M 18), Mythic-Anteil 13.2 %, Special Arts 77, Symbol ja
+- NEO Kamigawa: Neon Dynasty (2022-02-18, draft-Booster): 271 Karten (C 107, U 87, R 59, M 18), Mythic-Anteil 13.2 %, Special Arts 77, Sonderdrucke 205, Symbol ja
 - SLX Universes Within: kein passender Booster, übersprungen
-- SNC Streets of New Capenna (2022-04-29, draft-Booster): 257 Karten (C 98, U 79, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 80, Symbol ja
-- CLB Commander Legends: Battle for Baldur's Gate (2022-06-10, draft-Booster): 332 Karten (C 122, U 111, R 77, M 22), Mythic-Anteil 11.8 %, Special Arts 98, Symbol ja
-- 2X2 Double Masters 2022 (2022-07-08, draft-Booster): 289 Karten (C 75, U 71, R 107, M 36), Mythic-Anteil 15.1 %, Special Arts 143, Symbol ja
-- DMU Dominaria United (2022-09-09, draft-Booster): 253 Karten (C 93, U 80, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 71, Symbol ja
-- BRO The Brothers' War (2022-11-18, draft-Booster): 261 Karten (C 97, U 78, R 63, M 23), Mythic-Anteil 15.4 %, Special Arts 80, Symbol ja
+- SNC Streets of New Capenna (2022-04-29, draft-Booster): 257 Karten (C 98, U 79, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 80, Sonderdrucke 181, Symbol ja
+- CLB Commander Legends: Battle for Baldur's Gate (2022-06-10, draft-Booster): 332 Karten (C 122, U 111, R 77, M 22), Mythic-Anteil 11.8 %, Special Arts 98, Sonderdrucke 219, Symbol ja
+- 2X2 Double Masters 2022 (2022-07-08, draft-Booster): 289 Karten (C 75, U 71, R 107, M 36), Mythic-Anteil 15.1 %, Special Arts 143, Sonderdrucke 213, Symbol ja
+- DMU Dominaria United (2022-09-09, draft-Booster): 253 Karten (C 93, U 80, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 71, Sonderdrucke 138, Symbol ja
+- BRO The Brothers' War (2022-11-18, draft-Booster): 261 Karten (C 97, U 78, R 63, M 23), Mythic-Anteil 15.4 %, Special Arts 80, Sonderdrucke 80, Symbol ja
 - J22 Jumpstart 2022: kein passender Booster, übersprungen
-- DMR Dominaria Remastered (2023-01-13, draft-Booster): 216 Karten (C 81, U 67, R 54, M 14), Mythic-Anteil 12.2 %, Special Arts 68, Symbol ja
-- ONE Phyrexia: All Will Be One (2023-02-10, draft-Booster): 256 Karten (C 96, U 80, R 60, M 20), Mythic-Anteil 14.6 %, Special Arts 80, Symbol ja
-- MOM March of the Machine (2023-04-21, draft-Booster): 263 Karten (C 104, U 80, R 60, M 19), Mythic-Anteil 13.7 %, Special Arts 63, Symbol ja
-- MAT March of the Machine: The Aftermath (2023-05-12, default-Booster): 50 Karten (C 0, U 15, R 25, M 10), Mythic-Anteil 16.7 %, Special Arts 35, Symbol ja
-- LTR The Lord of the Rings: Tales of Middle-earth (2023-06-23, draft-Booster): 261 Karten (C 101, U 80, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 80, Symbol ja
-- CMM Commander Masters (2023-08-04, draft-Booster): 270 Karten (C 55, U 83, R 105, M 27), Mythic-Anteil 12.8 %, Special Arts 132, Symbol ja
-- WOE Wilds of Eldraine (2023-09-08, draft-Booster): 255 Karten (C 97, U 78, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 77, Symbol ja
-- LCI The Lost Caverns of Ixalan (2023-11-17, draft-Booster): 280 Karten (C 105, U 90, R 64, M 21), Mythic-Anteil 14.1 %, Special Arts 84, Symbol ja
-- RVR Ravnica Remastered (2024-01-12, draft-Booster): 257 Karten (C 100, U 76, R 65, M 16), Mythic-Anteil 11.4 %, Special Arts 58, Symbol ja
-- MKM Murders at Karlov Manor (2024-02-09, play-Booster): 266 Karten (C 78, U 99, R 69, M 20), Mythic-Anteil 12.6 %, Special Arts 84, Symbol ja
-- CLU Ravnica: Clue Edition (2024-02-23, default-Booster): 135 Karten (C 54, U 46, R 26, M 9), Mythic-Anteil 25.7 %, Special Arts 1, Symbol ja
+- DMR Dominaria Remastered (2023-01-13, draft-Booster): 216 Karten (C 81, U 67, R 54, M 14), Mythic-Anteil 12.2 %, Special Arts 68, Sonderdrucke 35, Symbol ja
+- ONE Phyrexia: All Will Be One (2023-02-10, draft-Booster): 256 Karten (C 96, U 80, R 60, M 20), Mythic-Anteil 14.6 %, Special Arts 80, Sonderdrucke 180, Symbol ja
+- MOM March of the Machine (2023-04-21, draft-Booster): 263 Karten (C 104, U 80, R 60, M 19), Mythic-Anteil 13.7 %, Special Arts 63, Sonderdrucke 68, Symbol ja
+- MAT March of the Machine: The Aftermath (2023-05-12, default-Booster): 50 Karten (C 0, U 15, R 25, M 10), Mythic-Anteil 16.7 %, Special Arts 35, Sonderdrucke 178, Symbol ja
+- LTR The Lord of the Rings: Tales of Middle-earth (2023-06-23, draft-Booster): 261 Karten (C 101, U 80, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 80, Sonderdrucke 507, Symbol ja
+- CMM Commander Masters (2023-08-04, draft-Booster): 270 Karten (C 55, U 83, R 105, M 27), Mythic-Anteil 12.8 %, Special Arts 132, Sonderdrucke 192, Symbol ja
+- WOE Wilds of Eldraine (2023-09-08, draft-Booster): 255 Karten (C 97, U 78, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 77, Sonderdrucke 78, Symbol ja
+- LCI The Lost Caverns of Ixalan (2023-11-17, draft-Booster): 280 Karten (C 105, U 90, R 64, M 21), Mythic-Anteil 14.1 %, Special Arts 84, Sonderdrucke 99, Symbol ja
+- RVR Ravnica Remastered (2024-01-12, draft-Booster): 257 Karten (C 100, U 76, R 65, M 16), Mythic-Anteil 11.4 %, Special Arts 58, Sonderdrucke 88, Symbol ja
+- MKM Murders at Karlov Manor (2024-02-09, play-Booster): 266 Karten (C 78, U 99, R 69, M 20), Mythic-Anteil 12.6 %, Special Arts 84, Sonderdrucke 153, Symbol ja
+- CLU Ravnica: Clue Edition (2024-02-23, default-Booster): 135 Karten (C 54, U 46, R 26, M 9), Mythic-Anteil 25.7 %, Special Arts 1, Sonderdrucke 0, Symbol ja
 - BIG The Big Score: kein passender Booster, übersprungen
-- OTJ Outlaws of Thunder Junction (2024-04-19, play-Booster): 266 Karten (C 87, U 100, R 60, M 19), Mythic-Anteil 13.7 %, Special Arts 79, Symbol ja
+- OTJ Outlaws of Thunder Junction (2024-04-19, play-Booster): 266 Karten (C 87, U 100, R 60, M 19), Mythic-Anteil 13.7 %, Special Arts 79, Sonderdrucke 80, Symbol ja
 - H2R Modern Horizons 2 Timeshifts: kein passender Booster, übersprungen
-- MH3 Modern Horizons 3 (2024-06-14, play-Booster): 287 Karten (C 80, U 115, R 70, M 22), Mythic-Anteil 13.8 %, Special Arts 82, Symbol ja
-- ACR Assassin's Creed (2024-07-05, default-Booster): 93 Karten (C 0, U 46, R 35, M 12), Mythic-Anteil 17.6 %, Special Arts 42, Symbol ja
-- BLB Bloomburrow (2024-08-02, play-Booster): 256 Karten (C 77, U 100, R 59, M 20), Mythic-Anteil 14.5 %, Special Arts 74, Symbol ja
-- MB2 Mystery Booster 2 (2024-08-02, draft-Booster): 287 Karten (C 26, U 52, R 187, M 22), Mythic-Anteil 10.0 %, Special Arts 0, Symbol ja
-- DSK Duskmourn: House of Horror (2024-09-27, play-Booster): 266 Karten (C 88, U 99, R 59, M 20), Mythic-Anteil 14.5 %, Special Arts 78, Symbol ja
-- FDN Foundations (2024-11-15, play-Booster): 178 Karten (C 49, U 66, R 46, M 17), Mythic-Anteil 15.6 %, Special Arts 56, Symbol ja
+- MH3 Modern Horizons 3 (2024-06-14, play-Booster): 287 Karten (C 80, U 115, R 70, M 22), Mythic-Anteil 13.8 %, Special Arts 82, Sonderdrucke 125, Symbol ja
+- ACR Assassin's Creed (2024-07-05, default-Booster): 93 Karten (C 0, U 46, R 35, M 12), Mythic-Anteil 17.6 %, Special Arts 42, Sonderdrucke 144, Symbol ja
+- BLB Bloomburrow (2024-08-02, play-Booster): 256 Karten (C 77, U 100, R 59, M 20), Mythic-Anteil 14.5 %, Special Arts 74, Sonderdrucke 86, Symbol ja
+- MB2 Mystery Booster 2 (2024-08-02, draft-Booster): 287 Karten (C 26, U 52, R 187, M 22), Mythic-Anteil 10.0 %, Special Arts 0, Sonderdrucke 0, Symbol ja
+- DSK Duskmourn: House of Horror (2024-09-27, play-Booster): 266 Karten (C 88, U 99, R 59, M 20), Mythic-Anteil 14.5 %, Special Arts 78, Sonderdrucke 123, Symbol ja
+- FDN Foundations (2024-11-15, play-Booster): 178 Karten (C 49, U 66, R 46, M 17), Mythic-Anteil 15.6 %, Special Arts 56, Sonderdrucke 181, Symbol ja
 - J25 Foundations Jumpstart: kein passender Booster, übersprungen
-- INR Innistrad Remastered (2025-01-24, play-Booster): 165 Karten (C 44, U 62, R 40, M 19), Mythic-Anteil 19.5 %, Special Arts 33, Symbol ja
-- DFT Aetherdrift (2025-02-14, play-Booster): 258 Karten (C 79, U 99, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 80, Symbol ja
-- TDM Tarkir: Dragonstorm (2025-04-11, play-Booster): 258 Karten (C 79, U 100, R 60, M 19), Mythic-Anteil 14.1 %, Special Arts 79, Symbol ja
-- FIN Final Fantasy (2025-06-13, play-Booster): 291 Karten (C 89, U 109, R 74, M 19), Mythic-Anteil 11.1 %, Special Arts 82, Symbol ja
-- EOE Edge of Eternities (2025-08-01, play-Booster): 253 Karten (C 79, U 99, R 55, M 20), Mythic-Anteil 15.8 %, Special Arts 75, Symbol ja
-- SPM Marvel's Spider-Man (2025-09-26, play-Booster): 187 Karten (C 64, U 55, R 53, M 15), Mythic-Anteil 12.6 %, Special Arts 68, Symbol ja
-- TLA Avatar: The Last Airbender (2025-11-21, play-Booster): 278 Karten (C 89, U 109, R 60, M 20), Mythic-Anteil 15.0 %, Special Arts 80, Symbol ja
-- ECL Lorwyn Eclipsed (2026-01-23, play-Booster): 257 Karten (C 78, U 98, R 60, M 21), Mythic-Anteil 14.9 %, Special Arts 81, Symbol ja
-- TMT Teenage Mutant Ninja Turtles (2026-03-06, play-Booster): 187 Karten (C 64, U 55, R 53, M 15), Mythic-Anteil 12.5 %, Special Arts 61, Symbol ja
-- SOS Secrets of Strixhaven (2026-04-24, play-Booster): 255 Karten (C 80, U 100, R 55, M 20), Mythic-Anteil 14.5 %, Special Arts 75, Symbol ja
-- MSH Marvel Super Heroes (2026-06-26, play-Booster): 270 Karten (C 86, U 99, R 60, M 25), Mythic-Anteil 16.0 %, Special Arts 84, Symbol ja
-- HOB The Hobbit (2026-08-14, play-Booster): 188 Karten (C 65, U 55, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 65, Symbol ja
-- FRA Reality Fracture (2026-10-02, play-Booster): 270 Karten (C 79, U 107, R 59, M 25), Mythic-Anteil 17.5 %, Special Arts 84, Symbol ja
-- MBC Mystery Booster Commander Edition (2026-10-19, draft-Booster): 72 Karten (C 0, U 11, R 61, M 0), Mythic-Anteil 0.0 %, Special Arts 0, Symbol ja
-- TRK Star Trek (2026-11-13, play-Booster): 294 Karten (C 90, U 110, R 69, M 25), Mythic-Anteil 15.4 %, Special Arts 89, Symbol ja
+- INR Innistrad Remastered (2025-01-24, play-Booster): 165 Karten (C 44, U 62, R 40, M 19), Mythic-Anteil 19.5 %, Special Arts 33, Sonderdrucke 27, Symbol ja
+- DFT Aetherdrift (2025-02-14, play-Booster): 258 Karten (C 79, U 99, R 60, M 20), Mythic-Anteil 14.3 %, Special Arts 80, Sonderdrucke 242, Symbol ja
+- TDM Tarkir: Dragonstorm (2025-04-11, play-Booster): 258 Karten (C 79, U 100, R 60, M 19), Mythic-Anteil 14.1 %, Special Arts 79, Sonderdrucke 124, Symbol ja
+- FIN Final Fantasy (2025-06-13, play-Booster): 291 Karten (C 89, U 109, R 74, M 19), Mythic-Anteil 11.1 %, Special Arts 82, Sonderdrucke 259, Symbol ja
+- EOE Edge of Eternities (2025-08-01, play-Booster): 253 Karten (C 79, U 99, R 55, M 20), Mythic-Anteil 15.8 %, Special Arts 75, Sonderdrucke 102, Symbol ja
+- SPM Marvel's Spider-Man (2025-09-26, play-Booster): 187 Karten (C 64, U 55, R 53, M 15), Mythic-Anteil 12.6 %, Special Arts 68, Sonderdrucke 85, Symbol ja
+- TLA Avatar: The Last Airbender (2025-11-21, play-Booster): 278 Karten (C 89, U 109, R 60, M 20), Mythic-Anteil 15.0 %, Special Arts 80, Sonderdrucke 96, Symbol ja
+- ECL Lorwyn Eclipsed (2026-01-23, play-Booster): 257 Karten (C 78, U 98, R 60, M 21), Mythic-Anteil 14.9 %, Special Arts 81, Sonderdrucke 110, Symbol ja
+- TMT Teenage Mutant Ninja Turtles (2026-03-06, play-Booster): 187 Karten (C 64, U 55, R 53, M 15), Mythic-Anteil 12.5 %, Special Arts 61, Sonderdrucke 104, Symbol ja
+- SOS Secrets of Strixhaven (2026-04-24, play-Booster): 255 Karten (C 80, U 100, R 55, M 20), Mythic-Anteil 14.5 %, Special Arts 75, Sonderdrucke 76, Symbol ja
+- MSH Marvel Super Heroes (2026-06-26, play-Booster): 270 Karten (C 86, U 99, R 60, M 25), Mythic-Anteil 16.0 %, Special Arts 84, Sonderdrucke 143, Symbol ja
+- HOB The Hobbit (2026-08-14, play-Booster): 188 Karten (C 65, U 55, R 53, M 15), Mythic-Anteil 12.4 %, Special Arts 65, Sonderdrucke 114, Symbol ja
+- FRA Reality Fracture (2026-10-02, play-Booster): 270 Karten (C 79, U 107, R 59, M 25), Mythic-Anteil 17.5 %, Special Arts 84, Sonderdrucke 134, Symbol ja
+- MBC Mystery Booster Commander Edition (2026-10-19, draft-Booster): 72 Karten (C 0, U 11, R 61, M 0), Mythic-Anteil 0.0 %, Special Arts 0, Sonderdrucke 0, Symbol ja
+- TRK Star Trek (2026-11-13, play-Booster): 294 Karten (C 90, U 110, R 69, M 25), Mythic-Anteil 15.4 %, Special Arts 89, Sonderdrucke 224, Symbol ja

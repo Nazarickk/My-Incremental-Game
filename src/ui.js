@@ -352,7 +352,7 @@ function renderBoosters() {
   list.innerHTML = '';
   const note = document.createElement('div');
   note.className = 'up note';
-  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Jedes Magic-Set ist ein eigener Booster mit seinen echten Karten und Seltenheiten. „Gemischt“: jedes Pack ist ein Booster des Sets aus seinem Regal. Wählst du ein Set, öffnen alle nur noch dieses Set und füllen gezielt seine Album-Seite. Ein Pack bleibt ein Pack: Wertvollere Qualitätsstufen bringen mehr Geld pro Pack, öffnen sich aber langsamer. Die Wahl gilt nur für diese Etage.${b.later ? `<br><small>Hier stehen ${b.sets.length - 1} der ${b.total} Sets (${b.years}). ${b.later}</small>` : ''}</div>`;
+  note.innerHTML = `<b>Booster-Sorten · ${b.floor}</b><div class="up-desc">Du und deine Öffner reißen gerade <b>${b.name}</b> auf. Jedes Magic-Set ist ein eigener Booster mit seinen echten Karten und Seltenheiten. „Gemischt“: jedes Pack ist ein Booster des Sets aus seinem Regal. Wählst du ein Set, öffnen alle nur noch dieses Set und füllen gezielt seine Album-Seite. Ein Pack bleibt ein Pack: Wertvollere Qualitätsstufen bringen mehr Geld pro Pack, öffnen sich aber langsamer. Die Wahl gilt nur für diese Etage.${b.later ? `<br><small>${b.deck ? '' : `Hier stehen ${b.sets.length - 1} der ${b.total} Sets (${b.years}). `}${b.later}</small>` : ''}</div>`;
   list.appendChild(note);
   const sets = document.createElement('div');
   sets.className = 'up note booster-cols';

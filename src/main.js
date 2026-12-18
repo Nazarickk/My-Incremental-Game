@@ -14,7 +14,7 @@ import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
 import { NavGrid } from './nav.js';
 import { SHADOW_LAYER } from './bake.js';
-import { LAST_FLOOR, shelfCap, travelTo, floorLabel } from './floors.js';
+import { LAST_FLOOR, shelfCap, travelTo, floorLabel, SAVE_KEY, slotHasSave, switchSlot } from './floors.js';
 import { makeHand } from './hand.js';
 import { makeVacuum, makeMechHand } from './tools.js';
 import { createBuildMode } from './build.js';
@@ -34,6 +34,7 @@ import * as audio from './audio.js';
 import * as coll from './collection.js';
 import { probeCardImages, onImageMode, SET, CARDS, MSETS } from './cards.js';
 import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
+import { isDeckMode, bonusCounts } from './mode.js';
 import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
@@ -671,12 +672,36 @@ window.addEventListener('touchstart', () => {
   if (started && !TOUCH && CONTROL === 'auto') ui.toast('Touchscreen erkannt: Im Startbildschirm (Seite neu laden) kannst du die Steuerung auf Touch umstellen.', '', 6000);
 }, { once: true, passive: true });
 document.getElementById('pause').onclick = () => { showPause(false); requestLock(true); };
+// Zwei Spielstände (normal / Deckbau, mode.js): auf dem Startbildschirm wechseln (nicht im eingebetteten F12-Fenster)
+if (window.tcgEmbed) document.getElementById('start-mode').remove();
+for (const b of document.querySelectorAll('#start-mode [data-mode]')) {
+  b.onclick = (e) => {
+    e.stopPropagation();
+    if ((b.dataset.mode === 'deck') === isDeckMode()) return;
+    saveNow();
+    resetting = true;
+    switchSlot(b.dataset.mode);
+  };
+}
+/** Startbildschirm: welcher Spielstand läuft, und ob es im anderen schon ein Spiel gibt. */
+function showSlots() {
+  if (window.tcgEmbed) return;
+  for (const x of document.querySelectorAll('#start-mode [data-mode]')) {
+    const mine = (x.dataset.mode === 'deck') === isDeckMode();
+    x.classList.toggle('on', mine);
+    const st2 = x.querySelector('em');
+    st2.textContent = mine ? (st.seenIntro ? '▶ läuft gerade' : '▶ neues Spiel') : slotHasSave(x.dataset.mode) ? 'Klick: zu diesem Spielstand' : 'Klick: neues Spiel starten';
+  }
+}
 
 function startGame() {
+  const again = started;
   started = true;
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
   requestLock(true);
+  if (again) return;
+  if (isDeckMode()) ui.toast('🃏 Deckbau-Spielstand: alle Sets auf jeder Etage (Menü U → Booster). Bonus zählt erst ab der Etage des Sets.', 'good', 6000);
   audio.setFloorMusic(FLOOR);
   audio.setShredderPos(world.chute.mouth);
   audio.startAudio();
@@ -1104,7 +1129,7 @@ function resetGame() {
   for (const b of [...st.belts]) belts.remove(b.id, false);
   openQueue.length = 0; st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
-  ui.refreshMenu(); toggleMenu(false); ui.toast('Neuer Arbeitstag!');
+  ui.refreshMenu(); toggleMenu(false); ui.toast(isDeckMode() ? 'Neuer Deckbau-Spielstand!' : 'Neuer Arbeitstag!');
 }
 // Entf (außerhalb des Bau-Modus): Sicherheitsabfrage, ein zweites Entf innerhalb von 4 s setzt zurück
 let resetArmedUntil = 0;
@@ -1112,7 +1137,7 @@ function askReset() {
   const now = performance.now();
   if (now < resetArmedUntil) { resetArmedUntil = 0; resetGame(); return; }
   resetArmedUntil = now + 4000;
-  ui.banner('SPIELSTAND ZURÜCKSETZEN?', 'Alles geht verloren: Geld, Upgrades, Etagen, Album. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.');
+  ui.banner(isDeckMode() ? 'DECKBAU-SPIELSTAND ZURÜCKSETZEN?' : 'SPIELSTAND ZURÜCKSETZEN?', `Alles in diesem Spielstand geht verloren: Geld, Upgrades, Etagen, Album, Decks. Der andere Spielstand bleibt. Zum Bestätigen innerhalb von 4 Sekunden noch einmal Entf drücken.`);
   ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
 }
 // ---------- Erfolge (achievements.js, Menü [J]) ----------
@@ -2664,7 +2689,7 @@ function travel(f) {
   if (f === FLOOR || f > st.reached) return;
   st.floor = f;
   const json = serialize(snapshot());
-  try { localStorage.setItem('packrush-demo-v1', json); } catch (e) { /* egal */ }
+  try { localStorage.setItem(SAVE_KEY, json); } catch (e) { /* egal */ }
   resetting = true;
   toggleMenu(false);
   document.getElementById('travel-text').textContent = f > FLOOR ? `Treppe hoch in den ${FLOORS[f].name} …` : `Treppe runter ins ${floorLabel(f)} …`;
@@ -2676,7 +2701,7 @@ function travel(f) {
 function restartSame() {
   if (resetting) return;
   const json = serialize(snapshot());
-  try { localStorage.setItem('packrush-demo-v1', json); } catch (e) { /* egal */ }
+  try { localStorage.setItem(SAVE_KEY, json); } catch (e) { /* egal */ }
   resetting = true;
   travelTo(json);
 }
@@ -2697,13 +2722,16 @@ function boosterInfo() {
       if (code === 'alle') return { id: code, name: 'Gemischt', sub: 'jedes Regal sein Set', hex: '#c9b6ff' };
       const m = MSETS.find((x) => x.code === code);
       const p = setAlbumProgress(st, m.i);
-      return { id: code, name: m.name, sub: `${m.year} · ${p.have}/${p.total} im Album`, hex: setHex(code), done: p.done };
+      // Deckbau-Modus: Sets anderer Etagen mit Etage und Hinweis, ab wann ihr Album-Bonus zählt
+      const away = m.floor !== FLOOR ? ` · ${FLOORS[m.floor].short}${bonusCounts(st, m.floor) ? '' : ' · 🔒 Bonus erst dort'}` : '';
+      return { id: code, name: m.name, sub: `${m.year} · ${p.have}/${p.total} im Album${away}`, hex: setHex(code), done: p.done };
     }),
     grades: GRADES.map((g) => ({ ...g, open: gradeOpen(st, g.id), name: GRADES[g.id].name })),
     opened: st.stats.opened || 0,
-    total: MSETS.length,
+    total: MSETS.length, deck: isDeckMode(),
     years: floorSetsLabel(FLOOR).replace(/^\d+ Magic-Sets /, ''),
-    later: FLOOR < LAST_FLOOR ? `Neuere Sets bis ${MSETS[MSETS.length - 1].year} warten auf den Etagen darüber (${FLOORS.slice(FLOOR + 1).map((fl, k) => `${fl.name}: ${floorSetsLabel(FLOOR + 1 + k).replace(/^\d+ Magic-Sets /, '')}`).join(', ')}).` : 'Hier oben stehen die neuesten Sets.',
+    later: isDeckMode() ? `Deckbau-Modus: Hier lassen sich alle ${MSETS.length} Sets öffnen. Album- und Set-Bonus eines Sets zählen erst, wenn du seine Etage erreicht hast (🔒). „Gemischt“ bleibt der Mix dieser Etage.`
+      : FLOOR < LAST_FLOOR ? `Neuere Sets bis ${MSETS[MSETS.length - 1].year} warten auf den Etagen darüber (${FLOORS.slice(FLOOR + 1).map((fl, k) => `${fl.name}: ${floorSetsLabel(FLOOR + 1 + k).replace(/^\d+ Magic-Sets /, '')}`).join(', ')}).` : 'Hier oben stehen die neuesten Sets.',
   };
 }
 // Artwork der Packungen kommt nach und nach von Scryfall: gesammelt neu zeichnen und die Regal-Atlanten nachziehen
@@ -2716,7 +2744,9 @@ onPackArt(() => {
 function applyPackLook() {
   const sel = boosterOf(st, FLOOR);
   const si = sel.set === 'alle' ? null : FLOOR_SETS.findIndex((i) => MSETS[i].code === sel.set);
-  const changed = setPackLook({ grade: sel.grade, set: si != null && si >= 0 ? si : null });
+  // Deckbau-Modus: Set einer anderen Etage
+  const mi = sel.set !== 'alle' && si < 0 ? MSETS.findIndex((m) => m.code === sel.set) : -1;
+  const changed = setPackLook({ grade: sel.grade, set: si != null && si >= 0 ? si : null, mset: mi >= 0 ? mi : null });
   if (changed) refreshPackAtlases();
 }
 function setBooster(sel) {
@@ -2843,6 +2873,7 @@ quiet = false;
 for (const a of agents) { const h = homeOf(a); a.path = []; a.goalFn = null; a.fig.position.set(h.x, 0, h.z); }
 world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
 delete st.t;
+showSlots();
 if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
 
 // ---------- Shader vorab übersetzen ----------

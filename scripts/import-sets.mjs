@@ -85,6 +85,8 @@ function expected(booster) {
 
 /** Normaler Druck? (kein Borderless/Showcase/Extended Art/Promo) */
 const plain = (c) => !c.isAlternative && c.borderColor !== 'borderless' && !(c.frameEffects || []).some((f) => /showcase|extendedart|inverted|etched/.test(f)) && !c.isPromo && !c.isFullArt;
+/** Art eines Sonderdrucks (für Anzeige und Export): b = Borderless, s = Showcase, e = Extended Art, f = Full Art, x = sonstiger */
+const kindOf = (c) => (c.borderColor === 'borderless' ? 'b' : (c.frameEffects || []).includes('showcase') ? 's' : (c.frameEffects || []).includes('extendedart') ? 'e' : c.isFullArt ? 'f' : 'x');
 const typeLine = (c) => [...(c.supertypes || []), ...(c.types || [])].join(' ');
 
 const seen = new Set(); // Kartennamen, die schon einem früheren Set gehören
@@ -123,12 +125,21 @@ for (const s of candidates) {
     const alts = g.slice(1).filter((c) => c.identifiers.scryfallId !== base.identifiers.scryfallId);
     alts.sort((a, b) => ((exp.get(b.uuid) || {}).n || 0) - ((exp.get(a.uuid) || {}).n || 0));
     const alt = (r === 'R' || r === 'M') && alts.length ? hex(alts[0].identifiers.scryfallId) : '';
+    // Alle Sonderdrucke ohne Obergrenze (jede Seltenheit, je Scryfall-ID einmal, ohne Promos), für Special Drops und den Export mit Druck
+    const vseen = new Set([base.identifiers.scryfallId]);
+    const variants = [];
+    for (const c of alts) {
+      if (c.isPromo || plain(c) || vseen.has(c.identifiers.scryfallId)) continue;
+      vseen.add(c.identifiers.scryfallId);
+      variants.push({ sid: hex(c.identifiers.scryfallId), num: c.number || '', kind: kindOf(c) });
+    }
     seen.add(name);
     if (r === 'R') eR += w; else if (r === 'M') eM += w;
     mine.push({
       si, name, sid: hex(base.identifiers.scryfallId), r,
       cols: (base.colors || []).map((x) => COL[x]).filter(Boolean),
       type: typeLine(base), w, rank: base.edhrecRank || 0, alt, artist: base.artist || '',
+      num: base.number || '', variants,
       // Commander-Deckbau: Farbidentität, darf Commander sein, in Commander gebannt
       ci: (base.colorIdentity || []).filter((x) => COL[x]).join(''),
       cmd: !!(base.leadershipSkills && base.leadershipSkills.commander),
@@ -158,7 +169,7 @@ for (const s of candidates) {
   cards.push(...mine);
   const cnt = { C: 0, U: 0, R: 0, M: 0 };
   for (const c of mine) cnt[c.r]++;
-  report.push(`- ${s.code} ${data.name} (${s.releaseDate}, ${bname}-Booster): ${mine.length} Karten (C ${cnt.C}, U ${cnt.U}, R ${cnt.R}, M ${cnt.M}), Mythic-Anteil ${(pM * 100).toFixed(1)} %, Special Arts ${mine.filter((c) => c.alt).length}, Symbol ${icon.d.length ? 'ja' : 'nein'}`);
+  report.push(`- ${s.code} ${data.name} (${s.releaseDate}, ${bname}-Booster): ${mine.length} Karten (C ${cnt.C}, U ${cnt.U}, R ${cnt.R}, M ${cnt.M}), Mythic-Anteil ${(pM * 100).toFixed(1)} %, Special Arts ${mine.filter((c) => c.alt).length}, Sonderdrucke ${mine.reduce((a, c) => a + c.variants.length, 0)}, Symbol ${icon.d.length ? 'ja' : 'nein'}`);
 }
 
 // ---------- Ausgabe ----------
@@ -170,7 +181,7 @@ const LET = { licht: 'W', flut: 'U', schatten: 'B', glut: 'R', hain: 'G' };
 const types = [...new Set(cards.map((c) => c.type))].sort();
 const tIdx = new Map(types.map((t, i) => [t, i]));
 const bySet = sets.map(() => []);
-for (const c of cards) bySet[c.si].push([c.name, b64(c.sid), c.r, c.cols.map((k) => LET[k]).join(''), tIdx.get(c.type), Math.max(1, Math.round(c.w * 1000)), c.rank || '', b64(c.alt), c.ci, (c.cmd ? 'c' : '') + (c.ban ? 'b' : '')].join('\t'));
+for (const c of cards) bySet[c.si].push([c.name, b64(c.sid), c.r, c.cols.map((k) => LET[k]).join(''), tIdx.get(c.type), Math.max(1, Math.round(c.w * 1000)), c.rank || '', b64(c.alt), c.ci, (c.cmd ? 'c' : '') + (c.ban ? 'b' : ''), c.num, c.variants.map((v) => `${b64(v.sid)}:${v.num}:${v.kind}`).join(',')].join('\t'));
 const setsOut = sets.map((s) => [s[0], s[1], s[2], s[3], s[4], s[5], s[6].map(([sid, artist]) => [b64(sid), artist]), s[7].map((k) => LET[k]).join(''), s[8]]);
 let out = '// Erzeugt von scripts/import-sets.mjs aus MTGJSON (MIT) und Scryfall (Set-Symbole). Nicht von Hand ändern.\n';
 out += '// Magic: The Gathering ist eine Marke von Wizards of the Coast. Inoffizielles Fanprojekt, Bilder werden nur verlinkt.\n';
@@ -178,7 +189,7 @@ out += `// Stand: ${TODAY}\n`;
 out += '// MTG_SETS: [Code, Name, Erscheinungsdatum, Symbol-viewBox, Symbol-Pfade, Mythic-Anteil im Rare-Platz, Packungsmotive [[Scryfall-ID, Künstler]], Hauptfarben, Booster-Art]\n';
 out += 'export const MTG_SETS = [\n' + setsOut.map((s) => '  ' + q(s)).join(',\n') + '\n];\n';
 out += 'export const MTG_TYPES = ' + q(types) + ';\n';
-out += '// MTG_CARDS: je Set ein Text, eine Zeile pro Karte: Name, Scryfall-ID (Base64), Seltenheit, Farben, Typ-Nummer, Gewicht (je 1000 Booster), EDHREC-Rang, Special-Art-ID, Farbidentität (W U B R G), Commander-Flags (c = darf Commander sein, b = in Commander gebannt)\n';
+out += '// MTG_CARDS: je Set ein Text, eine Zeile pro Karte: Name, Scryfall-ID (Base64), Seltenheit, Farben, Typ-Nummer, Gewicht (je 1000 Booster), EDHREC-Rang, Special-Art-ID, Farbidentität (W U B R G), Commander-Flags (c = darf Commander sein, b = in Commander gebannt), Sammlernummer, Sonderdrucke (Scryfall-ID:Sammlernummer:Art, mit Komma getrennt; Art b/s/e/f/x)\n';
 out += 'export const MTG_CARDS = [\n' + bySet.map((rows) => '  ' + q(rows.join('\n'))).join(',\n') + '\n];\n';
 writeFileSync('src/mtgdata.js', out);
 

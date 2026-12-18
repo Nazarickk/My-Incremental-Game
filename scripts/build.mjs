@@ -4,6 +4,17 @@ import { build, context } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
+// Cheatfreie Fassung (zum Weitergeben): node scripts/build.mjs --ohne-cheats → dist/ohne-cheats/tcg-madness.html.
+// Entfernt alles zwischen /*#cheats*/ … /*#/cheats*/ (JS, CSS) und <!--#cheats--> … <!--#/cheats--> (HTML),
+// also Cheat-Menü, Tasten Einfg/F8/S-Abf, den Cheats-Knopf am Handy und window.__tcg.
+const noCheats = process.argv.includes('--ohne-cheats');
+const stripCheats = (t) => t.replace(/\/\*#cheats\*\/[\s\S]*?\/\*#\/cheats\*\//g, '').replace(/<!--#cheats-->[\s\S]*?<!--#\/cheats-->/g, '');
+const strip = {
+  name: 'strip-cheats',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/][^\\/]+\.js$/ }, (args) => ({ contents: stripCheats(readFileSync(args.path, 'utf8')), loader: 'js' }));
+  },
+};
 
 const inline = (htmlIn, htmlOut) => ({
   name: 'inline-html',
@@ -11,7 +22,9 @@ const inline = (htmlIn, htmlOut) => ({
     b.onEnd((res) => {
       if (res.errors.length) return;
       const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-      const html = readFileSync(htmlIn, 'utf8').replace('<script>/*__GAME__*/</script>', () => `<script>${js}</script>`);
+      let html = readFileSync(htmlIn, 'utf8');
+      if (noCheats) html = stripCheats(html);
+      html = html.replace('<script>/*__GAME__*/</script>', () => `<script>${js}</script>`);
       mkdirSync('dist', { recursive: true });
       writeFileSync(htmlOut, html);
       console.log(`${htmlOut} (${(html.length / 1024).toFixed(0)} KB)`);
@@ -55,7 +68,13 @@ const embed = {
 };
 targets.push({ ...base, entryPoints: ['src/main.js'], inject: ['src/embed/shim.js'], plugins: [embed] });
 
-if (watch) {
+if (noCheats) {
+  const out = 'dist/ohne-cheats/tcg-madness.html';
+  mkdirSync('dist/ohne-cheats', { recursive: true });
+  const r = await build({ ...base, entryPoints: ['src/main.js'], plugins: [strip, inline('src/index.html', out)] });
+  const html = readFileSync(out, 'utf8');
+  for (const bad of ['DEV-CHEATS', '__tcg', 'cheat-list', '#cheats']) if (html.includes(bad)) { console.error(`Cheatfrei: ${bad} steckt noch drin`); process.exit(1); }
+} else if (watch) {
   for (const t of targets) await (await context(t)).watch();
   console.log('Beobachte src/ …');
 } else {

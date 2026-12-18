@@ -1,4 +1,5 @@
 // TCG Madness – First-Person-Demo (fünf Etagen, siehe floors.js)
+import { TOUCH, CONTROL, stick, initTouch, touchText, controlLabel, nextControl } from './touch.js';
 import * as THREE from 'three';
 import {
   FLOOR_PACKS, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
@@ -36,6 +37,8 @@ import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
 import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
+import * as deckUi from './deckui.js';
+import { ensureDecks } from './decks.js';
 import * as achUi from './achui.js';
 import { ensureCollection, albumMult, setProgress, setMult, SET_STEP, setAlbumProgress, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
@@ -49,6 +52,8 @@ try {
   if (GFX_ORDER.includes(v)) gfxTier = v;
   // Im Playtester-Fenster (F12) teilt sich das Spiel den Rechner mit dem Playtester: ohne gespeicherte Wahl mit „Mittel“ beginnen
   else if (window.tcgEmbed) gfxTier = 'mid';
+  // Handy/Tablet ohne gespeicherte Wahl: mit „Mittel“ beginnen (Akku, Wärme); Auto senkt bei Bedarf weiter
+  else if (TOUCH) gfxTier = 'mid';
   // ältere Spielstände kannten nur „high“ (Standard) und „low“ (von Hand gewählt)
   gfxAuto = mode ? mode === 'auto' : v !== 'low';
 } catch (e) { /* egal */ }
@@ -227,7 +232,7 @@ const recompute = () => {
   setEmptyFloors(emptyNow);
   S = derive(st.levels);
   leadNow = capReach() > st.reached;
-  setReached(leadNow ? st.reached + 1 : st.reached);
+  setReached(leadNow ? st.reached + 1 : st.reached, st.reached);
   S.floorValue = FLOORS[FLOOR].value;
   applyTool();
   applyBooster(S, boosterOf(st, FLOOR)); // gewählte Booster-Sorte dieser Etage: Farbe, Qualität, Öffnungsdauer
@@ -576,6 +581,7 @@ let lockExitAt = -1e9; // Chrome lehnt ~1 s nach Verlassen der Sperre (Esc) jede
 document.addEventListener('pointerlockerror', () => { const f = lockFail; lockFail = null; if (f) f(); });
 let lockBlocked = false; // Seite verbietet den Mausfang grundsätzlich (z. B. abgeschottete Vorschau ohne allow-pointer-lock)
 function requestLock(fromClick = false, retries = 0) {
+  if (TOUCH) return; // Handy: kein Mausfang, Umsehen per Wischen
   if (!canvas.requestPointerLock || lockBlocked) { enableDrag(); return; }
   if (document.pointerLockElement === canvas) return;
   lockWantedAt = performance.now();
@@ -634,10 +640,25 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 function showPause(on) {
+  if (TOUCH) on = false;
   document.getElementById('pause').classList.toggle('show', on);
 }
 
 document.getElementById('start-btn').onclick = () => startGame();
+// Steuerung (src/touch.js): Automatisch erkennt PC oder Handy/Tablet; der Knopf wechselt von Hand und lädt neu
+const ctlBtn = document.getElementById('ctl-btn');
+if (ctlBtn) {
+  if (window.tcgEmbed) ctlBtn.parentElement.remove();
+  else {
+    ctlBtn.textContent = controlLabel();
+    ctlBtn.onclick = (e) => { e.stopPropagation(); nextControl(); doSave(); location.reload(); };
+  }
+}
+// Touchscreen-Laptop mit Maus-Steuerung: einmal Bescheid geben, dass es auch Touch-Steuerung gibt
+if (!TOUCH && CONTROL === 'auto') {
+  const onTouch = () => { if (started) ui.toast('Touchscreen erkannt: Im Startbildschirm (Neu laden) kannst du die Steuerung auf Touch umstellen.', '', 6000); };
+  window.addEventListener('touchstart', onTouch, { once: true, passive: true });
+}
 document.getElementById('pause').onclick = () => { showPause(false); requestLock(true); };
 
 function startGame() {
@@ -648,6 +669,7 @@ function startGame() {
   audio.setFloorMusic(FLOOR);
   audio.setShredderPos(world.chute.mouth);
   audio.startAudio();
+  if (TOUCH && touchUi) touchUi.fullscreen();
 }
 
 let dragDist = 0;
@@ -682,12 +704,20 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 window.addEventListener('keydown', (e) => {
+  // Tippen in Eingabefeldern (Deckbau: Suche, Deckname) steuert nicht das Spiel; Esc verlässt nur das Feld
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' && !/^(checkbox|radio|button)$/.test(tg.type) || tg.tagName === 'TEXTAREA')) {
+    if (e.code === 'Escape') { e.preventDefault(); tg.blur(); }
+    return;
+  }
+  /*#cheats*/
   // Dev-Cheat-Menü: Einfg (Insert) oder S-Abf (PrintScreen, kommt oft nur als keyup an) oder F8
   if (e.code === 'Insert' || e.code === 'F8' || (e.code === 'Escape' && cheatOpen)) {
     e.preventDefault();
     if (started) toggleCheat();
     return;
   }
+  /*#/cheats*/
   if (cheatOpen) return;
   // Erfolge [J]
   if (achOpen) {
@@ -710,10 +740,10 @@ window.addEventListener('keydown', (e) => {
     toggleShift(true);
     return;
   }
-  if (e.code === 'KeyK' || e.code === 'KeyI' || (e.code === 'Escape' && albumOpen)) {
-    if (!started || (menuOpen && !albumOpen)) return;
+  if (e.code === 'KeyK' || e.code === 'KeyI' || e.code === 'KeyL' || (e.code === 'Escape' && albumOpen)) {
+    if (!started || (menuOpen && !albumOpen) || e.repeat) return;
     e.preventDefault();
-    const want = e.code === 'KeyI' ? 'inv' : e.code === 'KeyK' ? 'album' : null;
+    const want = e.code === 'KeyI' ? 'inv' : e.code === 'KeyK' ? 'album' : e.code === 'KeyL' ? 'deck' : null;
     toggleAlbum(want && albumOpen !== want ? want : false);
     return;
   }
@@ -769,7 +799,9 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  /*#cheats*/
   if (e.code === 'PrintScreen' && started) { e.preventDefault(); toggleCheat(); }
+  /*#/cheats*/
 });
 
 // ---------- Hilfe-Panel (Tab) ----------
@@ -783,8 +815,9 @@ function toggleHelp(force) {
 }
 toggleHelp(helpOn);
 
-// ---------- Dev-Cheat-Menü ----------
+// ---------- Dev-Cheat-Menü (fehlt in der cheatfreien Fassung: npm run build -- --ohne-cheats) ----------
 let cheatOpen = false;
+/*#cheats*/
 function toggleCheat(force) {
   if (albumOpen) toggleAlbum(false);
   if (shiftOpen) toggleShift(false);
@@ -962,6 +995,7 @@ function updateCheatInfo() {
     `${fmtMoney(st.money)} · ${fmtInt(st.stats.opened)} Packs geöffnet · ${FLOORS[FLOOR].name} ${(floorDone(st, FLOOR) * 100).toFixed(1).replace('.', ',')} %`;
 }
 document.getElementById('cheat-close').onclick = () => toggleCheat(false);
+/*#/cheats*/
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Mausrad: Werkzeug wechseln (Hand, Staubsauger, mechanische Hand)
 let wheelAt = 0;
@@ -980,14 +1014,25 @@ function use() {
 }
 window.addEventListener('blur', () => keys.clear());
 
-// Sammelalbum [K] und Inventar [I]: albumOpen = 'album' | 'inv' | false
+// Handy/Tablet: Joystick, Wischen zum Umsehen, Knöpfe statt Tasten (src/touch.js)
+const touchUi = initTouch({
+  player,
+  started: () => started,
+  active: () => started && !menuOpen,
+  building: () => build.active,
+  useDown: () => { if (!started || menuOpen) return; mouseDown = true; dragDist = 0; holdTimer = 0.28; use(); },
+  useUp: () => { mouseDown = false; },
+  key: (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true })),
+});
+
+// Sammelalbum [K], Inventar [I] und Commander-Deckbau [L]: albumOpen = 'album' | 'inv' | 'deck' | false
 let albumOpen = false;
 function toggleAlbum(which = false) {
-  coll.closeAlbum(); coll.closeInv();
+  coll.closeAlbum(); coll.closeInv(); deckUi.closeDecks();
   albumOpen = which;
   menuOpen = !!albumOpen; // Steuerung pausiert wie im Upgrade-Menü
   if (albumOpen) {
-    if (albumOpen === 'inv') coll.openInv(); else coll.openAlbum();
+    if (albumOpen === 'inv') coll.openInv(); else if (albumOpen === 'deck') deckUi.openDecks(); else coll.openAlbum();
     if (locked) document.exitPointerLock();
   } else if (started) requestLock();
 }
@@ -1011,6 +1056,16 @@ coll.initCollection({
   closeInv: () => toggleAlbum(false),
   sfx: ui.sfx,
 });
+
+ensureDecks(st);
+deckUi.initDecks({
+  getState: () => st,
+  change: () => doSave(),
+  close: () => toggleAlbum(false),
+  toAlbum: () => toggleAlbum('album'),
+  sfx: ui.sfx,
+});
+document.getElementById('album-to-decks').onclick = () => toggleAlbum('deck');
 
 function toggleMenu(force) {
   if (albumOpen || cheatOpen || shiftOpen || achOpen) return;
@@ -1338,15 +1393,16 @@ function movePlayer(dt) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
   if (keys.has('KeyA')) s -= 1;
   if (keys.has('KeyD')) s += 1;
+  if (stick.f || stick.s) { f += stick.f; s += stick.s; } // Touch-Joystick (analog)
   if (keys.has('ArrowLeft')) player.yaw += dt * 2.2;
   if (keys.has('ArrowRight')) player.yaw -= dt * 2.2;
   const wants = (f || s) && !menuOpen;
-  const running = wants && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  const running = wants && (keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.run);
   // Beschleunigen und Abbremsen statt sofortiger Geschwindigkeit: wirkt wie ein Körper mit Gewicht
   let wx = 0, wz = 0;
   if (wants) {
-    const speed = (running ? 7 : 4.5) * (S.walkMult || 1);
     const len = Math.hypot(f, s);
+    const speed = (running ? 7 : 4.5) * (S.walkMult || 1) * Math.min(1, len); // Joystick halb ausgelenkt = langsamer
     const ys = Math.sin(player.yaw), yc = Math.cos(player.yaw);
     wx = ((-ys * f + yc * s) / len) * speed;
     wz = ((-yc * f - ys * s) / len) * speed;
@@ -2746,7 +2802,7 @@ function frame(now) {
       ui.setPrompt(promptFor(t));
       document.getElementById('crosshair').classList.toggle('on', !!t);
       // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
-      const holding = (mouseDown && (locked || dragMode)) || S.autoHold;
+      const holding = (mouseDown && (locked || dragMode || TOUCH)) || S.autoHold;
       const repeatable = !!t && ['shelf', 'grading'].includes(t.kind);
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {
@@ -2790,4 +2846,6 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
+/*#cheats*/
 window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+/*#/cheats*/

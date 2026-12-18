@@ -47,7 +47,7 @@ function renderEnd(st, list, gain, armedNow) {
   info.className = 'up note';
   info.innerHTML = `<b>Feierabend machen?</b>
     <div class="up-desc">Wenn es zäh wird, beendest du deine Schicht und fängst morgen mit mehr Erfahrung neu an.
-    Jeder Erfahrungspunkt macht <i>alle</i> Karten +${pctTxt(XP_BONUS)} wertvoller und dich und deine Helfer +${pctTxt(XP_BONUS)} schneller,
+    Jeder Erfahrungspunkt macht <i>alle</i> Karten +${pctTxt(XP_BONUS)} wertvoller und dich beim Aufreißen +${pctTxt(XP_BONUS)} schneller (deine Helfer werden mit „Routine“ schneller),
     für immer, auch wenn du ihn für Dauerhafte Upgrades ausgibst.</div>`;
   list.appendChild(info);
 

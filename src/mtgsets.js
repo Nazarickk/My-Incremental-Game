@@ -28,15 +28,22 @@ export const MSETS = MTG_SETS.map(([code, name, date, vb, paths, pM, art, cols, 
   floor: Math.min(FLOORS.length - 1, Math.floor((i * FLOORS.length) / MTG_SETS.length)), cards: [],
 }));
 
-/** Alle Karten: [{ id, set, no, name, sid, r, cols, type, w, rank, alt }] (id = Index, stabil solange der Import nur Sets anhängt). */
+/** Alle Karten: [{ id, set, no, name, sid, r, cols, type, w, rank, alt, ci, cmd, ban }] (id = Index, stabil solange der Import nur Sets anhängt). */
 export const MCARDS = [];
 MTG_CARDS.forEach((text, si) => {
   if (!text) return;
   let no = 0;
   for (const line of text.split('\n')) {
-    const [name, s, r, cols, t, w, rank, alt] = line.split('\t');
+    const [name, s, r, cols, t, w, rank, alt, ci, fl] = line.split('\t');
     const id = MCARDS.length;
-    MCARDS.push({ id, set: si, no: ++no, name, sid: sid(s), r, cols: [...cols].map((k) => COL[k]), type: MTG_TYPES[+t] || '', w: +w || 1, rank: +rank || 0, alt: sid(alt) });
+    const type = MTG_TYPES[+t] || '';
+    MCARDS.push({
+      id, set: si, no: ++no, name, sid: sid(s), r, cols: [...cols].map((k) => COL[k]), type, w: +w || 1, rank: +rank || 0, alt: sid(alt),
+      // Commander-Deckbau. Ältere Daten ohne diese Felder: Farbidentität = Farben, Commander = legendäre Kreatur
+      ci: [...(ci ?? cols)].map((k) => COL[k]),
+      cmd: fl != null ? fl.includes('c') : /Legendary/.test(type) && /Creature/.test(type),
+      ban: !!(fl && fl.includes('b')),
+    });
     MSETS[si].cards.push(id);
   }
 });

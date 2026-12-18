@@ -277,8 +277,28 @@ export function setEmptyFloors(n) { emptyNow = Math.max(0, n | 0); }
 export const fullMax = (u) => (u.key ? 1 : u.max);
 /** Maximum, wenn Etage r die höchste erreichte ist. */
 export const capAt = (u, r) => (u.caps ? Math.min(fullMax(u), u.caps[Math.min(r, u.caps.length - 1)]) : fullMax(u));
+
+// ---------- Stufen wachsen mit dem Etagen-Fortschritt ----------
+// Damit es auf einer Etage keine langen Strecken ohne Kauf gibt (Balance-Test 2026-12-18: bis 48 Min. auf dem
+// Dachboden), gibt jede volle 10 % der höchsten Etage einen Teil der Stufen frei, die sonst erst die nächste Etage bringt:
+// PROG_SHARE davon bis 90 %; auf dem Dachboden wachsen die Grenzen bis zur Höchststufe. Mit Lastenaufzug-Vorgriff
+// gelten schon die Grenzen der nächsten Etage, dann kommt nichts dazu.
+export const PROG_SHARE = 0.35;
+export const PROG_END = 0.9;
+let progNow = 0;
+/** Anteil geöffnet auf der höchsten erreichten Etage (main.js). */
+export function setFloorProgress(p) { progNow = Math.max(0, Math.min(1, +p || 0)); }
+/** Fortschritts-Stufe 0…10 (je 10 % bis PROG_END), ändert sich selten: main.js rechnet dann neu. */
+export const progStep = (p = progNow) => Math.floor(Math.min(1, p / PROG_END) * 10 + 1e-9);
+function capWith(u, step) {
+  const c = capAt(u, reachedNow);
+  if (!u.caps || reachedNow > gearFloor || (u.capFrom || 0) > reachedNow) return c;
+  const last = reachedNow >= u.caps.length - 1;
+  const nxt = last ? fullMax(u) : capAt(u, reachedNow + 1);
+  return Math.min(fullMax(u), c + Math.round((nxt - c) * (last ? 1 : PROG_SHARE) * step / 10));
+}
 /** Aktuelles Maximum (gilt für Upgrades und Einrichtung). */
-export const maxOf = (u) => capAt(u, reachedNow);
+export const maxOf = (u) => capWith(u, progStep());
 /** Zu welcher Etage gehört Stufe lvl (0 = Erdgeschoss-Stufe)? */
 export function tierOf(u, lvl) {
   if (!u.caps) return 0;
@@ -289,6 +309,11 @@ export function tierOf(u, lvl) {
 /** Hinweis auf die nächste höhere Grenze, z. B. „1. Stock: bis 4“, oder '' wenn keine mehr kommt. */
 export function nextCapText(u) {
   const now = maxOf(u);
+  // nächste Freigabe auf dieser Etage
+  for (let k = progStep() + 1; k <= 10; k++) {
+    const c = capWith(u, k);
+    if (c > now) return `${FLOOR_NAMES[reachedNow]} bei ${Math.round((k / 10) * PROG_END * 100)} %: bis ${c}`;
+  }
   for (let f = reachedNow + 1; f < FLOOR_NAMES.length; f++) if (capAt(u, f) > now) return `${FLOOR_NAMES[f]}: bis ${capAt(u, f)}`;
   return '';
 }

@@ -208,11 +208,19 @@
 
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(43,33,64,.45); }
   .overlay.show { display: flex; }
-  #start .panel { max-width: 560px; padding: 26px 32px; text-align: center; }
+  #start .panel { max-width: 560px; padding: 26px 32px; text-align: center; max-height: calc(var(--uh, 100vh) - 24px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; }
   #start h1 { margin: 0 0 4px; font-size: 54px; color: var(--pink); -webkit-text-stroke: 2px var(--ink); text-shadow: 0 5px 0 var(--ink); }
   #start p { font-weight: 700; line-height: 1.45; }
   #start .steps { display: flex; gap: 8px; justify-content: center; margin: 14px 0; flex-wrap: wrap; }
-  #start .ctl { margin: 12px 0 0; }
+  #start .ctl { margin: 0 0 14px; }
+  /* Tablets (Touch-Zoom bis 1,4): breiter und flacher, damit „Schicht beginnen“ ohne Scrollen sichtbar bleibt */
+  body.touch #start .panel { max-width: 720px; padding: 18px 28px; }
+  body.touch #start h1 { font-size: 46px; }
+  body.touch #start p { margin: 10px 0; }
+  #start .ctl { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 800; }
+  #start .ctl button { font: inherit; font-weight: 800; font-size: 13px; min-height: 34px; padding: 5px 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; cursor: pointer; color: var(--ink); }
+  #start .ctl button.on { background: var(--mint); box-shadow: 0 2px 0 var(--ink); }
+  #start .ctl .ctl-note { flex-basis: 100%; font-weight: 600; opacity: .75; }
   #start .smode { margin: 10px 0 14px; padding: 10px; border: 3px solid var(--ink); border-radius: 14px; background: #fffaf0; }
   #start .smode .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 6px; }
   #start .smode button { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; font: inherit; font-weight: 900; font-size: 15px; padding: 8px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; text-align: left; }
@@ -221,7 +229,6 @@
   #start .smode > small { font-size: 12px; opacity: .75; }
   #start .smode button em { display: block; margin-top: auto; padding-top: 4px; font-style: normal; font-size: 12px; font-weight: 900; color: var(--pink); }
   @media (max-width: 520px) { #start .smode .opts { grid-template-columns: 1fr; } }
-  #ctl-btn { font: inherit; font-weight: 800; font-size: 13px; padding: 5px 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; cursor: pointer; color: var(--ink); }
   #start .steps div { background: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 6px 10px; font-weight: 800; font-size: 14px; }
   .btn { font: inherit; font-weight: 900; font-size: 22px; padding: 10px 26px; border: 4px solid var(--ink); border-radius: 16px; background: var(--pop); box-shadow: 0 5px 0 var(--ink); cursor: pointer; color: var(--ink); }
   .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
@@ -418,8 +425,8 @@
       </div>
       <small>Zwei getrennte Spielstände. Zurücksetzen (Entf zweimal) betrifft nur den, in dem du gerade bist.</small>
     </div>
+    <div class="ctl" title="Automatisch erkennt, ob du am PC oder am Handy/Tablet spielst. Die Wahl wird gespeichert und wirkt sofort."><span>🎮 Steuerung:</span><button data-ctl="auto">Automatisch</button><button data-ctl="pc">🖱️ Maus + Tastatur</button><button data-ctl="touch">👆 Touch</button><small class="ctl-note"></small></div>
     <button id="start-btn" class="btn">Schicht beginnen</button>
-    <div class="ctl"><button id="ctl-btn" title="Steuerung: Automatisch erkennt beim Start, ob du am PC oder am Handy/Tablet spielst. Antippen wechselt (Automatisch → Maus + Tastatur → Touch), das Spiel lädt dann neu."></button></div>
   </div>
 </div>
 <div id="travel" class="overlay"><div id="travel-text">Treppenhaus …</div></div>

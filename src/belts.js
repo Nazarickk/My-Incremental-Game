@@ -249,7 +249,8 @@ export function createBelts(o) {
       frame.position.y = BELT_Y - 0.06; frame.castShadow = true; frame.receiveShadow = true; seg.add(frame);
       const geo = new THREE.PlaneGeometry(0.4, len);
       const uv = geo.attributes.uv;
-      for (let q = 0; q < uv.count; q++) uv.setY(q, uv.getY(q) * len * 2);
+      // v wächst in Laufrichtung (die Ebene liegt gekippt: ihr +y zeigt nach hinten), sonst laufen Oberfläche und Pfeile rückwärts
+      for (let q = 0; q < uv.count; q++) uv.setY(q, (1 - uv.getY(q)) * len * 2);
       const top = new THREE.Mesh(geo, beltMat);
       top.rotation.x = -Math.PI / 2; top.position.y = BELT_Y - 0.005; top.receiveShadow = true; seg.add(top);
       for (const sx of [-0.24, 0.24]) {

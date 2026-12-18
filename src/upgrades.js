@@ -49,7 +49,7 @@ export const UPGRADES = [
   { id: 'arme', cat: 'regal', name: 'Lange Arme', base: 5, factor: 1.38, max: 50, every: 25,
     desc: (s) => `${n0(s.grab)} Packs pro Griff`, next: (s, n) => `→ ${n0(n.grab)}` },
   { id: 'sauger', cat: 'regal', key: true, name: 'Booster-Staubsauger', base: 1000, req: { opened: 1500 },
-    desc: () => 'Neues Werkzeug (Mausrad oder Taste 2): Maustaste am Regal gedrückt halten saugt Packs ein, 1,5-mal so schnell wie deine Hände und aus 6 m Entfernung.',
+    desc: () => 'Neues Werkzeug (Mausrad oder Taste 2): Maustaste am Regal gedrückt halten saugt Packs ein, 1,5-mal so schnell wie deine Hände und aus 6 m Entfernung. Aufreißen kann der Sauger nicht.',
     next: () => '' },
   { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 300, factor: 1.45, max: 40, every: 20, req: { up: ['sauger', 1] },
     desc: (s) => `${n0(s.vacuumRate)} Packs pro Sekunde (Hände ${x(s.vacuumFactor, 1)})`, next: (s, n) => `→ ${n0(n.vacuumRate)}` },
@@ -103,7 +103,7 @@ export const UPGRADES = [
     desc: (s) => `${n0(s.parallel)} Pack(s) gleichzeitig in der Hand`, next: (s, n) => `→ ${n0(n.parallel)}` },
   // Mechanische Hand: reißt mit einem Druck auf R / Rechtsklick ALLE Packs in der Hand auf einmal auf
   { id: 'arm', cat: 'oeffnen', key: true, name: 'Mechanische Hand', base: 8000, req: { opened: 4000 },
-    desc: () => 'Neues Werkzeug (Mausrad oder Taste 3): Mit der mechanischen Hand reißt R oder Rechtsklick alle Packs auf einmal auf, die du gerade hältst.',
+    desc: () => 'Neues Werkzeug (Mausrad oder Taste 3): Mit der mechanischen Hand reißt R oder Rechtsklick alle Packs auf einmal auf, die du gerade hältst. Aufnehmen kann sie nichts.',
     next: () => '' },
   { id: 'greifarme', cat: 'oeffnen', name: 'Greifkraft', base: 15000, factor: 2.8, max: 15, req: { up: ['arm', 1] },
     desc: (s) => `Mechanische Hand fasst ${n0(s.mechCap)} Packs pro Zug`, next: (s, n) => `→ ${n0(n.mechCap)}` },

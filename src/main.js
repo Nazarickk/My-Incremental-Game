@@ -1578,7 +1578,7 @@ function bagFullWarn(gap = 2500) {
   ui.toast(`🎒 Rucksack voll (${fmtInt(S.bagCap)} Karten) – Karten am Schacht verkaufen oder Rucksack im Upgrade-Menü (Hände) vergrößern.`);
 }
 
-const ripHint = () => (S.autoOpen ? 'Automatik-Hand reißt auf' : S.mech ? 'R / Rechtsklick: mechanische Hand reißt alle auf' : S.ownMech ? 'Rechtsklick / R: aufreißen (Mausrad: mech. Hand)' : 'Rechtsklick / R: aufreißen');
+const ripHint = () => (S.vacuum ? 'Zum Aufreißen: Mausrad auf Hand oder mech. Hand' : S.autoOpen ? 'Automatik-Hand reißt auf' : S.mech ? 'R / Rechtsklick: mechanische Hand reißt alle auf' : S.ownMech ? 'Rechtsklick / R: aufreißen (Mausrad: mech. Hand)' : 'Rechtsklick / R: aufreißen');
 
 function promptFor(t) {
   const h = st.hands;
@@ -1594,16 +1594,17 @@ function promptFor(t) {
       if (h.kind && h.kind !== 'packs') return 'Hände voll – erst Karten wegbringen';
       if (h.n >= S.carry) return `${S.vacuum ? 'Sauger' : 'Hand'} voll (${fmtInt(S.carry)}) · ${!S.vacuum && S.ownVacuum && S.vacuumCap > h.n ? 'Mausrad: Staubsauger · ' : ''}${ripHint()}`;
       if (S.vacuum) return `Gedrückt halten: saugen (${fmtInt(S.vacuumRate)}/s) · ${fmtInt(n)} im Regal`;
+      if (S.mech) return `Mechanische Hand nimmt nichts auf · Mausrad: Hand oder Staubsauger${h.n ? ' · ' + ripHint() : ''}`;
       return `Klick: ${fmtInt(Math.min(S.grab, n, S.carry - h.n))} Pack(s) nehmen · ${fmtInt(n)} im Regal${S.ownVacuum ? ' · Mausrad: Staubsauger' : ''}`;
     }
     case 'table':
       if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs für die NPC-Öffner auf ${stationName(st, s)} legen`;
-      if (s.queue > 0 && !h.kind) return `Klick: Packs vom Tisch nehmen (${fmtInt(s.queue)})`;
+      if (s.queue > 0 && !h.kind) return S.mech ? `${fmtInt(s.queue)} Packs auf dem Tisch · Mausrad: Hand zum Nehmen` : `Klick: Packs vom Tisch nehmen (${fmtInt(s.queue)})`;
       return S.openers ? `${stationName(st, s)} – hier öffnen deine Helfer` : 'Öffnungstisch für NPC-Öffner (Helfer-Upgrades). Du öffnest Packs in der Hand.';
     case 'collector': {
       const out = belts.outBelts(s.id).length;
       if (h.kind === 'packs') return `Klick: ${fmtInt(h.n)} Packs in die Sammelstation legen`;
-      if (s.queue > 0 && !h.kind) return `Klick: Packs nehmen (${fmtInt(s.queue)}) · ${out}/3 Bänder · F: Förderband zu einem Tisch`;
+      if (s.queue > 0 && !h.kind) return `${S.mech ? 'Mausrad: Hand zum Nehmen' : `Klick: Packs nehmen (${fmtInt(s.queue)})`} · ${out}/3 Bänder · F: Förderband zu einem Tisch`;
       return `${stationName(st, s)} · ${fmtInt(s.queue)} Packs · ${out}/3 Bänder${out < 3 ? ' · F: Förderband zu einem Tisch' : ''}`;
     }
     case 'merger': {
@@ -1660,6 +1661,8 @@ function dropWrapper(x, z, h) {
 function ripInHand(fromHold = false) {
   const h = st.hands;
   if (h.kind !== 'packs' || !h.n) { if (!fromHold) ui.sfx.nope(); return false; }
+  // Mit dem Staubsauger wird nur eingesammelt, nicht geöffnet (Marius 2026-12-18)
+  if (S.vacuum) { if (!fromHold) { ui.sfx.nope(); ui.toast('Mit dem Staubsauger kannst du nicht aufreißen: Mausrad oder Taste 1/3 für Hand oder mechanische Hand.'); } return false; }
   // Rucksack: nur so viele Packs aufreißen, wie Karten hineinpassen
   let room = packsRoom();
   if (room <= 0) { if (!fromHold) bagFullWarn(); else if (!st.inProgress.length) bagFullWarn(8000); return false; }
@@ -1737,6 +1740,9 @@ function heldMaterial(h, i, vis) {
   return packMaterial(look[look.length - 1][0]);
 }
 
+/** Mechanische Hand: reißt nur auf, nimmt keine Packs auf (Marius 2026-12-18). */
+function mechNoGrab() { ui.sfx.nope(); ui.toast('Die mechanische Hand nimmt keine Packs auf: Mausrad oder Taste 1/2 für Hand oder Staubsauger.'); }
+
 /** Packs vom Regal nehmen (Klick oder Staubsauger). */
 function takeFromShelf(idx, want) {
   const h = st.hands;
@@ -1760,6 +1766,7 @@ function interact(fromHold = false) {
   switch (t.kind) {
     case 'shelf': {
       if (S.vacuum) return false; // Sauger läuft kontinuierlich, siehe vacuumTick
+      if (S.mech) { if (!fromHold) mechNoGrab(); return false; } // mechanische Hand öffnet nur
       const take = takeFromShelf(t.idx, S.grab);
       if (!take) { if (!fromHold) ui.sfx.nope(); return false; }
       ui.sfx.grab();
@@ -1772,6 +1779,7 @@ function interact(fromHold = false) {
         return true;
       }
       if (!h.kind && s.queue > 0) {
+        if (S.mech) { if (!fromHold) mechNoGrab(); return false; }
         const k = Math.min(s.queue, S.carry);
         s.queue -= k; h.kind = 'packs'; h.n = k; ui.sfx.grab();
         return true;
@@ -1780,6 +1788,7 @@ function interact(fromHold = false) {
     case 'collector':
       if (h.kind === 'packs') { s.queue += h.n; clearHands(); ui.sfx.drop(); return true; }
       if (!h.kind && s.queue > 0) {
+        if (S.mech) { if (!fromHold) mechNoGrab(); return false; }
         const k = Math.min(s.queue, S.carry);
         s.queue -= k; h.kind = 'packs'; h.n = k; ui.sfx.grab();
         return true;

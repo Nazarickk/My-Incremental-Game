@@ -91,7 +91,10 @@ export function applyPerks(s, perm) {
   s.valueMult *= p.value * p.xpBoost;
   s.openTime = Math.max(0.03, s.openTime / speed);
   s.mechTime = Math.max(0.08, s.mechTime / speed);
-  s.holdInterval = Math.max(0.015, s.holdInterval / p.speed);
+  const hold = Math.max(0.015, s.holdInterval / p.speed);
+  if (s.vacuumRate) s.vacuumRate *= s.holdInterval / hold; // Sauger hängt am Hand-Tempo
+  if (s.grabInterval) s.grabInterval *= hold / s.holdInterval;
+  s.holdInterval = hold;
   s.gradePerClick *= p.speed;
   s.npcSpeed *= p.speed; // Helfer profitieren nur von „Routine“, nicht von der Erfahrung selbst
   s.mythic = Math.min(0.3, s.mythic * p.mythic);

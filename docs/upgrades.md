@@ -129,8 +129,8 @@ Neue Handarbeit je Etage: 1. Stock Laufschuhe (Lauftempo bis ×2) und Kartenfäc
 Staubsauger und mechanische Hand sind Werkzeuge, keine Dauer-Effekte. Unten in der Mitte sitzt eine Leiste mit drei Plätzen: 1 Hand, 2 Staubsauger, 3 mechanische Hand. Mausrad oder Tasten 1 bis 3 wechseln. Nur das gewählte Werkzeug wirkt:
 
 - **Hand:** Klick am Regal greift Packs, Rechtsklick/R reißt so viele auf, wie Hände und Teppichmesser schaffen. Wie viele Packs in die Hand passen, bestimmt das Upgrade **Handgröße** (Kategorie Hände, 30 Stufen, ×2 alle 10 Stufen; früher „Einkaufskorb“, alte Stufen bleiben erhalten).
-- **Staubsauger:** Gedrückt halten am Regal saugt ein, Reichweite über Saugrohr. Der Sauger hat einen eigenen Beutel: Handgröße × XXL-Saugbeutel × Industriesauger (× Turbine, Schwarzes Loch).
-- **Mechanische Hand:** R/Rechtsklick reißt bis zu Greifkraft-Packs auf einmal auf; mit Automatik-Hand passiert das von selbst, aber nur, solange sie gewählt ist.
+- **Staubsauger:** Gedrückt halten am Regal saugt ein, Reichweite über Saugrohr. Das Saugtempo hängt am Hand-Tempo: Packs pro Griff ÷ Klick-Intervall × Saugfaktor (×1,5, Saugkraft +10 % je Stufe, alle 20 Stufen ×2) × Industriesauger (×1,5 je Stufe). Jedes Hand-Upgrade macht den Sauger mit stärker. Gedrückthalten mit der bloßen Hand am Regal läuft mit 85 % des Klick-Tempos (GRAB_PACE). Der Sauger hat einen eigenen Beutel: Handgröße × XXL-Saugbeutel × Industriesauger (× Turbine, Schwarzes Loch). Mit dem Sauger kann man nicht aufreißen.
+- **Mechanische Hand:** R/Rechtsklick reißt bis zu Greifkraft-Packs auf einmal auf; mit Automatik-Hand passiert das von selbst, aber nur, solange sie gewählt ist. Sie nimmt keine Packs auf (weder vom Regal noch von Tisch oder Sammelstation); typisch: mit dem Sauger einsammeln, dann auf die mechanische Hand wechseln.
 
 ## Booster-Sorten (Menü → Booster, `src/boosters.js`)
 

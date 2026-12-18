@@ -167,7 +167,7 @@ function trip(levels, quality = curQ) {
   const left = g.left[f];
   P = Math.min(P, Math.max(1, left));
   // Werkzeuge
-  const Gh = (S.grab / S.holdInterval) * HUMAN;
+  const Gh = (S.grab / S.grabInterval) * HUMAN;
   const Oh = ((S.parallel * S.packsPerRip) / S.openTime) * HUMAN;
   let best = P / Math.min(Gh, Oh), how = 'Hand';
   if (levels.arm) {

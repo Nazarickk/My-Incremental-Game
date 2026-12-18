@@ -2730,7 +2730,7 @@ function boosterInfo() {
     opened: st.stats.opened || 0,
     total: MSETS.length, deck: isDeckMode(),
     years: floorSetsLabel(FLOOR).replace(/^\d+ Magic-Sets /, ''),
-    later: isDeckMode() ? `Deckbau-Modus: Hier lassen sich alle ${MSETS.length} Sets öffnen. Album- und Set-Bonus eines Sets zählen erst, wenn du seine Etage erreicht hast (🔒). „Gemischt“ bleibt der Mix dieser Etage.`
+    later: isDeckMode() ? `Deckbau-Spielstand: Jedes der ${MSETS.length} Sets hat auf jeder Etage eigene Regale mit seinem Booster. Album- und Set-Bonus eines Sets zählen erst, wenn du seine Etage erreicht hast (🔒). Hier wählst du nur die Qualität.`
       : FLOOR < LAST_FLOOR ? `Neuere Sets bis ${MSETS[MSETS.length - 1].year} warten auf den Etagen darüber (${FLOORS.slice(FLOOR + 1).map((fl, k) => `${fl.name}: ${floorSetsLabel(FLOOR + 1 + k).replace(/^\d+ Magic-Sets /, '')}`).join(', ')}).` : 'Hier oben stehen die neuesten Sets.',
   };
 }

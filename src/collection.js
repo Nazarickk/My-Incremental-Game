@@ -188,10 +188,10 @@ function renderAlbum() {
   const setFloor = MSETS[albumSet].floor;
   const note = $('album-floornote');
   if (note) {
-    note.textContent = setFloor === FLOOR
+    note.textContent = setFloor === FLOOR && !isDeckMode()
       ? `${MSETS.length} Sets von 2020 bis heute, nach Erscheinen auf die Etagen verteilt. Booster dieses Sets gibt es ${where(FLOOR)}.`
       : isDeckMode()
-        ? `Deckbau-Modus: „${MSETS[albumSet].name}“ (Etage: ${FLOORS[setFloor].name}). Booster gibt es auf jeder Etage (Menü U → Booster).${bonusCounts(st, setFloor) ? '' : ` 🔒 Album- und Set-Bonus zählen erst, wenn du ${where(setFloor)} angekommen bist. Einlegen und im Deckbau nutzen geht schon.`}`
+        ? `Deckbau-Modus: „${MSETS[albumSet].name}“ (Etage: ${FLOORS[setFloor].name}). Seine Regale stehen auf jeder Etage.${bonusCounts(st, setFloor) ? '' : ` 🔒 Album- und Set-Bonus zählen erst, wenn du ${where(setFloor)} angekommen bist. Einlegen und im Deckbau nutzen geht schon.`}`
         : `Booster von „${MSETS[albumSet].name}“ stehen ${where(setFloor)}${setFloor > reached ? ' (noch gesperrt)' : ''}. Hier ${where(FLOOR)}: ${setsOfFloor(FLOOR).length} Sets.`;
   }
   const m = MSETS[albumSet];

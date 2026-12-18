@@ -35,53 +35,13 @@ function setOwn(v) {
   for (const fn of listeners) { try { fn(v); } catch (e) { /* egal */ } }
 }
 
-/** Ein Bild laden; Ergebnis 'ok', 'error' oder 'timeout'. */
-function tryImage(url, ms) {
-  return new Promise((res) => {
-    const img = new Image();
-    let done = false;
-    const end = (r) => { if (!done) { done = true; clearTimeout(t); img.onload = img.onerror = null; res(r); } };
-    const t = setTimeout(() => end('timeout'), ms);
-    img.onload = () => end('ok');
-    img.onerror = () => end('error');
-    img.referrerPolicy = 'no-referrer';
-    img.src = url;
-  });
-}
-/**
- * Prüft (ohne feste Wahl im Album), ob Scryfall-Bilder laden. Früher reichte ein einziges Bild, das nicht
- * binnen 8 s fertig war (z. B. weil die Seite beim Start beschäftigt war), damit das Spiel neu startete und
- * im ganzen Tab nur noch eigene Motive zeigte. Jetzt: bis zu drei verschiedene Karten mit großzügiger
- * Wartezeit; nur ein eindeutiger Ladefehler (oder offline) schaltet um, ohne Neustart. Danach wird jede
- * Minute erneut geprüft und zurückgeschaltet, sobald Scryfall wieder antwortet.
- */
+/** Kartenbilder: Scryfall, außer der Browser ist offline (dann eigene Motive, zurück sobald wieder online). */
 export function probeCardImages() {
-  if (FIXED || typeof Image === 'undefined') return;
-  const withSid = CARDS.filter((c) => c.sid);
-  if (!withSid.length) return;
-  let busy = false;
-  const check = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) { setOwn(true); return; }
-      let errors = 0;
-      for (let i = 0; i < 3; i++) {
-        const c = withSid[(Math.random() * withSid.length) | 0];
-        const r = await tryImage(scry('small', c.sid), 20000);
-        if (r === 'ok') { setOwn(false); return; }
-        if (r === 'error') errors++;
-      }
-      // Nur Zeitüberschreitungen = langsames Netz: nicht umschalten, einzelne Bilder fallen selbst zurück
-      if (errors) setOwn(true);
-    } finally { busy = false; }
-  };
-  check();
-  setInterval(() => { if (OWN) check(); }, 60000);
-  if (typeof window !== 'undefined') {
-    window.addEventListener('online', check);
-    window.addEventListener('offline', () => setOwn(true));
-  }
+  // Marius 18.12.: Scryfall-Bilder sind Standard. Eigene Motive nur, wenn er sie im Album wählt oder der Browser
+  // offline ist. Ein fehlgeschlagener Bildtest schaltet nicht mehr um (einzelne Bilder fallen selbst zurück).
+  if (FIXED || typeof window === 'undefined') return;
+  window.addEventListener('online', () => setOwn(false));
+  window.addEventListener('offline', () => setOwn(true));
 }
 
 export const SET = { code: 'MTG', name: 'Magic-Sets seit 2020' };

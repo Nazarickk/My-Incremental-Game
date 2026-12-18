@@ -2,7 +2,7 @@
 // Jedes Set ist ein eigener Booster. Die Sets sind nach Erscheinungsdatum auf die fünf Etagen verteilt:
 // das Erdgeschoss hat die ältesten, der Dachboden die neuesten.
 import { MTG_SETS, MTG_TYPES, MTG_CARDS } from './mtgdata.js';
-import { FLOOR, FLOORS } from './floors.js';
+import { FLOOR, FLOORS, SLOT } from './floors.js';
 
 const COL = { W: 'licht', U: 'flut', B: 'schatten', R: 'glut', G: 'hain' };
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -74,7 +74,7 @@ MTG_CARDS.forEach((text, si) => {
 
 /** Sets einer Etage (Indizes in MSETS). */
 export const setsOfFloor = (f) => MSETS.filter((s) => s.floor === f).map((s) => s.i);
-/** Sets der aktuellen Etage. */
-export const FLOOR_SETS = setsOfFloor(FLOOR);
+/** Sets der aktuellen Etage. Deckbau-Spielstand (mode.js): alle Sets, jedes mit eigenen Regalen auf jeder Etage. */
+export const FLOOR_SETS = SLOT === 'deck' ? MSETS.map((s) => s.i) : setsOfFloor(FLOOR);
 
 export const MTG_ID = 'mtg-v1'; // Karten-IDs bleiben gleich, solange ein Neu-Import nur neue Sets hinten anhängt

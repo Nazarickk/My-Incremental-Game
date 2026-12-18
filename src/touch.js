@@ -292,8 +292,9 @@ export function initTouch(api) {
     const L = lookers.get(e.pointerId);
     if (!L) return;
     lookers.delete(e.pointerId);
-    // Kurzes Tippen ohne Wischen = benutzen (wie ein Linksklick)
-    if (e.type === 'pointerup' && L.moved < 12 && performance.now() - L.t < 300 && api.active()) { api.useDown(); api.useUp(); }
+    // Kurzes Tippen ohne Wischen = benutzen (wie ein Linksklick). 500 ms statt 300: auf langsamen Geräten kommt das
+    // Loslassen erst mit dem nächsten Bild an, sonst gehen Tipps verloren.
+    if (e.type === 'pointerup' && L.moved < 12 && performance.now() - L.t < 500 && api.active()) { api.useDown(); api.useUp(); }
   };
   look.addEventListener('pointerup', end);
   look.addEventListener('pointercancel', end);

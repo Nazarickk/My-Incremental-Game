@@ -161,12 +161,39 @@ export function placeInAlbum(st, key) {
   return true;
 }
 
-/** Alle Inventarkarten einlegen, die einen freien Album-Platz füllen (oder eine normale Karte durch Foil ersetzen).
- *  Foils zuerst, damit sie den Platz bekommen. onlySpecial: nur Special Arts und Sonderdrucke. Rückgabe: { n: eingelegte Karten, last: Schlüssel der letzten }. */
+/** Hat das Album irgendeine Fassung dieser Karte (normal, Foil, Special Art, Sonderdruck)? */
+function hasAnyPrint(st, id) {
+  const b = st.binder;
+  if (b[id] || b[`s${id}`]) return true;
+  const sp = CARDS[id] && CARDS[id].sp;
+  if (sp) for (let k = 1; k < sp.length; k++) if (b[`s${id}.${k}`]) return true;
+  return false;
+}
+/**
+ * Was „Alle passenden einlegen“ bzw. „Alle Special Arts einlegen“ einlegen würde (Inventar-Schlüssel, Foils zuerst).
+ * • onlySpecial: alle Special Arts und Sonderdrucke, die einen freien Platz füllen.
+ * • sonst: normale Karten und Foils wie bisher; eine Special Art / ein Sonderdruck nur dann, wenn die Karte noch
+ *   in gar keiner Fassung im Album liegt und keine normale Kopie im Inventar ist (Marius 18.12.).
+ */
+export function placeAllKeys(st, onlySpecial = false) {
+  const keys = Object.keys(st.inv).filter((k) => st.inv[k].n > 0).sort((a, b) => (b.endsWith('f') ? 1 : 0) - (a.endsWith('f') ? 1 : 0));
+  if (onlySpecial) return keys.filter((k) => k[0] === 's' && albumWants(st, k));
+  const out = keys.filter((k) => k[0] !== 's' && albumWants(st, k));
+  const covered = new Set(out.map((k) => parseInt(k, 10)));
+  for (const k of keys) {
+    if (k[0] !== 's') continue;
+    const id = parseInt(k.slice(1), 10);
+    if (covered.has(id) || hasAnyPrint(st, id)) continue;
+    covered.add(id);
+    out.push(k);
+  }
+  return out;
+}
+
+/** Alle Inventarkarten einlegen, die placeAllKeys auswählt. Rückgabe: { n: eingelegte Karten, last: Schlüssel der letzten }. */
 export function placeAllInAlbum(st, onlySpecial = false) {
-  const keys = Object.keys(st.inv).filter((k) => st.inv[k].n > 0 && (!onlySpecial || k[0] === 's')).sort((a, b) => (b.endsWith('f') ? 1 : 0) - (a.endsWith('f') ? 1 : 0));
   let n = 0, last = null;
-  for (const k of keys) if (placeInAlbum(st, k)) { n++; last = k; }
+  for (const k of placeAllKeys(st, onlySpecial)) if (placeInAlbum(st, k)) { n++; last = k; }
   return { n, last };
 }
 

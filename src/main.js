@@ -1965,9 +1965,9 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
       for (let k = 0; k < 3000 && hype.tierOf(cards, S) !== forceTier; k++) cards = openPack(withSet({ ...S, ...boost }));
     }
     if (byPlayer) {
-      if (cards.some((c) => c.r === 'M' || c.r === 'S')) { if (forced) pityHit = true; st.dry = 0; } else st.dry = (st.dry || 0) + 1;
+      if (cards.some((c) => c.r === 'M' || (c.r === 'S' && !c.k))) { if (forced) pityHit = true; st.dry = 0; } else st.dry = (st.dry || 0) + 1;
     }
-    if (S.streak && cards.some((c) => c.r === 'M' || c.r === 'S')) st.streak = S.streak;
+    if (S.streak && cards.some((c) => c.r === 'M' || (c.r === 'S' && !c.k))) st.streak = S.streak;
     if (cards.god) god = true;
     if (cards.land != null) gotLand(cards.land, byPlayer);
     all.push(...cards);
@@ -2050,7 +2050,7 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
     const p = stationPoint(table, [0.2, 0.2], 1.3);
     for (const c of all.slice(0, 8)) burstCard(p, COLORS[c.c].hex);
     const best = all.reduce((a, b) => (b.v > a.v ? b : a));
-    if ((best.r === 'M' || best.r === 'S') && gate('rare' + table.id, 0.6)) {
+    if ((best.r === 'M' || (best.r === 'S' && !best.k)) && gate('rare' + table.id, 0.6)) {
       const [x, y] = screenOf(views.get(table.id).group, 1.5);
       ui.floatText(best.r === 'S' ? 'SPECIAL ART!' : 'Mythic!', x, y, 'big');
       ui.sfx.rare();

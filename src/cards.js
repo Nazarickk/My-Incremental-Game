@@ -70,19 +70,21 @@ for (const s of MSETS) {
     for (const id of ids) { t += CARDS[id].w; cum.push(t); }
     SET_POOLS[s.i][r] = { ids, cum, total: t };
   }
-  // Special Arts: jeder Haupt-Platz (Rare/Mythic, auch ohne echten Sonderdruck als Vollbild) und jeder weitere
-  // echte Sonderdruck (Borderless, Showcase …, jede Seltenheit). Jeder Druck gleich wahrscheinlich, Mythics halb so oft.
-  const ids = [], ks = [], cum = [];
-  let t = 0;
+  // Special Art (Haupt-Platz, Rare/Mythic, mit Album-Bonus, selten) und weitere Sonderdrucke (Borderless, Showcase …,
+  // jede Seltenheit, ohne Bonus, eigener häufigerer Platz wie in echten Play-Boostern). Mythics halb so oft.
+  const mk = () => ({ ids: [], ks: [], cum: [], total: 0 });
+  const S = mk(), X = mk(); // X: weitere Sonderdrucke (kommen je Karte per Zufall, siehe makeCard in state.js)
   for (const id of s.cards) {
     const c = CARDS[id];
     c.sp.forEach((p, k) => {
       if (!p) return;
-      t += c.r === 'M' ? 0.5 : 1;
-      ids.push(id); ks.push(k); cum.push(t);
+      const P = k ? X : S;
+      P.total += c.r === 'M' ? 0.5 : 1;
+      P.ids.push(id); P.ks.push(k); P.cum.push(P.total);
     });
   }
-  SET_POOLS[s.i].S = { ids, ks, cum, total: t };
+  SET_POOLS[s.i].S = S;
+  SET_POOLS[s.i].X = X;
 }
 /** Zufälliger Eintrag (Index) aus einem gewichteten Pool. */
 export function drawIndex(pool, rnd = Math.random()) {

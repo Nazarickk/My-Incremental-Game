@@ -457,8 +457,8 @@ function stationPoint(s, local, dy = 0) {
 const player = { pos: new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z), yaw: 0, pitch: -0.08, bob: 0, radius: 0.3,
   vel: new THREE.Vector2(), phase: 0, stepNo: 0, roll: 0, fov: 72, swayX: 0, swayY: 0, lookX: 0, lookY: 0,
   jumpY: 0, jumpV: 0, land: 0 }; // Springen (Leertaste / Tippen ins Leere): Höhe, Steiggeschwindigkeit, Lande-Federn
-// Entspanntes Hopsen: ~0,55 m hoch, gut eine halbe Sekunde in der Luft
-const JUMP_V = 4.4, GRAVITY = 17.5;
+// Entspanntes Hopsen: ~1 m hoch, etwa 0,7 s in der Luft
+const JUMP_V = 5.9, GRAVITY = 17.5;
 function jump() {
   if (!started || menuOpen || player.jumpY > 0 || player.jumpV > 0) return false;
   player.jumpV = JUMP_V;

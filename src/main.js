@@ -1847,6 +1847,7 @@ function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
   audio.shred(n, byPlayer ? 1 : 0.55);
   ui.sfx.coin();
   world.chute.open = 1;
+  if (amb) amb.tubeCards(n);
   const [x, y] = screenOf(world.chute.group, 3.2);
   ui.floatText(`+${fmtMoney(v)}`, x + (byPlayer ? 0 : (Math.random() - 0.5) * 60), y, 'money');
   if (viaPipe) { burst(world.chute.mouth, 6, 0xffe066, 1.5, true); return; }

@@ -14,31 +14,66 @@
 import { setTouchScale } from './uiscale.js';
 
 // Ein Spiel für PC und Handy: Steuerung „Automatisch“ (Standard) erkennt das Gerät beim Start.
-// Grober Hauptzeiger (Finger) = Handy/Tablet. Laptops mit Touchscreen behalten Maus und Tastatur,
-// weil ihr Hauptzeiger die Maus ist. Im Startbildschirm lässt sich die Wahl von Hand festlegen (gespeichert).
+// Laptops mit Touchscreen behalten Maus und Tastatur, weil ihr Hauptzeiger die Maus ist.
+// Im Startbildschirm lässt sich die Wahl von Hand festlegen (gespeichert); sie wirkt sofort, ohne Neuladen.
 const q = typeof location !== 'undefined' ? location.search : '';
-const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const noHover = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
-/** Was die Erkennung meint: true = Handy/Tablet. */
-export const DEVICE_TOUCH = coarse || (noHover && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+const mm = (m) => typeof matchMedia === 'function' && matchMedia(m).matches;
+const nav = typeof navigator !== 'undefined' ? navigator : {};
+const ua = nav.userAgent || '';
+const tp = nav.maxTouchPoints || 0;
+/** Kennt das Gerät als Handy/Tablet: true = Touch. */
+function detectTouch() {
+  // Grober Hauptzeiger (Finger) oder kein Hover mit Touchscreen: Handy/Tablet
+  if (mm('(pointer: coarse)') || (mm('(hover: none)') && tp > 0)) return true;
+  if (tp <= 0) return false;
+  // Tablets mit Stift (z. B. Samsung Galaxy Tab Lite mit S Pen) melden oft einen feinen Zeiger mit Hover,
+  // obwohl man mit dem Finger spielt. Darum zusätzlich nach dem Gerät fragen.
+  const uad = nav.userAgentData;
+  if ((uad && (uad.mobile || uad.platform === 'Android')) || /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|SamsungBrowser/i.test(ua)) return true;
+  // „Desktop-Ansicht“: Chrome auf großen Android-Tablets, Samsung Internet und iPad-Safari geben sich als
+  // Linux- bzw. Mac-Rechner aus. Mit Touchscreen ist das praktisch immer ein Tablet (Windows-/Chromebook-Laptops nicht).
+  if (tp > 1 && (/Macintosh/.test(ua) || (/Linux/.test(ua) && !/CrOS/.test(ua)))) return true;
+  return false;
+}
+/** Was die Erkennung meint: true = Handy/Tablet. Kann sich beim ersten Fingertipp im Startbildschirm noch ändern. */
+export let DEVICE_TOUCH = detectTouch();
 const CONTROL_KEY = 'tcg-steuerung';
-const CONTROLS = ['auto', 'pc', 'touch'];
+export const CONTROLS = ['auto', 'pc', 'touch'];
 let saved = 'auto';
 try { const v = localStorage.getItem(CONTROL_KEY); if (CONTROLS.includes(v)) saved = v; } catch (e) { /* egal */ }
 /** Gewählte Steuerung: 'auto' | 'pc' | 'touch' (?touch=1 / ?touch=0 in der Adresse gehen vor). */
-export const CONTROL = /[?&]touch=1\b/.test(q) ? 'touch' : /[?&]touch=0\b/.test(q) ? 'pc' : saved;
-export const TOUCH = CONTROL === 'touch' || (CONTROL === 'auto' && DEVICE_TOUCH);
-/** Text für den Knopf im Startbildschirm. */
-export function controlLabel() {
+export let CONTROL = /[?&]touch=1\b/.test(q) ? 'touch' : /[?&]touch=0\b/.test(q) ? 'pc' : saved;
+const resolve = () => CONTROL === 'touch' || (CONTROL === 'auto' && DEVICE_TOUCH);
+/** Touch-Steuerung aktiv? Ändert sich live mit setControl(). */
+export let TOUCH = resolve();
+/** Kurzer Text, was erkannt wurde (für den Startbildschirm). */
+export function controlNote() {
   const dev = DEVICE_TOUCH ? 'Handy/Tablet erkannt' : 'PC erkannt';
-  if (CONTROL === 'auto') return `🎮 Steuerung: Automatisch (${dev}: ${TOUCH ? 'Touch' : 'Maus + Tastatur'})`;
-  return `🎮 Steuerung: ${CONTROL === 'touch' ? 'Touch' : 'Maus + Tastatur'} (von Hand gewählt, ${dev})`;
+  if (CONTROL === 'auto') return `${dev}, also ${TOUCH ? 'Touch' : 'Maus + Tastatur'}.`;
+  return `Von Hand gewählt (${dev}).`;
 }
-/** Nächste Steuerung (Automatisch → Maus + Tastatur → Touch → Automatisch) speichern; wirkt nach dem Neuladen. */
-export function nextControl() {
-  const next = CONTROLS[(CONTROLS.indexOf(CONTROL) + 1) % CONTROLS.length];
-  try { localStorage.setItem(CONTROL_KEY, next); } catch (e) { /* egal */ }
-  return next;
+let onChange = null;
+/** Steuerung festlegen und speichern ('auto' | 'pc' | 'touch'). Wirkt sofort, ohne Neuladen. */
+export function setControl(mode, store = true) {
+  if (!CONTROLS.includes(mode)) return;
+  CONTROL = mode;
+  if (store) try { localStorage.setItem(CONTROL_KEY, mode); } catch (e) { /* egal */ }
+  applyControl();
+}
+function applyControl() {
+  const was = TOUCH;
+  TOUCH = resolve();
+  if (TOUCH && !built && api0) build(api0);
+  if (built) built.apply(TOUCH);
+  if (onChange) onChange(TOUCH, was);
+}
+/** Steuerung „Automatisch“ hat einen PC erkannt, aber der Bildschirm wird mit dem Finger oder Stift bedient:
+ *  dann ist es ein Tablet. Nur vor Spielbeginn (Touchscreen-Laptops mitten im Spiel nicht umschalten). */
+export function noticeTouch() {
+  if (DEVICE_TOUCH) return false;
+  DEVICE_TOUCH = true;
+  applyControl();
+  return true;
 }
 
 /** Analoger Joystick: f = vorwärts (-1…1), s = seitwärts (-1…1), run = ganz ausgelenkt. */
@@ -150,22 +185,29 @@ export function touchText(s) {
  * Baut die Touch-Oberfläche auf.
  * api: { started(): bool, active(): bool (im Spiel, kein Menü), building(): bool, player, useDown(), useUp(), key(code, down) }
  */
-export function initTouch(api) {
-  if (!TOUCH) return null;
-  document.body.classList.add('touch');
-  setTouchScale(true);
-  // Bis in die Ränder zeichnen (Notch), Zoomen per Doppeltipp/Spreizen verhindern
-  const vp = document.querySelector('meta[name=viewport]');
-  if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+let api0 = null, built = null;
+export function initTouch(api, change) {
+  api0 = api;
+  onChange = change || null;
+  if (TOUCH) build(api);
+  return { fullscreen: () => { if (built && TOUCH) built.fullscreen(); } };
+}
+
+function build(api) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
-  for (const el of document.querySelectorAll('#start p')) el.innerHTML = el.innerHTML.replace('reiß sie mit Rechtsklick in der Hand auf', 'reiß sie mit 💥 in der Hand auf');
+  // Was die Touch-Steuerung ändert, merken, damit ein Wechsel zurück auf Maus + Tastatur es wiederherstellt
+  const vp = document.querySelector('meta[name=viewport]');
+  const vpPc = vp ? vp.getAttribute('content') : '';
+  const startPs = [...document.querySelectorAll('#start p')];
+  const startPc = startPs.map((el) => el.innerHTML);
   const help = document.getElementById('help');
-  if (help) help.innerHTML = HELP;
+  const helpPc = help ? help.innerHTML : '';
   // Tastenhinweise in Knöpfen („Weiter (K)“, „Inventar (I) · …“) gibt es am Handy nicht: entfernen, auch wenn Menüs neu zeichnen
   const KEYS = /\s?[([](?:[A-Z]|Esc|Tab|Entf)[)\]]/g;
   const strip = (n) => {
+    if (!TOUCH) return;
     const bs = n.nodeType === 1 ? (n.matches('button, .pill') ? [n] : n.querySelectorAll('button, .pill')) : [];
     for (const b of bs) for (const t of b.childNodes) if (t.nodeType === 3 && KEYS.test(t.data)) { KEYS.lastIndex = 0; t.data = t.data.replace(KEYS, ''); }
   };
@@ -248,13 +290,13 @@ export function initTouch(api) {
   press($('tc-pc'), (down) => {
     if (!down) return;
     more.classList.remove('show');
-    try { localStorage.setItem(CONTROL_KEY, 'pc'); } catch (e) { /* egal */ }
-    location.reload();
+    setControl('pc');
   });
 
   // Werkzeugleiste antippen (ersetzt Mausrad und 1–3)
   const hotbar = $('hotbar');
   if (hotbar) hotbar.addEventListener('pointerdown', (e) => {
+    if (!TOUCH) return;
     const slot = e.target.closest && e.target.closest('.slot');
     if (!slot) return;
     e.preventDefault();
@@ -262,7 +304,7 @@ export function initTouch(api) {
     if (i >= 0 && !api.building()) { api.key('Digit' + (i + 1), true); api.key('Digit' + (i + 1), false); }
   });
   // Hilfe-Panel antippen schließt es
-  if (help) help.addEventListener('pointerdown', (e) => { e.preventDefault(); api.key('Tab', true); api.key('Tab', false); });
+  if (help) help.addEventListener('pointerdown', (e) => { if (!TOUCH) return; e.preventDefault(); api.key('Tab', true); api.key('Tab', false); });
 
   // ---- Joystick und Umsehen ----
   const look = $('tc-look'), stickEl = $('tc-stick'), knob = stickEl.firstElementChild;
@@ -369,7 +411,7 @@ export function initTouch(api) {
   // Sichtbar erst im Spiel; Menü-Overlays liegen ohnehin darüber
   let wasActive = null;
   function tick() {
-    const a = api.started();
+    const a = TOUCH && api.started();
     if (a !== wasActive) { wasActive = a; root.classList.toggle('off', !a); }
     if (!api.active() && stickId != null) { stickId = null; stick.f = stick.s = 0; stick.run = false; homeStick(); }
     if (!api.active()) lookers.clear();
@@ -378,5 +420,22 @@ export function initTouch(api) {
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
-  return { fullscreen: toggleFullscreen };
+
+  // Touch-Oberfläche ein- oder ausschalten (Wechsel ohne Neuladen)
+  function apply(on) {
+    document.body.classList.toggle('touch', on);
+    setTouchScale(on);
+    // Bis in die Ränder zeichnen (Notch), Zoomen per Doppeltipp/Spreizen verhindern
+    if (vp) vp.setAttribute('content', on ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover' : vpPc);
+    startPs.forEach((el, i) => { el.innerHTML = on ? startPc[i].replace('reiß sie mit Rechtsklick in der Hand auf', 'reiß sie mit 💥 in der Hand auf') : startPc[i]; });
+    if (help) help.innerHTML = on ? HELP : helpPc;
+    if (on) strip(document.body);
+    more.classList.remove('show');
+    if (!on) { stickId = null; stick.f = stick.s = 0; stick.run = false; lookers.clear(); homeStick(); }
+    wasActive = null;
+    for (const id of ['money', 'top', 'toast']) { const el = document.getElementById(id); if (el) el.style.top = ''; }
+    hudAt = 0;
+  }
+  built = { fullscreen: toggleFullscreen, apply };
+  apply(true);
 }

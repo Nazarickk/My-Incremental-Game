@@ -4,7 +4,7 @@
 //   unten links   Joystick: laufen (ganz nach außen = rennen)
 //   rechts        wischen: umsehen · kurz tippen: benutzen (wie Linksklick)
 //   unten rechts  ✋ Benutzen (gedrückt halten wiederholt) · 💥 Aufreißen (Rechtsklick / R) · 🛤 Förderband (F)
-//   oben rechts   Upgrades, Inventar, Album, Bauen, ☰ (Erfolge, Schichtende, Hilfe, Ton, Grafik, Vollbild, Cheats)
+//   oben rechts   Upgrades, Inventar, Album, Bauen, ☰ (Erfolge, Schichtende, Hilfe, Ton, Grafik, Vollbild, PC-Steuerung, Cheats)
 //   Bau-Modus     Drehen, Abbauen (lang halten: ganze Reihe leerer Regale), Abbrechen, Lager-Stationen 1–3, Fertig
 //
 // Alle Größen hängen an --u (kleinere Bildschirmseite), Ränder beachten Notch und Gestenleiste (safe-area).
@@ -13,9 +13,33 @@
 
 import { setTouchScale } from './uiscale.js';
 
+// Ein Spiel für PC und Handy: Steuerung „Automatisch“ (Standard) erkennt das Gerät beim Start.
+// Grober Hauptzeiger (Finger) = Handy/Tablet. Laptops mit Touchscreen behalten Maus und Tastatur,
+// weil ihr Hauptzeiger die Maus ist. Im Startbildschirm lässt sich die Wahl von Hand festlegen (gespeichert).
 const q = typeof location !== 'undefined' ? location.search : '';
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-export const TOUCH = /[?&]touch=1\b/.test(q) || (coarse && !/[?&]touch=0\b/.test(q));
+const noHover = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
+/** Was die Erkennung meint: true = Handy/Tablet. */
+export const DEVICE_TOUCH = coarse || (noHover && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+const CONTROL_KEY = 'tcg-steuerung';
+const CONTROLS = ['auto', 'pc', 'touch'];
+let saved = 'auto';
+try { const v = localStorage.getItem(CONTROL_KEY); if (CONTROLS.includes(v)) saved = v; } catch (e) { /* egal */ }
+/** Gewählte Steuerung: 'auto' | 'pc' | 'touch' (?touch=1 / ?touch=0 in der Adresse gehen vor). */
+export const CONTROL = /[?&]touch=1\b/.test(q) ? 'touch' : /[?&]touch=0\b/.test(q) ? 'pc' : saved;
+export const TOUCH = CONTROL === 'touch' || (CONTROL === 'auto' && DEVICE_TOUCH);
+/** Text für den Knopf im Startbildschirm. */
+export function controlLabel() {
+  const dev = DEVICE_TOUCH ? 'Handy/Tablet erkannt' : 'PC erkannt';
+  if (CONTROL === 'auto') return `🎮 Steuerung: Automatisch (${dev}: ${TOUCH ? 'Touch' : 'Maus + Tastatur'})`;
+  return `🎮 Steuerung: ${CONTROL === 'touch' ? 'Touch' : 'Maus + Tastatur'} (von Hand gewählt, ${dev})`;
+}
+/** Nächste Steuerung (Automatisch → Maus + Tastatur → Touch → Automatisch) speichern; wirkt nach dem Neuladen. */
+export function nextControl() {
+  const next = CONTROLS[(CONTROLS.indexOf(CONTROL) + 1) % CONTROLS.length];
+  try { localStorage.setItem(CONTROL_KEY, next); } catch (e) { /* egal */ }
+  return next;
+}
 
 /** Analoger Joystick: f = vorwärts (-1…1), s = seitwärts (-1…1), run = ganz ausgelenkt. */
 export const stick = { f: 0, s: 0, run: false };
@@ -101,7 +125,7 @@ body.touch .overlay * { touch-action: pan-x pan-y; }
 
 const HELP = 'Joystick unten links: laufen (ganz außen = rennen) · Rechts wischen: umsehen · Kurz tippen oder ✋: benutzen (halten wiederholt)<br>'
   + '💥 Packs in der Hand aufreißen (halten: weiter) · 🛤 Förderband legen · Werkzeugleiste unten antippen<br>'
-  + '⬆️ Upgrades · 🎒 Inventar · 📖 Album · 🔨 Bau-Modus · ☰ Erfolge, Schichtende, Ton, Grafik, Vollbild, Cheats';
+  + '⬆️ Upgrades · 🎒 Inventar · 📖 Album · 🔨 Bau-Modus · ☰ Erfolge, Schichtende, Ton, Grafik, Vollbild, PC-Steuerung'/*#cheats*/ + ', Cheats'/*#/cheats*/;
 
 // Prompt- und Toast-Texte: Tasten-Hinweise in Knopf-Hinweise übersetzen
 const WORDS = [
@@ -168,7 +192,8 @@ export function initTouch(api) {
       <button class="tb" data-key="KeyJ">🏅<small>Erfolge</small></button><button class="tb" data-key="KeyP">🌙<small>Schichtende</small></button>
       <button class="tb" data-key="Tab">❓<small>Hilfe</small></button><button class="tb" data-key="KeyM">🔊<small>Ton</small></button>
       <button class="tb" data-key="KeyG">🖥️<small>Grafik</small></button><button class="tb" id="tc-fs">⛶<small>Vollbild</small></button>
-      <button class="tb" data-key="F8">🛠️<small>Cheats</small></button>
+      <button class="tb" id="tc-pc">🖱️<small>PC-Steuerung</small></button>
+      /*#cheats*/<button class="tb" data-key="F8">🛠️<small>Cheats</small></button>/*#/cheats*/
     </div>
     <div id="tc-build">
       <button class="tb" data-key="KeyB">✔<small>Fertig</small></button><button class="tb" data-key="KeyR">↻<small>Drehen</small></button>
@@ -219,6 +244,13 @@ export function initTouch(api) {
   press($('tc-use'), (down) => (down ? api.useDown() : api.useUp()));
   press($('tc-menu'), (down) => { if (down) more.classList.toggle('show'); });
   press($('tc-fs'), (down) => { if (down) { more.classList.remove('show'); toggleFullscreen(); } });
+  // Auf Maus + Tastatur umschalten (z. B. Tablet mit Tastatur): gespeichert, zurück im Startbildschirm
+  press($('tc-pc'), (down) => {
+    if (!down) return;
+    more.classList.remove('show');
+    try { localStorage.setItem(CONTROL_KEY, 'pc'); } catch (e) { /* egal */ }
+    location.reload();
+  });
 
   // Werkzeugleiste antippen (ersetzt Mausrad und 1–3)
   const hotbar = $('hotbar');

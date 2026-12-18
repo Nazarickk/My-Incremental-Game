@@ -1,5 +1,5 @@
 // TCG Madness – First-Person-Demo (fünf Etagen, siehe floors.js)
-import { TOUCH, stick, initTouch, touchText } from './touch.js';
+import { TOUCH, CONTROL, stick, initTouch, touchText, controlLabel, nextControl } from './touch.js';
 import * as THREE from 'three';
 import {
   FLOOR_PACKS, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
@@ -52,6 +52,8 @@ try {
   if (GFX_ORDER.includes(v)) gfxTier = v;
   // Im Playtester-Fenster (F12) teilt sich das Spiel den Rechner mit dem Playtester: ohne gespeicherte Wahl mit „Mittel“ beginnen
   else if (window.tcgEmbed) gfxTier = 'mid';
+  // Handy/Tablet ohne gespeicherte Wahl: mit „Mittel“ beginnen (Akku, Wärme); Auto senkt bei Bedarf weiter
+  else if (TOUCH) gfxTier = 'mid';
   // ältere Spielstände kannten nur „high“ (Standard) und „low“ (von Hand gewählt)
   gfxAuto = mode ? mode === 'auto' : v !== 'low';
 } catch (e) { /* egal */ }
@@ -643,6 +645,20 @@ function showPause(on) {
 }
 
 document.getElementById('start-btn').onclick = () => startGame();
+// Steuerung (src/touch.js): Automatisch erkennt PC oder Handy/Tablet; der Knopf wechselt von Hand und lädt neu
+const ctlBtn = document.getElementById('ctl-btn');
+if (ctlBtn) {
+  if (window.tcgEmbed) ctlBtn.parentElement.remove();
+  else {
+    ctlBtn.textContent = controlLabel();
+    ctlBtn.onclick = (e) => { e.stopPropagation(); nextControl(); doSave(); location.reload(); };
+  }
+}
+// Touchscreen-Laptop mit Maus-Steuerung: einmal Bescheid geben, dass es auch Touch-Steuerung gibt
+if (!TOUCH && CONTROL === 'auto') {
+  const onTouch = () => { if (started) ui.toast('Touchscreen erkannt: Im Startbildschirm (Neu laden) kannst du die Steuerung auf Touch umstellen.', '', 6000); };
+  window.addEventListener('touchstart', onTouch, { once: true, passive: true });
+}
 document.getElementById('pause').onclick = () => { showPause(false); requestLock(true); };
 
 function startGame() {
@@ -694,12 +710,14 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') { e.preventDefault(); tg.blur(); }
     return;
   }
+  /*#cheats*/
   // Dev-Cheat-Menü: Einfg (Insert) oder S-Abf (PrintScreen, kommt oft nur als keyup an) oder F8
   if (e.code === 'Insert' || e.code === 'F8' || (e.code === 'Escape' && cheatOpen)) {
     e.preventDefault();
     if (started) toggleCheat();
     return;
   }
+  /*#/cheats*/
   if (cheatOpen) return;
   // Erfolge [J]
   if (achOpen) {
@@ -781,7 +799,9 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  /*#cheats*/
   if (e.code === 'PrintScreen' && started) { e.preventDefault(); toggleCheat(); }
+  /*#/cheats*/
 });
 
 // ---------- Hilfe-Panel (Tab) ----------
@@ -795,8 +815,9 @@ function toggleHelp(force) {
 }
 toggleHelp(helpOn);
 
-// ---------- Dev-Cheat-Menü ----------
+// ---------- Dev-Cheat-Menü (fehlt in der cheatfreien Fassung: npm run build -- --ohne-cheats) ----------
 let cheatOpen = false;
+/*#cheats*/
 function toggleCheat(force) {
   if (albumOpen) toggleAlbum(false);
   if (shiftOpen) toggleShift(false);
@@ -974,6 +995,7 @@ function updateCheatInfo() {
     `${fmtMoney(st.money)} · ${fmtInt(st.stats.opened)} Packs geöffnet · ${FLOORS[FLOOR].name} ${(floorDone(st, FLOOR) * 100).toFixed(1).replace('.', ',')} %`;
 }
 document.getElementById('cheat-close').onclick = () => toggleCheat(false);
+/*#/cheats*/
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // Mausrad: Werkzeug wechseln (Hand, Staubsauger, mechanische Hand)
 let wheelAt = 0;
@@ -2824,4 +2846,6 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
+/*#cheats*/
 window.__tcg = { fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+/*#/cheats*/

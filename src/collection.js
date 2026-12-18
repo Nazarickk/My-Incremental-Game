@@ -79,6 +79,8 @@ const ALBUM_TABS = [
 ];
 let albumTab = 'alle';
 let albumSet = null; // Index in MSETS
+let albumQ = ''; // Suchtext (klein geschrieben)
+const SEARCH_LIMIT = 150; // so viele Treffer-Karten höchstens
 let sfxRef = null;
 
 /** Sets, die das Album zeigt: Sets dieser Etage und alle, aus denen schon eine Karte gesehen oder eingelegt wurde. */
@@ -118,6 +120,13 @@ export function initCollection({ ctx, placed, switchTo, closeAlbum, closeInv, sf
   pick.title = 'Album-Seite: ein Magic-Set';
   pick.onchange = () => { albumSet = +pick.value; renderAlbum(); };
   tabs.appendChild(pick);
+  // Suche (Marius 18.12.): Name oder Typ, über alle Sets im Album; leer = die gewählte Set-Seite
+  const q = document.createElement('input');
+  q.id = 'album-q'; q.type = 'search'; q.placeholder = '🔍 Karte suchen …'; q.spellcheck = false;
+  q.title = 'Sucht in allen Sets nach Name oder Typ (englisch, z. B. „Sol Ring“ oder „Dragon“)';
+  let qT = 0;
+  q.oninput = () => { clearTimeout(qT); qT = setTimeout(() => { albumQ = q.value.trim().toLowerCase(); renderAlbum(); }, 150); };
+  tabs.appendChild(q);
   for (const t of ALBUM_TABS) {
     const b = document.createElement('button');
     b.textContent = t.name; b.dataset.tab = t.id;
@@ -214,18 +223,23 @@ function renderAlbum() {
   $('album-to-inv').classList.toggle('glow', ready > 0);
   const grid = $('album-grid');
   grid.innerHTML = '';
-  for (const id of m.cards) {
+  // Mit Suchtext: Treffer aus allen Sets des Albums (mit Set-Kürzel), sonst die gewählte Set-Seite
+  const ids = albumQ ? vis.flatMap((si) => MSETS[si].cards).filter((id) => CARDS[id].name.toLowerCase().includes(albumQ) || CARDS[id].type.toLowerCase().includes(albumQ)) : m.cards;
+  let shown = 0, more = 0;
+  for (const id of ids) {
     const c = CARDS[id];
     if (!tab.f(c)) continue;
+    if (albumQ && shown >= SEARCH_LIMIT) { more++; continue; }
     // Special-Art-Seite: Haupt-Platz (Rare/Mythic, mit Bonus) und jeder weitere Sonderdruck (nur Sammlung)
     const ks = tab.special ? c.sp.map((p, k) => (p ? k : -1)).filter((k) => k >= 0) : [0];
-    for (const k of ks) albumSlot(grid, st, tab, c, k);
+    for (const k of ks) { const n = grid.children.length; albumSlot(grid, st, tab, c, k, !!albumQ); shown += grid.children.length - n; }
   }
-  if (!grid.children.length) grid.insertAdjacentHTML('beforeend', '<p class="more">Keine Karten in dieser Ansicht.</p>');
+  if (more) grid.insertAdjacentHTML('beforeend', `<p class="more">… und ${fmtInt(more)} weitere Treffer. Such genauer.</p>`);
+  if (!grid.children.length) grid.insertAdjacentHTML('beforeend', albumQ ? `<p class="more">Keine Karte zu „${albumQ.replace(/[<>&"]/g, '')}“ in dieser Ansicht.</p>` : '<p class="more">Keine Karten in dieser Ansicht.</p>');
 }
 
 /** Eine Kachel im Album. k ≥ 1 = weiterer Sonderdruck. */
-function albumSlot(grid, st, tab, c, k) {
+function albumSlot(grid, st, tab, c, k, withSet = false) {
   const binder = st.binder;
   const slot = tab.special ? `s${c.id}${k ? `.${k}` : ''}` : String(c.id);
   const r = tab.special ? 'S' : c.r;
@@ -252,6 +266,11 @@ function albumSlot(grid, st, tab, c, k) {
     const seen = st.album && st.album[slot];
     // Gesehene Karten zeigen ihren Namen, ungesehene nur Nummer und Seltenheit
     el.innerHTML = `<img src="${cardBackUrl()}" alt="" draggable="false"><span>#${String(c.no).padStart(3, '0')} · ${tab.special ? printName(c, k) : RARITY_NAMES[r]}${seen ? ` · ${c.name.replace(/[<>&"]/g, '')}` : ''}</span>`;
+  }
+  // Suchtreffer aus allen Sets: Set-Kürzel dazuschreiben, Name immer zeigen (danach wurde ja gesucht)
+  if (withSet) {
+    const sp = el.querySelector('span');
+    if (sp) sp.textContent = `${MSETS[c.set].code} · ${placed || avail ? sp.textContent : `${c.name} · ${tab.special ? printName(c, k) : RARITY_NAMES[r]} · fehlt`}`;
   }
   grid.appendChild(el);
 }

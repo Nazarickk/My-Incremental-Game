@@ -5,12 +5,12 @@
 // freigeschaltete Etagen, Sammelalbum und Inventar, Statistik – und die Erfahrung.
 //
 // Erfahrung (st.perm.xp) richtet sich nach allem, was du je am Schacht verdient hast (je Zehnerpotenz gleich viel),
-// abzüglich der Erfahrung, die du schon bekommen hast. Jeder Punkt gibt dauerhaft +2 % Kartenwert und
+// abzüglich der Erfahrung, die du schon bekommen hast. Jeder Punkt gibt dauerhaft +1 % Kartenwert und
 // Tempo beim Aufreißen (Helfer nur über „Routine“), auch wenn du ihn für Dauerhafte Upgrades ausgibst (st.perm.spent).
 import { FLOORS } from './floors.js';
 
 /** Bonus je Erfahrungspunkt auf Kartenwert und Tempo. */
-export const XP_BONUS = 0.02;
+export const XP_BONUS = 0.01;
 /** Ab so viel verdientem Geld (Lebenszeit) gibt es Erfahrung … */
 export const XP_DIV = 1e5;
 /** … und dann so viele Punkte je Zehnerpotenz (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70). */
@@ -39,9 +39,9 @@ const TOOL_LIST = ['Staubsauger', 'mechanische Hand', 'Automatik-Hand'];
  */
 export const PERKS = [
   { id: 'kennerblick', name: 'Kennerblick', icon: '👁️', base: 2, factor: 1.6, max: 25,
-    desc: (p) => `Alle Karten ${x(p.value)} wert`, next: (p) => `→ ${x(p.value * 1.06)}` },
+    desc: (p) => `Alle Karten ${x(p.value)} wert`, next: (p) => `→ ${x(p.value * 1.04)}` },
   { id: 'routine', name: 'Routine', icon: '⚡', base: 2, factor: 1.6, max: 25,
-    desc: (p) => `Aufreißen, Greifen, Graden und Helfer ${x(p.speed)} schneller`, next: (p) => `→ ${x(p.speed * 1.1)}` },
+    desc: (p) => `Aufreißen, Greifen, Graden und Helfer ${x(p.speed)} schneller`, next: (p) => `→ ${x(p.speed * 1.07)}` },
   { id: 'trinkgeld', name: 'Trinkgeld vom Chef', icon: '💵', base: 3, factor: 2.2, max: 8,
     desc: (p) => (p.money ? `Jede Schicht startet mit ${n0(p.money)} $` : 'Jede Schicht startet mit etwas Geld'),
     next: (p) => `→ ${n0(p.moneyNext)} $` },
@@ -70,8 +70,8 @@ export function perkStats(perm, reached = 0) {
   return {
     xp,
     xpBoost: 1 + XP_BONUS * xp,
-    value: 1.06 ** L('kennerblick'),
-    speed: 1.1 ** L('routine'),
+    value: 1.04 ** L('kennerblick'),
+    speed: 1.07 ** L('routine'),
     money: startMoney(L('trinkgeld'), reached),
     moneyNext: startMoney(L('trinkgeld') + 1, reached),
     tools: L('werkzeugkiste'),

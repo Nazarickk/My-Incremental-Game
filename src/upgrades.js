@@ -46,15 +46,15 @@ export const BELT_TIERS = [
 
 export const UPGRADES = [
   // ---------- Einsammeln ----------
-  { id: 'arme', cat: 'regal', name: 'Lange Arme', base: 5, factor: 1.38, max: 50, every: 25,
+  { id: 'arme', cat: 'regal', name: 'Lange Arme', base: 5, factor: 1.38, max: 50, every: 30,
     desc: (s) => `${n0(s.grab)} Packs pro Griff`, next: (s, n) => `→ ${n0(n.grab)}` },
   { id: 'sauger', cat: 'regal', key: true, name: 'Booster-Staubsauger', base: 1000, req: { opened: 1500 },
     desc: () => 'Neues Werkzeug (Mausrad oder Taste 2): Maustaste am Regal gedrückt halten saugt Packs ein, 1,5-mal so schnell wie deine Hände und aus 6 m Entfernung. Aufreißen kann der Sauger nicht.',
     next: () => '' },
-  { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 300, factor: 1.45, max: 40, every: 20, req: { up: ['sauger', 1] },
+  { id: 'saugkraft', cat: 'regal', name: 'Saugkraft', base: 300, factor: 1.45, max: 40, req: { up: ['sauger', 1] },
     desc: (s) => `${n0(s.vacuumRate)} Packs pro Sekunde (Hände ${x(s.vacuumFactor, 1)})`, next: (s, n) => `→ ${n0(n.vacuumRate)}` },
   { id: 'saugbeutel', cat: 'regal', name: 'XXL-Saugbeutel', base: 4000, factor: 2.5, max: 10, req: { up: ['sauger', 1] },
-    desc: (s) => `Sauger fasst ${x(s.bagMult, 0)} (${n0(s.vacuumCap)} Packs)`, next: (s, n) => `→ ${x(n.bagMult, 0)}` },
+    desc: (s) => `Saugbeutel fasst ${n0(s.vacuumCap)} Packs (Hand ×${fmtX(s.bagMult)})`, next: (s, n) => `→ ${n0(n.vacuumCap)}` },
   { id: 'laufschuhe', cat: 'regal', name: 'Laufschuhe', base: 100000, factor: 1.8, max: 10, req: { floor: 1 },
     desc: (s) => `Lauftempo ${x(s.walkMult, 1)}`, next: (s, n) => `→ ${x(n.walkMult, 1)}` },
   { id: 'saugrohr', cat: 'regal', name: 'Verlängertes Saugrohr', base: 2000, factor: 1.6, max: 8, req: { up: ['sauger', 1] },
@@ -62,11 +62,11 @@ export const UPGRADES = [
   { id: 'industriesauger', cat: 'regal', name: 'Industriesauger', base: 400000, factor: 2.6, max: 10, req: { up: ['sauger', 1], floor: 1 },
     desc: (s) => `Saugkraft ×${fmtX(s.vacuumBoost)} (Etage 1. Stock)`, next: (s, n) => `→ ×${fmtX(n.vacuumBoost)}` },
   { id: 'reihenduese', cat: 'regal', key: true, name: 'Reihen-Düse', base: 20000000, req: { up: ['saugkraft', 20], floor: 2 },
-    desc: () => 'Der Sauger zieht ganze Booster-Reihen auf einmal: Saugkraft und Griff ×3.', next: () => '' },
+    desc: () => 'Der Sauger zieht ganze Booster-Reihen auf einmal: Saugkraft und Griff ×2.', next: () => '' },
   { id: 'turbine', cat: 'regal', name: 'Turbinen-Sauger', base: 5e9, factor: 3, max: 10, req: { up: ['sauger', 1], floor: 3 },
-    desc: (s) => `Saugkraft ×${n0(s.turbine)}, Tragen ×${n0(s.turbine)}`, next: (s, n) => `→ ×${n0(n.turbine)}` },
+    desc: (s) => `Saugkraft und Saugbeutel ×${fmtX(s.turbine)}`, next: (s, n) => `→ ×${fmtX(n.turbine)}` },
   { id: 'schwarzesloch', cat: 'regal', name: 'Schwarzes-Loch-Sauger', base: 2e12, factor: 3.5, max: 10, req: { up: ['turbine', 5], floor: 4 },
-    desc: (s) => `Saugkraft ×${n0(s.blackHole)}, Tragen ×${n0(s.blackHole)}`, next: (s, n) => `→ ×${n0(n.blackHole)}` },
+    desc: (s) => `Saugkraft und Saugbeutel ×${fmtX(s.blackHole)}`, next: (s, n) => `→ ×${fmtX(n.blackHole)}` },
 
   // ---------- Hände ----------
   // Handgröße (früher „Einkaufskorb“, gleiche ID für alte Spielstände): wie viele Packs du in der Hand halten kannst
@@ -76,22 +76,22 @@ export const UPGRADES = [
   { id: 'rucksack', cat: 'haende', name: 'Rucksack', base: 15, factor: 2, max: 40,
     desc: (s) => `Rucksack fasst ${n0(s.bagCap)} Karten`, next: (s, n) => `→ ${n0(n.bagCap)}` },
   { id: 'trekking', cat: 'haende', name: 'Trekkingrucksack', base: 3e5, factor: 3, max: 10, req: { up: ['rucksack', 10], floor: 1 },
-    desc: (s) => `Rucksack ${x(s.trekking, 0)}`, next: (s, n) => `→ ${x(n.trekking, 0)}` },
+    desc: (s) => `Rucksack ×${fmtX(s.trekking)} (${n0(s.bagCap)} Karten)`, next: (s, n) => `→ ×${fmtX(n.trekking)}` },
   { id: 'bodenlos', cat: 'haende', name: 'Bodenloser Rucksack', base: 5e9, factor: 3.5, max: 10, req: { up: ['trekking', 5], floor: 3 },
-    desc: (s) => `Rucksack ${x(s.bottomless, 0)}`, next: (s, n) => `→ ${x(n.bottomless, 0)}` },
+    desc: (s) => `Rucksack ×${fmtX(s.bottomless)} (${n0(s.bagCap)} Karten)`, next: (s, n) => `→ ×${fmtX(n.bottomless)}` },
   { id: 'beidhaendig', cat: 'haende', key: true, name: 'Beidhändig', base: 150, req: { opened: 100 },
     desc: () => 'Zwei Hände: doppelt so viele Packs pro Griff, doppelt so viele Packs gleichzeitig öffnen, doppelt so viel graden.',
     next: () => '' },
   { id: 'extrahand', cat: 'haende', name: 'Noch eine Hand', base: 60000, factor: 5, max: 6, req: { up: ['beidhaendig', 1] },
     desc: (s) => `${s.hands} Hände (alles in der Hand ${x(s.hands, 0)})`, next: (s, n) => `→ ${n.hands}` },
   { id: 'ausdauer', cat: 'haende', name: 'Klick-Ausdauer', base: 20, factor: 1.55, max: 20,
-    desc: (s) => `Gedrückt halten wiederholt alle ${s.holdInterval.toFixed(3)} s`, next: (s, n) => `→ ${n.holdInterval.toFixed(3)} s` },
+    desc: (s) => `Gedrückt halten wiederholt alle ${s.holdInterval.toFixed(3)} s, Aufreißen von Hand ×${fmtX(s.holdBoost)}`, next: (s, n) => `→ ${n.holdInterval.toFixed(3)} s` },
   { id: 'schnellgriff', cat: 'haende', name: 'Schnellgriff', base: 5e6, factor: 2, max: 10, req: { up: ['beidhaendig', 1], floor: 2 },
-    desc: (s) => `Greifen und Tragen ${x(s.quickGrab, 0)}`, next: (s, n) => `→ ${x(n.quickGrab, 0)}` },
+    desc: (s) => `Greifen und Tragen ×${fmtX(s.quickGrab)}`, next: (s, n) => `→ ×${fmtX(n.quickGrab)}` },
   { id: 'meisterhaende', cat: 'haende', name: 'Meisterhände', base: 2e8, factor: 2.2, max: 10, req: { up: ['schnellgriff', 3], floor: 3 },
-    desc: (s) => `Alles von Hand ${x(s.master, 0)}: Greifen, Saugen, Öffnen, Graden`, next: (s, n) => `→ ${x(n.master, 0)}` },
+    desc: (s) => `Alles von Hand ×${fmtX(s.master)}: Greifen, Saugen, Öffnen, Graden`, next: (s, n) => `→ ×${fmtX(n.master)}` },
   { id: 'goetterhaende', cat: 'haende', name: 'Götterhände', base: 1e10, factor: 2.4, max: 10, req: { up: ['meisterhaende', 3], floor: 4 },
-    desc: (s) => `Alles von Hand noch einmal ${x(s.divine, 0)}`, next: (s, n) => `→ ${x(n.divine, 0)}` },
+    desc: (s) => `Alles von Hand noch einmal ×${fmtX(s.divine)}`, next: (s, n) => `→ ×${fmtX(n.divine)}` },
   { id: 'handschuh', cat: 'haende', key: true, name: 'Autoklick-Handschuh', base: 40000, req: { up: ['ausdauer', 5], floor: 1 },
     desc: () => 'Du musst nicht mehr klicken: Wo du hinschaust, wird automatisch gegriffen, geöffnet und gegradet.',
     next: () => '' },
@@ -107,19 +107,19 @@ export const UPGRADES = [
     next: () => '' },
   { id: 'greifarme', cat: 'oeffnen', name: 'Greifkraft', base: 15000, factor: 2.8, max: 15, req: { up: ['arm', 1] },
     desc: (s) => `Mechanische Hand fasst ${n0(s.mechCap)} Packs pro Zug`, next: (s, n) => `→ ${n0(n.mechCap)}` },
-  { id: 'hydraulik', cat: 'oeffnen', name: 'Hydraulik', base: 12000, factor: 2.1, max: 20, every: 10, req: { up: ['arm', 1] },
+  { id: 'hydraulik', cat: 'oeffnen', name: 'Hydraulik', base: 12000, factor: 2.1, max: 20, req: { up: ['arm', 1] },
     desc: (s) => `Ein Zug dauert ${s.mechTime.toFixed(2).replace('.', ',')} s`, next: (s, n) => `→ ${n.mechTime.toFixed(2).replace('.', ',')} s` },
   { id: 'automatik', cat: 'oeffnen', key: true, name: 'Automatik-Hand', base: 1500000, req: { up: ['arm', 1], floor: 1 },
     desc: () => 'Die mechanische Hand arbeitet von selbst: Solange du sie ausgewählt hast und Packs hältst, reißt sie sie auf.',
     next: () => '' },
   { id: 'presse', cat: 'oeffnen', name: 'Hydraulikpresse', base: 2e8, factor: 3, max: 10, req: { up: ['arm', 1], floor: 2 },
-    desc: (s) => `Mechanische Hand fasst ×${n0(s.press)}`, next: (s, n) => `→ ×${n0(n.press)}` },
+    desc: (s) => `Mechanische Hand fasst ×${fmtX(s.press)}`, next: (s, n) => `→ ×${fmtX(n.press)}` },
   { id: 'titanhand', cat: 'oeffnen', name: 'Titan-Hand', base: 1e10, factor: 3.2, max: 10, req: { up: ['presse', 3], floor: 3 },
-    desc: (s) => `Mechanische Hand fasst ×${n0(s.titan)} und ist ab Stufe 5 je Stufe 25 % schneller`, next: (s, n) => `→ ×${n0(n.titan)}` },
+    desc: (s) => `Mechanische Hand fasst ×${fmtX(s.titan)} und ist ab Stufe 5 je Stufe 25 % schneller`, next: (s, n) => `→ ×${fmtX(n.titan)}` },
   { id: 'stapel', cat: 'oeffnen', name: 'Stapelriss', base: 80000, factor: 2.8, max: 10, req: { up: ['messer', 4], floor: 1 },
     desc: (s) => `${s.packsPerRip} Packs pro Riss`, next: (s, n) => `→ ${n.packsPerRip}` },
   { id: 'fingerspitzen', cat: 'oeffnen', name: 'Fingerspitzengefühl', base: 5e6, factor: 2, max: 10, req: { up: ['arm', 1], floor: 2 },
-    desc: (s) => `Packs gleichzeitig ${x(s.fingertip, 0)}, mechanische Hand ${x(s.fingertipMech, 1)}`, next: (s, n) => `→ ${x(n.fingertip, 0)} / ${x(n.fingertipMech, 1)}` },
+    desc: (s) => `Packs gleichzeitig ×${fmtX(s.fingertip)}, mechanische Hand ×${fmtX(s.fingertipMech)}`, next: (s, n) => `→ ×${fmtX(n.fingertip)} / ×${fmtX(n.fingertipMech)}` },
   { id: 'doppelboden', cat: 'oeffnen', name: 'Doppelboden', base: 20000, factor: 2.1, max: 10, req: { opened: 8000 },
     desc: (s) => `${pct(s.bonusPack, 0)} Chance auf ein Bonus-Pack im Pack`, next: (s, n) => `→ ${pct(n.bonusPack, 0)}` },
 
@@ -334,7 +334,14 @@ export const GRAB_PACE = 0.85;
 
 // Rucksack: Grundgröße in Karten und Faktor je Stufe. Großeinwurf zählt höchstens BULK_MAX Karten.
 export const BAG_START = 1000;
-export const BAG_STEP = 1.33;
+export const BAG_STEP = 1.345;
+// Rucksack, Aufnehmen und Öffnen sind aufeinander abgestimmt (Marius 2026-12-18, Balance-Simulation):
+// der Rucksack fasst etwa 10-30 Handvoll, der Saugbeutel etwa ein Viertel bis einen Rucksack, und ein voller Rucksack
+// braucht mit den besten Werkzeugen etwa 10-20 s Arbeit. Die Upgrades der oberen Etagen wachsen deshalb in kleinen
+// Schritten (früher ×1,7 je Stufe: Werkzeuge waren dort tausendfach schneller, als der Rucksack fassen konnte).
+export const TREK_STEP = 1.15, BOTTOM_STEP = 1.12;
+// Klick-Ausdauer wirkt auch aufs Aufreißen von Hand (höchstens ×RIP_HOLD_MAX mehr Packs pro Riss).
+export const RIP_HOLD_MAX = 6;
 export const BULK_MAX = 1500;
 // Helfer-Ausrüstung je höchster Etage (EG, 1. Stock … Dachboden): ab dem 1. Stock tragen und öffnen Helfer ganze Kisten.
 export const HELPER_GEAR = [1, 1, 1, 1, 1];
@@ -402,34 +409,35 @@ function baseDerive(levels) {
   const L = (id) => levels[id] || 0;
   const hands = L('beidhaendig') ? 2 + L('extrahand') : 1;
   // Handarbeit-Upgrades der oberen Etagen
-  const quickGrab = 1 + L('schnellgriff'), master = 1.3 ** L('meisterhaende'), divine = 1.4 ** L('goetterhaende');
+  const quickGrab = 1 + 0.15 * L('schnellgriff'), master = 1.1 ** L('meisterhaende'), divine = 1.1 ** L('goetterhaende');
   const manual = master * divine; // wirkt auf alles, was du selbst machst
-  const fingertip = 1 + L('fingerspitzen'), fingertipMech = 1 + 0.5 * L('fingerspitzen');
+  const fingertip = 1 + 0.25 * L('fingerspitzen'), fingertipMech = 1 + 0.05 * L('fingerspitzen');
   const fan = 1 + L('kartenfaecher');
-  const row = L('reihenduese') ? 3 : 1;
+  const row = L('reihenduese') ? 2 : 1;
   const holdInterval = Math.max(0.02, 0.16 * Math.pow(0.86, L('ausdauer')));
-  const grab = (1 + L('arme')) * ms(L('arme'), 25) * hands * row * quickGrab * manual;
+  const grab = (1 + 0.5 * L('arme')) * ms(L('arme'), 30) * hands * row * quickGrab * manual;
   const vacuum = !!L('sauger');
-  const turbine = 1.7 ** L('turbine'), blackHole = 1.8 ** L('schwarzesloch');
-  const bagMult = 2 ** L('saugbeutel') * turbine * blackHole;
-  const vacuumBoost = 1.5 ** L('industriesauger');
-  const vacuumFactor = 1.5 * (1 + 0.1 * L('saugkraft')) * ms(L('saugkraft'), 20);
+  const turbine = 1.08 ** L('turbine'), blackHole = 1.08 ** L('schwarzesloch');
+  const bagMult = 1.25 ** L('saugbeutel') * turbine * blackHole;
+  const vacuumBoost = 1.05 ** L('industriesauger');
+  const vacuumFactor = 1.5 * (1 + 0.03 * L('saugkraft'));
   const fleet = 1.08 ** L('roboflotte'), ai = 1.08 ** L('helferki');
   // Helfer-Ausrüstung: auf jeder höheren Etage tragen und öffnen Helfer ganze Kisten statt einzelner Packs
   const npcCap = 1.75 ** L('kisten') * (1 + 0.1 * L('schulung')) * fleet * ai;
   const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
-  // Rucksack (Kartentasche): Grundwert 200 Karten, je Stufe ×1,35, Etagen-Upgrades und Handarbeit obendrauf
-  const trekking = 1.08 ** L('trekking'), bottomless = 1.05 ** L('bodenlos');
+  // Rucksack (Kartentasche): Grundwert BAG_START Karten, je Stufe ×BAG_STEP, Trekking- und Bodenloser Rucksack obendrauf
+  const trekking = TREK_STEP ** L('trekking'), bottomless = BOTTOM_STEP ** L('bodenlos');
+  const holdBoost = Math.min(RIP_HOLD_MAX, 0.16 / holdInterval);
   const bagCap = Math.round(BAG_START * BAG_STEP ** L('rucksack') * trekking * bottomless);
   const mech = !!L('arm');
-  const press = 1.7 ** L('presse'), titan = 1.8 ** L('titanhand');
+  const press = 1.08 ** L('presse'), titan = 1.08 ** L('titanhand');
   const torch = 0.05 * L('taschenlampe'), torchMult = 1 + torch * emptyNow;
   return mileDerive(L, {
     // Einsammeln
     grab,
     // Handgröße: so viele Packs passen in die Hand; der Sauger hat einen eigenen, größeren Beutel
     handCap: handCap,
-    vacuumCap: vacuum ? Math.max(handCap, handCap * bagMult * vacuumBoost) : handCap,
+    vacuumCap: vacuum ? Math.max(handCap, handCap * bagMult) : handCap,
     carry: handCap, // wird in main.js je nach Werkzeug gesetzt
     bagMult,
     vacuum,
@@ -440,7 +448,7 @@ function baseDerive(levels) {
     vacuumReach: vacuum ? 6 + 1.25 * L('saugrohr') : 3.4,
     reach: 3.4, // wird in main.js je nach Werkzeug gesetzt
     walkMult: 1 + 0.1 * L('laufschuhe'),
-    bagCap, trekking, bottomless,
+    bagCap, trekking, bottomless, holdBoost,
     quickGrab, master, divine, fingertip, fingertipMech, fan,
     // Hände
     hands,
@@ -453,11 +461,12 @@ function baseDerive(levels) {
     parallel: (1 + L('messer')) * hands * fingertip * manual,
     // Mechanische Hand: ein Zug reißt bis zu mechCap Packs auf einmal auf
     mech,
-    mechCap: mech ? Math.round(25 * 1.6 ** L('greifarme')) * hands * press * titan * fingertipMech * manual : 0,
-    mechTime: Math.max(0.15, 1.5 * Math.pow(0.9, L('hydraulik')) / ms(L('hydraulik'), 10) / (L('titanhand') >= 5 ? 1.25 ** (L('titanhand') - 4) : 1)),
+    mechCap: mech ? Math.round(25 * 1.5 ** L('greifarme')) * hands * press * titan * fingertipMech * manual : 0,
+    mechTime: Math.max(0.15, 1.0 * Math.pow(0.96, L('hydraulik')) / (L('titanhand') >= 5 ? 1.25 ** (L('titanhand') - 4) : 1)),
     press, titan,
     autoOpen: mech && !!L('automatik'),
-    packsPerRip: 1 + L('stapel'),
+    // Stapelriss: +¼ Pack je Stufe; Klick-Ausdauer vervielfacht die Packs pro Riss
+    packsPerRip: Math.max(1, Math.round((1 + 0.25 * L('stapel')) * holdBoost)),
     bonusPack: 0.03 * L('doppelboden'),
     // Graden
     grading: !!L('gradingtisch'),
@@ -515,7 +524,7 @@ function mileDerive(L, s) {
   s.pity = 30 - 2 * L('glueckskette');
   s.goldChute = 1 + 0.05 * L('goldschacht');
   s.soldOut = 1 + 0.1 * L('ausverkauft');
-  s.flow = 1 / 0.9 ** L('fliessband');
+  s.flow = 1 / 0.95 ** L('fliessband');
   s.legend = 1.1 ** L('ladenlegende');
   s.valueMult *= s.goldChute * s.soldOut * s.legend;
   if (s.flow > 1) {

@@ -404,11 +404,32 @@ export function save(st) {
   } catch (e) { /* privater Modus o. ä. */ }
 }
 
+/**
+ * Sicherheit: Ein Spielstand ist fremde Eingabe. Der Etagenwechsel-Spielstand kommt über window.name, das jede
+ * vorher besuchte Webseite setzen kann. Hier wird alles entfernt, was kein reines JSON-Datum ist: Schlüssel wie
+ * __proto__ und constructor, Zeichen, mit denen sich HTML einschleusen ließe (< > " ' ` &), viel zu lange Texte
+ * und zu tiefe Verschachtelung. Echte Spielstände enthalten nur Zahlen, Wahrheitswerte und kurze IDs.
+ */
+const BAD_KEY = new Set(['__proto__', 'constructor', 'prototype']);
+function clean(v, depth = 0) {
+  if (v == null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (typeof v === 'string') return v.length > 200 ? v.slice(0, 200).replace(/[<>"'`&]/g, '') : v.replace(/[<>"'`&]/g, '');
+  if (typeof v !== 'object' || depth > 12) return null;
+  if (Array.isArray(v)) return v.map((x) => clean(x, depth + 1));
+  const out = {};
+  for (const k of Object.keys(v)) {
+    if (BAD_KEY.has(k) || /[<>"'`&]/.test(k)) continue;
+    out[k] = clean(v[k], depth + 1);
+  }
+  return out;
+}
+
 export function load() {
   try {
     const hand = takeHandoff(); // Etagenwechsel ohne localStorage
     const raw = hand ? null : localStorage.getItem(SAVE_KEY);
-    const data = hand || (raw && JSON.parse(raw));
+    const data = clean(hand || (raw && JSON.parse(raw)));
     if (!data) return null;
     if (!data.shelves) data.shelves = (data.floorShelves || {})[data.floor | 0] || fullShelves(0);
     return onFloor(migrate(data));

@@ -1,3 +1,4 @@
+import { touchText } from './touch.js';
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
 import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText, unlockCtx } from './upgrades.js';
@@ -79,13 +80,14 @@ export function updateHud(st, s, info) {
   const bag = info.bag ?? st.pocket.n;
   if (st.pocket.n || st.inProgress.length) hand += ` · 🎒 Rucksack [I]: ${fmtInt(bag)} / ${fmtInt(s.bagCap)} Karten (${fmtMoney(st.pocket.v * s.valueMult)})${bag >= s.bagCap ? ' VOLL – zum Schacht' : ''}`;
   if (st.streak > 0) hand += ` · 🍀 Glückssträhne ${st.streak}`;
-  setText('hands', hand);
+  setText('hands', touchText(hand));
   const disp = info.build ? 'block' : 'none';
   if (hudCache.get('bd') !== disp) { hudCache.set('bd', disp); $('build').style.display = disp; }
   if (info.build) setText('build', info.build);
 }
 
 export function setPrompt(text) {
+  text = touchText(text);
   if (hudCache.get('prompt') === text) return;
   hudCache.set('prompt', text);
   const el = $('prompt');
@@ -95,6 +97,7 @@ export function setPrompt(text) {
 
 let toastTimer = null;
 export function toast(text, kind = '', ms = 2200) {
+  text = touchText(text);
   const el = $('toast');
   el.textContent = text;
   el.className = `show ${kind}`;
@@ -104,7 +107,7 @@ export function toast(text, kind = '', ms = 2200) {
 
 export function banner(title, sub) {
   const el = $('banner');
-  el.innerHTML = `<b>${title}</b><span>${sub}</span>`;
+  el.innerHTML = `<b>${touchText(title)}</b><span>${touchText(sub)}</span>`;
   el.className = 'show';
   setTimeout(() => { el.className = ''; }, 5000);
 }

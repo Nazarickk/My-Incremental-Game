@@ -2,6 +2,10 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<!-- Sicherheit: Die Seite darf nur ihren eigenen eingebetteten Code ausführen, keine Daten senden (connect-src 'none'),
+     keine Formulare abschicken und nur Kartenbilder von Scryfall nachladen. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: https://cards.scryfall.io; font-src data:; media-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TCG Madness – Demo</title>
 <meta name="claude:search" content="Spielbare 3D-Demo eines Incremental Games in First-Person-Perspektive. Man läuft durch eine riesige, stilisiert-realistische Kartenladen-Halle mit 500.000 Booster-Packs, reißt Packs in der Hand auf, sammelt über 1.200 Karten aus der Deckbibliothek des Commander Playtesters im Album, gradet und wirft Karten in einen Schacht für Geld, kauft Upgrades und Helfer und stellt Stationen im Bau-Modus auf. Idle-Game, Clicker, Sammelkarten.">

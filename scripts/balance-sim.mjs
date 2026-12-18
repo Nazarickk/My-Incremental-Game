@@ -146,6 +146,7 @@ function stats(levels, quality = curQ) {
   const lead = g.reached < 4 && floorDone(g.reached) >= ([1, 0.75, 0.5, 0.25][Math.min(3, levels.lastenaufzug || 0)]) ? g.reached + 1 : g.reached;
   UP.setReached(lead, g.reached);
   UP.setEmptyFloors(emptyFloors());
+  if (UP.setFloorProgress) UP.setFloorProgress(floorDone(g.reached));
   UP.setBoost((s) => SH.applyPerks(s, g.perm));
   const S = UP.derive(levels);
   const q = BO.GRADES[quality];

@@ -6,7 +6,7 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
-import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
+import { bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
@@ -226,13 +226,14 @@ let packValue = 0;
 const emptyFloors = () => { let n = 0; for (let f = 0; f <= st.reached; f++) if (floorLeft(st, f) === 0) n++; return n; };
 /** Lastenaufzug: gelten die Grenzen der nächsten Etage schon? Dann zählt sie für die Obergrenzen als erreicht. */
 const capReach = () => (st.reached < LAST_FLOOR && floorDone(st, st.reached) >= S.capLead ? st.reached + 1 : st.reached);
-let emptyNow = -1, leadNow = false;
+let emptyNow = -1, leadNow = false, progNow = -1, progShown = -1;
 const recompute = () => {
   emptyNow = emptyFloors();
   setEmptyFloors(emptyNow);
   S = derive(st.levels);
   leadNow = capReach() > st.reached;
   setReached(leadNow ? st.reached + 1 : st.reached, st.reached);
+  setFloorProgress(floorDone(st, st.reached)); progNow = progStep();
   S.floorValue = FLOORS[FLOOR].value;
   applyTool();
   applyBooster(S, boosterOf(st, FLOOR)); // gewählte Booster-Sorte dieser Etage: Farbe, Qualität, Öffnungsdauer
@@ -1314,6 +1315,19 @@ function buyFurniture(f) {
   doSave();
 }
 
+// Auto-Kauf fasst schnelle Käufe in einer Meldung zusammen („Lupe 3 → 12 · Lichtbox → 2“), statt bei jedem Kauf neu zu blinken
+let autoLog = [], autoLogAt = -1e9;
+function autoToast(u, from, to) {
+  const now = performance.now();
+  if (now - autoLogAt > 3000) autoLog = [];
+  autoLogAt = now;
+  let e = autoLog.find((x) => x.id === u.id);
+  if (!e) { e = { id: u.id, name: u.name, from }; autoLog.push(e); }
+  e.to = to;
+  autoLog = autoLog.filter((x) => x === e).concat(autoLog.filter((x) => x !== e)).slice(0, 3); // neuester Kauf vorn
+  const txt = autoLog.map((x) => `${x.name} ${x.to - x.from > 1 ? `${x.from + 1} → ${x.to}` : `Stufe ${x.to}`}`).join(' · ');
+  ui.toast(`🤖 Auto-Kauf: ${txt}`, 'good');
+}
 function buy(u, want = 1, auto = false) {
   const lvl = st.levels[u.id] || 0;
   const { n, cost } = bulkCost(u, lvl, st.money, want);
@@ -1325,7 +1339,8 @@ function buy(u, want = 1, auto = false) {
   syncAgents();
   ui.sfx.buy();
   if (u.key) { ui.sfx.unlock(); ui.banner(u.name, u.desc(S)); }
-  else ui.toast(`${auto ? '🤖 Auto-Kauf: ' : ''}${u.name} gekauft (Stufe ${lvl + n})`, 'good');
+  else if (auto) autoToast(u, lvl, lvl + n);
+  else ui.toast(`${u.name} gekauft (Stufe ${lvl + n})`, 'good');
   ui.renderMenu(st);
   doSave();
   return true;
@@ -2520,7 +2535,12 @@ let floorCheck = 0;
 /** Taschenlampe und Lastenaufzug: neu rechnen, sobald eine Etage leer wird oder der Aufzug die nächsten Grenzen bringt. */
 function stairsCheck() {
   const lead = capReach() > st.reached;
-  if (emptyFloors() === emptyNow && lead === leadNow) return;
+  const step = progStep(floorDone(st, st.reached));
+  // Meldung für neue Stufen getrennt merken: recompute() (z. B. nach jedem Kauf) übernimmt die Stufe sonst schon vorher
+  const newStep = step > progShown && progShown >= 0 && !lead;
+  if (step !== progShown) progShown = step;
+  if (newStep && !quiet) ui.toast(`🔓 ${FLOORS[st.reached].name} zu ${step * 9} % leer: neue Upgrade-Stufen im Menü [U]`, 'good');
+  if (emptyFloors() === emptyNow && lead === leadNow && step === progNow) return;
   const newEmpty = emptyFloors() > emptyNow && emptyNow >= 0, newLead = lead && !leadNow;
   recompute();
   ui.refreshMenu();

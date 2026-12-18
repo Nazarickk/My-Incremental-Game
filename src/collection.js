@@ -6,7 +6,7 @@ import { FLOOR, FLOORS } from './floors.js';
 import { isDeckMode, bonusCounts } from './mode.js';
 import { attachTilt } from './cardfx.js';
 import { fmtMoney, fmtInt } from './state.js';
-import { inventoryList, bulkOf, albumWants, placeInAlbum, placeAllInAlbum, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
+import { inventoryList, bulkOf, albumWants, placeInAlbum, placeAllInAlbum, placeAllKeys, albumMult, bonusOf, releasable, hasMappe, setProgress, setAlbumProgress, setMult, SET_STEP } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `+${(v * 100).toFixed(v < 0.001 ? 3 : v < 0.01 ? 2 : 1).replace(/\.?0+$/, '').replace('.', ',')} %`;
@@ -19,6 +19,39 @@ function zoom(id, r, foil, k = 0) {
   const z = $('album-zoom');
   z.innerHTML = '';
   z.appendChild(attachTilt(cardEl(id, r, foil, 'zoomcard', false, k)));
+  z.classList.add('show');
+}
+
+/** Alle Designs einer Karte im Raster (Normal, Foil, Special Art, Sonderdrucke); Klick auf eins = groß ansehen.
+ *  Gesammelte (im Album oder Inventar) bunt, fehlende grau. */
+function designs(id) {
+  const { st } = getCtx();
+  const c = CARDS[id];
+  const b = st.binder, inv = st.inv;
+  const has = (k) => !!(inv[k] && inv[k].n > 0);
+  const list = [{ label: 'Normal', r: c.r, foil: false, k: 0, own: (!!b[id] && !b[id].foil) || has(String(id)) }];
+  // Foil nur, wenn sie wirklich gezogen wurde (Marius 18.12.)
+  if ((b[id] && b[id].foil) || has(`${id}f`)) list.push({ label: 'Foil', r: c.r, foil: true, k: 0, own: true });
+  c.sp.forEach((p, k) => { if (p) list.push({ label: printName(c, k), r: 'S', foil: false, k, own: !!b[`s${id}${k ? `.${k}` : ''}`] || has(`s${id}${k ? `.${k}` : ''}`) }); });
+  if (list.length === 1) { zoom(id, c.r, false); return; } // nur eine Fassung: direkt groß
+  const z = $('album-zoom');
+  z.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'dgrid';
+  box.innerHTML = `<h3>${c.name.replace(/[<>&"]/g, '')} <small>${MSETS[c.set].code} · ${list.filter((x) => x.own).length} / ${list.length} Designs gesammelt</small></h3>`;
+  const grid = document.createElement('div');
+  grid.className = 'dgrid-cards';
+  for (const x of list) {
+    const t = document.createElement('div');
+    t.className = `dg${x.own ? '' : ' missing'}`;
+    const el = cardEl(id, x.r, x.foil, '', true, x.k);
+    t.appendChild(el);
+    t.insertAdjacentHTML('beforeend', `<span>${x.label}${x.own ? '' : ' · fehlt'}</span>`);
+    t.onclick = (e) => { e.stopPropagation(); zoom(id, x.r, x.foil, x.k); };
+    grid.appendChild(t);
+  }
+  box.appendChild(grid);
+  z.appendChild(box);
   z.classList.add('show');
 }
 
@@ -40,9 +73,7 @@ function placeAll(render, onlySpecial = false) {
 
 /** Anzahl Inventarkarten, die gerade ins Album passen (je Platz eine, Foil vor normal). */
 function readyCount(st, onlySpecial = false) {
-  const slots = new Set();
-  for (const e of inventoryList(st)) if ((!onlySpecial || e.r === 'S') && albumWants(st, e.key)) slots.add(e.slot);
-  return slots.size;
+  return new Set(placeAllKeys(st, onlySpecial).map((k) => (k.endsWith('f') ? k.slice(0, -1) : k))).size;
 }
 
 function setAllButton(id, st) {
@@ -50,7 +81,7 @@ function setAllButton(id, st) {
   const n = readyCount(st);
   b.textContent = n ? `✨ Alle passenden einlegen (${fmtInt(n)})` : 'Alle passenden einlegen';
   b.disabled = !n;
-  b.title = 'Legt jede Karte aus dem Inventar ein, die einen freien Album-Platz füllt (Foil ersetzt eine normale Karte).';
+  b.title = 'Legt jede Karte aus dem Inventar ein, die einen freien Album-Platz füllt (Foil ersetzt eine normale Karte). Fehlt eine Karte ganz im Album, wird auch ein Sonderdruck von ihr eingelegt.';
   const sa = $(id.replace('-all', '-sa'));
   const ns = readyCount(st, true);
   sa.textContent = ns ? `🌈 Alle Special Arts einlegen (${fmtInt(ns)})` : 'Alle Special Arts einlegen';
@@ -251,7 +282,9 @@ function albumSlot(grid, st, tab, c, k, withSet = false) {
   if (placed) {
     el.appendChild(cardEl(c.id, r, placed.foil, '', true, k));
     el.insertAdjacentHTML('beforeend', `<span>${k ? `${printName(c, k)} · ` : ''}${fmtMoney(placed.v)} · ${bonusText(c.id, r, placed.foil, k)}</span>`);
-    el.onclick = () => zoom(c.id, r, placed.foil, k);
+    el.onclick = () => (tab.special ? zoom(c.id, r, placed.foil, k) : designs(c.id));
+    const nd = c.sp.filter(Boolean).length;
+    if (!tab.special && nd) el.insertAdjacentHTML('beforeend', `<i class="ndes" title="Klick: alle Designs dieser Karte">🎨 ${nd + 1}</i>`);
     if (avail) { // Foil liegt im Inventar: tauschen
       const b = document.createElement('button');
       b.className = 'place'; b.textContent = 'Foil einlegen';

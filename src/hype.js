@@ -24,13 +24,15 @@ export const TIERS = [
 const CHARGE = ['#9fb3c8', '#ffcf40', '#ff7a1a', '#c23bff', '#ff5df0', '#ffe066'];
 
 export function tierOf(cards, s = {}) {
-  const S = cards.filter((c) => c.r === 'S');
+  const S = cards.filter((c) => c.r === 'S' && !c.k);
+  const X = cards.filter((c) => c.r === 'S' && c.k); // weitere Sonderdrucke: kleineres Highlight
   const M = cards.filter((c) => c.r === 'M');
   const R = cards.filter((c) => c.r === 'R');
   if (cards.god || S.length >= 2 || S.some((c) => c.foil || CARDS[c.id].r === 'M')) return 5;
   if (S.length) return 4;
   if (M.length >= 2 || M.some((c) => c.foil || CARDS[c.id].vm >= 2.5)) return 3;
-  if (M.length) return 2;
+  if (M.length || X.some((c) => CARDS[c.id].r === 'M' || CARDS[c.id].r === 'R')) return 2;
+  if (X.length) return 1;
   // obere ~10 % der Rare-Preisspanne; Etagen-Wertfaktor mitrechnen, sonst wäre ab dem 1. Stock jede Rare „gut“
   const rareTop = RARITY.R.base * (s.rareMult || 1) * (s.floorValue || 1) * (s.boosterValue || 1) * 1.29;
   if (R.length >= 2 || R.some((c) => c.foil || c.v >= rareTop)) return 1;

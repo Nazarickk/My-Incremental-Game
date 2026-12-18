@@ -87,8 +87,10 @@ const spread = (id) => 0.85 + ((id * 37 + 11) % 31) / 100;
 const cents = (v) => Math.max(0.01, Math.round(v * 100) / 100);
 
 /** Listenpreis einer Karte ohne Upgrades. Special Art einer Mythic-Karte kostet doppelt. */
-export function cardPrice(id, r) {
+export function cardPrice(id, r, k = 0) {
   const def = CARDS[id];
+  // Weiterer Sonderdruck: Preis der normalen Karte ×2 (häufiger als die Special Art, darum günstig)
+  if (r === 'S' && k) return cents(2 * RARITY[def.r].base * spread(id) * def.vm / VM_NORM[def.r]);
   if (r === 'S') return cents(RARITY.S.base * spread(id) * (def.r === 'M' ? 2 : 1) * Math.sqrt(def.vm / VM_NORM[def.r]));
   return cents(RARITY[r].base * spread(id) * def.vm / VM_NORM[r]);
 }
@@ -100,6 +102,7 @@ const ORDER = ['C', 'U', 'R', 'M'];
 function poolFor(r, set) {
   const p = SET_POOLS[set];
   if (r === 'S') return p.S.ids.length ? p.S : null;
+  if (r === 'X') return p.X.ids.length ? p.X : null;
   if (p[r].ids.length) return p[r];
   const i = ORDER.indexOf(r);
   for (let d = 1; d < 4; d++) for (const j of [i + d, i - d]) if (ORDER[j] && p[ORDER[j]].ids.length) return p[ORDER[j]];
@@ -116,22 +119,32 @@ function makeCard(r, s, foil = false, set = packSetOf(s)) {
   const pool = poolFor(r, set);
   // Special Art: der Pool enthält jeden Sonderdruck einzeln (k = 0 Haupt-Platz, k ≥ 1 weitere Sonderdrucke)
   let id, k = 0;
-  if (pool && r === 'S') { const i = drawIndex(pool); id = pool.ids[i]; k = pool.ks[i]; } else id = pool ? drawFrom(pool) : POOL.C[0];
-  const def = CARDS[id];
-  if (r !== 'S') r = def.r; // Platz ist zur nächsten vorhandenen Seltenheit gesprungen
+  if (pool && (r === 'S' || r === 'X')) { const i = drawIndex(pool); id = pool.ids[i]; k = pool.ks[i]; r = 'S'; } else id = pool ? drawFrom(pool) : POOL.C[0];
+  let def = CARDS[id];
+  if (r !== 'S') {
+    r = def.r; // Platz ist zur nächsten vorhandenen Seltenheit gesprungen
+    // Normale Zufallschance je Karte: statt der normalen Fassung ein Sonderdruck derselben Karte
+    if (def.sp.length > 1 && Math.random() < VARIANT_CHANCE * Math.sqrt((s.special || BASE_SPECIAL) / BASE_SPECIAL)) {
+      r = 'S'; k = 1 + ((Math.random() * (def.sp.length - 1)) | 0);
+    }
+  }
   const ci = colorIndex(def);
-  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r) };
+  const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r, k) };
   if (k) card.k = k;
   if (foil) card.v *= 3;
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   card.v *= s.boosterValue || 1; // Premium / Sammler-Edition (boosters.js)
   // Meilenstein-Upgrades je Seltenheit (Common-, Uncommon-, Rare-Kenner, Mythic-Jäger)
   card.v *= (r === 'C' ? s.commonMult : r === 'U' ? s.uncommonMult : r === 'R' ? s.rareOnly : r === 'M' ? s.mythicMult : 1) || 1;
-  if (r === 'R' || r === 'M' || r === 'S') card.v *= s.rareMult || 1;
-  if (r === 'M' || r === 'S') card.v *= s.chaseMult || 1;
+  if (r === 'R' || r === 'M' || (r === 'S' && !k)) card.v *= s.rareMult || 1;
+  if (r === 'M' || (r === 'S' && !k)) card.v *= s.chaseMult || 1;
   return card;
 }
 
+/** Chance je Karte, dass statt der normalen Fassung ein Sonderdruck derselben Karte kommt (Borderless, Showcase …),
+ *  sofern es einen gibt. Glücks-Upgrades für Special Arts heben sie etwas an. */
+export const VARIANT_CHANCE = 1 / 8;
+const BASE_SPECIAL = 1 / 500;
 /** Grundchance je Uncommon-Platz auf einen zusätzlichen Treffer (Rare oder Mythic). */
 export const BONUS_HIT = 0.02;
 

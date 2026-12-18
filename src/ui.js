@@ -164,6 +164,7 @@ export function initMenu(buy, onClose, onReset, getState, extra = {}) {
   }
   $('menu-close').onclick = onClose;
   $('auto-buy').onclick = () => { const st = currentState(); if (hooks.setAutoBuy) hooks.setAutoBuy(!st.autoBuy); $('auto-buy').blur(); };
+  $('hype-toggle').onclick = () => { const st = currentState(); if (hooks.setHype) hooks.setHype(!!st.noHype); $('hype-toggle').blur(); };
   $('menu-reset').onclick = () => {
     if ($('menu-reset').dataset.armed) { onReset(); return; }
     $('menu-reset').dataset.armed = '1';
@@ -276,6 +277,10 @@ function paintAutoBuy(st) {
   const html = `🤖 Auto-Kauf: ${st.autoBuy ? 'an' : 'aus'}<small>${sub}</small>`;
   if (b.innerHTML !== html) b.innerHTML = html;
   b.classList.toggle('on', !!st.autoBuy);
+  const h = $('hype-toggle');
+  const hh = `✨ Highlights beim Öffnen: ${st.noHype ? 'aus' : 'an'}`;
+  if (h.textContent !== hh) h.textContent = hh;
+  h.classList.toggle('on', !st.noHype);
 }
 
 export function refreshMenu() { lastKey = ''; }

@@ -703,9 +703,36 @@ function showSlots() {
   }
 }
 
+let everStarted = false;
+function startLabel() {
+  if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
+}
+/**
+ * Zurück zum Hauptmenü (Startbildschirm mit Spielstand-Auswahl Normal/Deckbau): PC Taste H, Handy ☰ → Hauptmenü.
+ * Speichert, schließt offene Menüs und gibt die Maus frei; „Weiter …“ setzt das Spiel fort.
+ */
+function goHome() {
+  if (!started) return;
+  started = false; // zuerst, damit beim Schließen der Menüs niemand die Maus wieder einfängt
+  mouseDown = false;
+  if (albumOpen) toggleAlbum(false);
+  if (achOpen) toggleAch(false);
+  if (shiftOpen) toggleShift(false);
+  /*#cheats*/if (cheatOpen) toggleCheat(false);/*#/cheats*/
+  if (menuOpen) toggleMenu(false);
+  if (build.active) build.exit();
+  saveNow();
+  if (locked) document.exitPointerLock();
+  showPause(false);
+  startLabel();
+  showSlots();
+  showControl();
+  document.getElementById('start').classList.add('show');
+  document.querySelector('#start .panel').scrollTop = 0;
+}
 function startGame() {
-  const again = started;
-  started = true;
+  const again = started || everStarted;
+  started = everStarted = true;
   st.seenIntro = true;
   document.getElementById('start').classList.remove('show');
   requestLock(true);
@@ -780,6 +807,8 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyU') { e.preventDefault(); toggleShift(false); toggleMenu(true); }
     return;
   }
+  // Hauptmenü [H]: zurück zur Spielstand-Auswahl
+  if (e.code === 'KeyH' && !e.repeat && started) { e.preventDefault(); goHome(); return; }
   if (e.code === 'KeyP' && !e.repeat && started && !albumOpen && !build.active) {
     e.preventDefault();
     toggleShift(true);
@@ -1323,6 +1352,7 @@ ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   crew: () => crewInfo(),
   assign: (kind, slot, sid) => { assign(kind, slot, sid); ui.renderMenu(st); },
   setAutoBuy: (on) => setAutoBuy(on),
+  setHype: (on) => setHype(on),
   cheapest: () => cheapestUpgrade(),
 });
 
@@ -1444,6 +1474,13 @@ function setAutoBuy(on) {
   st.autoBuy = on;
   autoTimer = 0;
   ui.toast(on ? '🤖 Auto-Kauf an: das günstigste Upgrade wird automatisch gekauft' : 'Auto-Kauf aus', on ? 'good' : '');
+  ui.renderMenu(st);
+  doSave();
+}
+/** Einstellung „Highlights beim Öffnen“ (im Menükopf unter Auto-Kauf). Aus: keine Enthüllung, nur eine kurze Meldung. */
+function setHype(on) {
+  st.noHype = !on;
+  ui.toast(on ? '✨ Highlights beim Öffnen an' : 'Highlights beim Öffnen aus: gute Treffer nur noch als kurze Meldung', on ? 'good' : '');
   ui.renderMenu(st);
   doSave();
 }
@@ -2078,25 +2115,32 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
     const now = performance.now();
     comboN = now - comboAt < 2500 ? comboN + n : n;
     comboAt = now;
-    hype.combo(comboN);
     achEvent(st, 'combo', comboN, 'max');
     const top = shown.reduce((a, b) => (b.v > a.v ? b : a));
     const record = st.stats.opened > 20 && top.v > (st.stats.bestPull || 0) && (top.r === 'M' || top.r === 'S');
     if (top.v > (st.stats.bestPull || 0)) st.stats.bestPull = top.v;
-    const fast = S.openTime < 0.35 || n > 1 || comboN >= 15;
-    hype.reveal(shown, {
-      fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
-      onBig: (tier) => bigMoment(tier),
-    });
-    hype.pity(st.dry || 0, pityAt(), st.stats.opened > 3);
     const msgs = pityHit ? ['Glücksdruck entladen: Mythic garantiert!'] : [];
     let good = pityHit;
+    if (st.noHype) {
+      // Highlights aus (Einstellung): kein Karten-Fächer, keine Treffer-Anzeige, keine Serie, keine Kamera-Effekte.
+      // Ein guter Treffer (ab Stufe 2) erscheint nur als Zeile in der Meldung.
+      const t = hype.tierOf(shown, S);
+      if (t >= 2) { msgs.push(`${hype.TIERS[t].name.replace('!', '')}: ${cardName(top)} · ${fmtMoney(top.v * S.valueMult)}${record ? ' · Rekord!' : ''}`); good = true; }
+    } else {
+      hype.combo(comboN);
+      const fast = S.openTime < 0.35 || n > 1 || comboN >= 15;
+      hype.reveal(shown, {
+        fresh, s: S, fast, record, total: shown.reduce((a, c) => a + c.v, 0) * S.valueMult,
+        onBig: (tier) => bigMoment(tier),
+      });
+    }
+    hype.pity(st.dry || 0, pityAt(), st.stats.opened > 3);
     if (extraHits) {
       const parts = [5, 4, 3, 2].filter((t) => extraHits[t]).map((t) => `${extraHits[t]}× ${hype.TIERS[t].name.replace('!', '')}`);
-      good = parts.length > 0;
-      msgs.push(`Andere ${opened.length - 1} Packs${scale > 1 ? ' (Stichprobe)' : ''}: ${good ? parts.join(', ') : 'nichts Besonderes'}`);
+      good = good || parts.length > 0;
+      msgs.push(`Andere ${opened.length - 1} Packs${scale > 1 ? ' (Stichprobe)' : ''}: ${parts.length ? parts.join(', ') : 'nichts Besonderes'}`);
     }
-    const other = [...fresh].filter((c) => !shown.includes(c));
+    const other = [...fresh].filter((c) => st.noHype || !shown.includes(c));
     if (other.length) msgs.push(`Neue Karte: ${cardName(other.sort((a, b) => b.v - a.v)[0])}${other.length > 1 ? ` (+${other.length - 1})` : ''} · ins Album über Inventar [I]`);
     if (msgs.length) ui.toast(msgs.join(' · '), good ? 'good' : '');
   } else if (diverted.length) { if (gate('diverted', 2)) ui.toast(`Helfer legen neue Karte beiseite: ${cardName(diverted.slice().sort((a, b) => b.v - a.v)[0])}${diverted.length > 1 ? ` (+${diverted.length - 1})` : ''} · Inventar [I]`); }
@@ -2953,7 +2997,7 @@ for (const a of agents) { const h = homeOf(a); a.path = []; a.goalFn = null; a.f
 world.door.gate.visible = !(st.reached > FLOOR || FLOOR > 0);
 delete st.t;
 showSlots();
-if (st.seenIntro) document.getElementById('start-btn').textContent = FLOOR === 4 ? 'Weiter auf dem Dachboden' : FLOOR > 0 ? `Weiter im ${FLOORS[FLOOR].name}` : 'Weiter öffnen';
+startLabel();
 
 // ---------- Shader vorab übersetzen ----------
 // three.js übersetzt den Shader eines Materials erst, wenn es zum ersten Mal sichtbar ist. Unter Windows (ANGLE/Direct3D)

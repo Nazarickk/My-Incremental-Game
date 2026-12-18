@@ -22,6 +22,9 @@ function zoom(id, r, foil, k = 0) {
   z.classList.add('show');
 }
 
+/** Zweiter Pokal in der Set-Liste: alle Karten UND alle Designs (Special Arts, Sonderdrucke) des Sets gefunden. */
+const allDesigns = (p) => p.have + p.specials + p.extras >= p.total + p.specialTotal + p.extraTotal;
+
 /** Alle Designs einer Karte im Raster (Normal, Foil, Special Art, Sonderdrucke); Klick auf eins = groß ansehen.
  *  Gesammelte (im Album oder Inventar) bunt, fehlende grau. */
 function designs(id) {
@@ -219,7 +222,7 @@ function renderAlbum() {
       o.value = si;
       o.textContent = locked
         ? `🔒 ${m.name} (${m.year})`
-        : `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}${p.specialTotal + p.extraTotal ? ` · mit allen Designs ${p.have + p.specials + p.extras}/${p.total + p.specialTotal + p.extraTotal}` : ''}`;
+        : `${p.done ? '🏆 ' : readySets.has(si) ? '✨ ' : ''}${m.name} (${m.year}) · ${p.have}/${p.total}${p.specialTotal + p.extraTotal ? ` · ${allDesigns(p) ? '🏆 ' : ''}mit allen Designs ${p.have + p.specials + p.extras}/${p.total + p.specialTotal + p.extraTotal}` : ''}`;
       if (si === albumSet) o.selected = true;
       g.appendChild(o);
     }

@@ -36,6 +36,8 @@ import { FLOOR_SETS, setsOfFloor } from './mtgsets.js';
 import { GRADES, boosterOf, boosterSets, setHex, gradeOpen, boosterName, applyBooster } from './boosters.js';
 import { checkMiles, MILESTONES } from './milestones.js';
 import { ACHIEVEMENTS, checkAch, achEvent, achDone, ensureAch } from './achievements.js';
+import * as deckUi from './deckui.js';
+import { ensureDecks } from './decks.js';
 import * as achUi from './achui.js';
 import { ensureCollection, albumMult, setProgress, setMult, SET_STEP, setAlbumProgress, addToInventory, releasePocket, releasable, divertForAlbum, albumKey } from './inventory.js';
 
@@ -682,6 +684,12 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 window.addEventListener('keydown', (e) => {
+  // Tippen in Eingabefeldern (Deckbau: Suche, Deckname) steuert nicht das Spiel; Esc verlässt nur das Feld
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' && !/^(checkbox|radio|button)$/.test(tg.type) || tg.tagName === 'TEXTAREA')) {
+    if (e.code === 'Escape') { e.preventDefault(); tg.blur(); }
+    return;
+  }
   // Dev-Cheat-Menü: Einfg (Insert) oder S-Abf (PrintScreen, kommt oft nur als keyup an) oder F8
   if (e.code === 'Insert' || e.code === 'F8' || (e.code === 'Escape' && cheatOpen)) {
     e.preventDefault();
@@ -710,10 +718,10 @@ window.addEventListener('keydown', (e) => {
     toggleShift(true);
     return;
   }
-  if (e.code === 'KeyK' || e.code === 'KeyI' || (e.code === 'Escape' && albumOpen)) {
-    if (!started || (menuOpen && !albumOpen)) return;
+  if (e.code === 'KeyK' || e.code === 'KeyI' || e.code === 'KeyL' || (e.code === 'Escape' && albumOpen)) {
+    if (!started || (menuOpen && !albumOpen) || e.repeat) return;
     e.preventDefault();
-    const want = e.code === 'KeyI' ? 'inv' : e.code === 'KeyK' ? 'album' : null;
+    const want = e.code === 'KeyI' ? 'inv' : e.code === 'KeyK' ? 'album' : e.code === 'KeyL' ? 'deck' : null;
     toggleAlbum(want && albumOpen !== want ? want : false);
     return;
   }
@@ -980,14 +988,14 @@ function use() {
 }
 window.addEventListener('blur', () => keys.clear());
 
-// Sammelalbum [K] und Inventar [I]: albumOpen = 'album' | 'inv' | false
+// Sammelalbum [K], Inventar [I] und Commander-Deckbau [L]: albumOpen = 'album' | 'inv' | 'deck' | false
 let albumOpen = false;
 function toggleAlbum(which = false) {
-  coll.closeAlbum(); coll.closeInv();
+  coll.closeAlbum(); coll.closeInv(); deckUi.closeDecks();
   albumOpen = which;
   menuOpen = !!albumOpen; // Steuerung pausiert wie im Upgrade-Menü
   if (albumOpen) {
-    if (albumOpen === 'inv') coll.openInv(); else coll.openAlbum();
+    if (albumOpen === 'inv') coll.openInv(); else if (albumOpen === 'deck') deckUi.openDecks(); else coll.openAlbum();
     if (locked) document.exitPointerLock();
   } else if (started) requestLock();
 }
@@ -1011,6 +1019,16 @@ coll.initCollection({
   closeInv: () => toggleAlbum(false),
   sfx: ui.sfx,
 });
+
+ensureDecks(st);
+deckUi.initDecks({
+  getState: () => st,
+  change: () => doSave(),
+  close: () => toggleAlbum(false),
+  toAlbum: () => toggleAlbum('album'),
+  sfx: ui.sfx,
+});
+document.getElementById('album-to-decks').onclick = () => toggleAlbum('deck');
 
 function toggleMenu(force) {
   if (albumOpen || cheatOpen || shiftOpen || achOpen) return;

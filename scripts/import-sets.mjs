@@ -129,6 +129,10 @@ for (const s of candidates) {
       si, name, sid: hex(base.identifiers.scryfallId), r,
       cols: (base.colors || []).map((x) => COL[x]).filter(Boolean),
       type: typeLine(base), w, rank: base.edhrecRank || 0, alt, artist: base.artist || '',
+      // Commander-Deckbau: Farbidentität, darf Commander sein, in Commander gebannt
+      ci: (base.colorIdentity || []).filter((x) => COL[x]).join(''),
+      cmd: !!(base.leadershipSkills && base.leadershipSkills.commander),
+      ban: !!(base.legalities && base.legalities.commander === 'Banned'),
     });
   }
   if (mine.length < 20) { report.push(`- ${s.code} ${s.name}: nur ${mine.length} eigene Karten, übersprungen`); for (const c of mine) seen.delete(c.name); continue; }
@@ -166,7 +170,7 @@ const LET = { licht: 'W', flut: 'U', schatten: 'B', glut: 'R', hain: 'G' };
 const types = [...new Set(cards.map((c) => c.type))].sort();
 const tIdx = new Map(types.map((t, i) => [t, i]));
 const bySet = sets.map(() => []);
-for (const c of cards) bySet[c.si].push([c.name, b64(c.sid), c.r, c.cols.map((k) => LET[k]).join(''), tIdx.get(c.type), Math.max(1, Math.round(c.w * 1000)), c.rank || '', b64(c.alt)].join('\t'));
+for (const c of cards) bySet[c.si].push([c.name, b64(c.sid), c.r, c.cols.map((k) => LET[k]).join(''), tIdx.get(c.type), Math.max(1, Math.round(c.w * 1000)), c.rank || '', b64(c.alt), c.ci, (c.cmd ? 'c' : '') + (c.ban ? 'b' : '')].join('\t'));
 const setsOut = sets.map((s) => [s[0], s[1], s[2], s[3], s[4], s[5], s[6].map(([sid, artist]) => [b64(sid), artist]), s[7].map((k) => LET[k]).join(''), s[8]]);
 let out = '// Erzeugt von scripts/import-sets.mjs aus MTGJSON (MIT) und Scryfall (Set-Symbole). Nicht von Hand ändern.\n';
 out += '// Magic: The Gathering ist eine Marke von Wizards of the Coast. Inoffizielles Fanprojekt, Bilder werden nur verlinkt.\n';
@@ -174,7 +178,7 @@ out += `// Stand: ${TODAY}\n`;
 out += '// MTG_SETS: [Code, Name, Erscheinungsdatum, Symbol-viewBox, Symbol-Pfade, Mythic-Anteil im Rare-Platz, Packungsmotive [[Scryfall-ID, Künstler]], Hauptfarben, Booster-Art]\n';
 out += 'export const MTG_SETS = [\n' + setsOut.map((s) => '  ' + q(s)).join(',\n') + '\n];\n';
 out += 'export const MTG_TYPES = ' + q(types) + ';\n';
-out += '// MTG_CARDS: je Set ein Text, eine Zeile pro Karte: Name, Scryfall-ID (Base64), Seltenheit, Farben, Typ-Nummer, Gewicht (je 1000 Booster), EDHREC-Rang, Special-Art-ID\n';
+out += '// MTG_CARDS: je Set ein Text, eine Zeile pro Karte: Name, Scryfall-ID (Base64), Seltenheit, Farben, Typ-Nummer, Gewicht (je 1000 Booster), EDHREC-Rang, Special-Art-ID, Farbidentität (W U B R G), Commander-Flags (c = darf Commander sein, b = in Commander gebannt)\n';
 out += 'export const MTG_CARDS = [\n' + bySet.map((rows) => '  ' + q(rows.join('\n'))).join(',\n') + '\n];\n';
 writeFileSync('src/mtgdata.js', out);
 

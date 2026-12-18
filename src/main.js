@@ -1,5 +1,5 @@
 // TCG Madness – First-Person-Demo (fünf Etagen, siehe floors.js)
-import { TOUCH, CONTROL, stick, initTouch, touchText, controlLabel, nextControl } from './touch.js';
+import { TOUCH, CONTROL, stick, initTouch, touchText, controlNote, setControl, noticeTouch } from './touch.js';
 import * as THREE from 'three';
 import {
   FLOOR_PACKS, COLORS, FURNITURE, cardName, derive, openPack, newStation, load, save, wipe,
@@ -646,20 +646,30 @@ function showPause(on) {
 }
 
 document.getElementById('start-btn').onclick = () => startGame();
-// Steuerung (src/touch.js): Automatisch erkennt PC oder Handy/Tablet; der Knopf wechselt von Hand und lädt neu
-const ctlBtn = document.getElementById('ctl-btn');
-if (ctlBtn) {
-  if (window.tcgEmbed) ctlBtn.parentElement.remove();
+// Steuerung (src/touch.js): Automatisch erkennt PC oder Handy/Tablet; drei Knöpfe wählen von Hand, sofort und ohne Neuladen
+const ctlBox = document.querySelector('#start .ctl');
+function showControl() {
+  if (!ctlBox || !ctlBox.isConnected) return;
+  for (const b of ctlBox.querySelectorAll('[data-ctl]')) b.classList.toggle('on', b.dataset.ctl === CONTROL);
+  const note = ctlBox.querySelector('.ctl-note');
+  if (note) note.textContent = controlNote();
+}
+if (ctlBox) {
+  if (window.tcgEmbed) ctlBox.remove();
   else {
-    ctlBtn.textContent = controlLabel();
-    ctlBtn.onclick = (e) => { e.stopPropagation(); nextControl(); saveNow(); location.reload(); };
+    for (const b of ctlBox.querySelectorAll('[data-ctl]')) b.onclick = (e) => { e.stopPropagation(); setControl(b.dataset.ctl); };
+    showControl();
   }
 }
-// Touchscreen-Laptop mit Maus-Steuerung: einmal Bescheid geben, dass es auch Touch-Steuerung gibt
-if (!TOUCH && CONTROL === 'auto') {
-  const onTouch = () => { if (started) ui.toast('Touchscreen erkannt: Im Startbildschirm (Neu laden) kannst du die Steuerung auf Touch umstellen.', '', 6000); };
-  window.addEventListener('touchstart', onTouch, { once: true, passive: true });
-}
+// Automatisch hat einen PC erkannt, aber der Startbildschirm wird mit Finger oder Stift bedient: das ist ein Tablet.
+// Sofort auf Touch umstellen (noch vor dem Klick auf „Schicht beginnen“, pointerdown kommt vor click).
+window.addEventListener('pointerdown', (e) => {
+  if (!started && CONTROL === 'auto' && !TOUCH && (e.pointerType === 'touch' || e.pointerType === 'pen')) noticeTouch();
+}, true);
+// Touchscreen-Laptop mit Maus-Steuerung mitten im Spiel: einmal Bescheid geben, dass es auch Touch-Steuerung gibt
+window.addEventListener('touchstart', () => {
+  if (started && !TOUCH && CONTROL === 'auto') ui.toast('Touchscreen erkannt: Im Startbildschirm (Seite neu laden) kannst du die Steuerung auf Touch umstellen.', '', 6000);
+}, { once: true, passive: true });
 document.getElementById('pause').onclick = () => { showPause(false); requestLock(true); };
 
 function startGame() {
@@ -1024,6 +1034,13 @@ const touchUi = initTouch({
   useDown: () => { if (!started || menuOpen) return; mouseDown = true; dragDist = 0; holdTimer = 0.28; use(); },
   useUp: () => { mouseDown = false; },
   key: (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true })),
+}, (touch, was) => {
+  // Steuerung wurde gewechselt (Startbildschirm oder ☰ → PC-Steuerung), ohne Neuladen
+  showControl();
+  if (touch === was) return;
+  mouseDown = false; keys.clear();
+  if (touch) { if (locked) document.exitPointerLock(); showPause(false); }
+  else if (started && !menuOpen) showPause(true); // Klick fängt die Maus wieder ein
 });
 
 // Sammelalbum [K], Inventar [I] und Commander-Deckbau [L]: albumOpen = 'album' | 'inv' | 'deck' | false

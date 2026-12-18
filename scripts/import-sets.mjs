@@ -87,7 +87,6 @@ function expected(booster) {
 const plain = (c) => !c.isAlternative && c.borderColor !== 'borderless' && !(c.frameEffects || []).some((f) => /showcase|extendedart|inverted|etched/.test(f)) && !c.isPromo && !c.isFullArt;
 /** Art eines Sonderdrucks (für Anzeige und Export): b = Borderless, s = Showcase, e = Extended Art, f = Full Art, x = sonstiger */
 const kindOf = (c) => (c.borderColor === 'borderless' ? 'b' : (c.frameEffects || []).includes('showcase') ? 's' : (c.frameEffects || []).includes('extendedart') ? 'e' : c.isFullArt ? 'f' : 'x');
-const MAX_VARIANTS = 3;
 const typeLine = (c) => [...(c.supertypes || []), ...(c.types || [])].join(' ');
 
 const seen = new Set(); // Kartennamen, die schon einem früheren Set gehören
@@ -126,11 +125,11 @@ for (const s of candidates) {
     const alts = g.slice(1).filter((c) => c.identifiers.scryfallId !== base.identifiers.scryfallId);
     alts.sort((a, b) => ((exp.get(b.uuid) || {}).n || 0) - ((exp.get(a.uuid) || {}).n || 0));
     const alt = (r === 'R' || r === 'M') && alts.length ? hex(alts[0].identifiers.scryfallId) : '';
-    // Alle Sonderdrucke (jede Seltenheit, je Scryfall-ID einmal, ohne Promos), für Special Drops und den Export mit Druck
+    // Alle Sonderdrucke ohne Obergrenze (jede Seltenheit, je Scryfall-ID einmal, ohne Promos), für Special Drops und den Export mit Druck
     const vseen = new Set([base.identifiers.scryfallId]);
     const variants = [];
     for (const c of alts) {
-      if (variants.length >= MAX_VARIANTS || c.isPromo || plain(c) || vseen.has(c.identifiers.scryfallId)) continue;
+      if (c.isPromo || plain(c) || vseen.has(c.identifiers.scryfallId)) continue;
       vseen.add(c.identifiers.scryfallId);
       variants.push({ sid: hex(c.identifiers.scryfallId), num: c.number || '', kind: kindOf(c) });
     }

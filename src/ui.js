@@ -9,7 +9,7 @@ import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
 const $ = (id) => document.getElementById(id);
 
 // ---------- Töne (WebAudio, ohne Dateien): Bausteine in audio.js ----------
-import { tone, noise, spatial, settings as audioSettings, setVolume, toggleMute, musicName } from './audio.js';
+import { tone, noise, spatial, settings as audioSettings, setVolume, toggleMute, musicName, purr, outputState, testTone } from './audio.js';
 export { tone, noise };
 // Weltgeräusch an Position p: leiser mit Abstand, links/rechts verteilt; zu weit weg = still
 const near = (p, fn, range) => { const w = spatial(p, range); if (w.g > 0.02) fn(w.g, w.pan); };
@@ -17,7 +17,7 @@ export const sfx = {
   grab: () => tone(520, 0.08, 'triangle', 0.06, 0, 200),
   // Ladenkatze: kurzes Miau (Ton gleitet hoch und wieder runter) und Schnurren (tiefes Brummen in Stößen)
   meow: () => { tone(620, 0.16, 'sine', 0.05, 0, 340, { attack: 0.03 }); tone(900, 0.28, 'sine', 0.045, 0.15, -420); tone(1240, 0.12, 'triangle', 0.012, 0.05, 300); },
-  purr: () => { for (let i = 0; i < 26; i++) noise(0.05, 0.05 * (1 - i / 30), 'lowpass', 170 + (i % 2) * 40, { delay: i * 0.06 }); },
+  purr: () => purr(),
   drop: () => tone(300, 0.1, 'triangle', 0.06, 0, -120),
   // Folie reißt auf: kurzes Ratschen mit fallendem Filter, dann das Knistern der Hülle
   rip: (combo = 0) => {
@@ -367,7 +367,7 @@ function renderBoosters() {
     btn.onclick = () => hooks.setBooster({ set: c.id });
     sets.querySelector('.opts').appendChild(btn);
   }
-  list.appendChild(sets);
+  if (b.sets.length > 1) list.appendChild(sets); // Deckbau-Spielstand: keine Set-Wahl, jedes Set hat eigene Regale
   for (const g of b.grades) {
     const on = g.id === b.sel.grade;
     const el = document.createElement('div');
@@ -414,6 +414,19 @@ function renderSound() {
   paint();
   mb.onclick = () => { toggleMute(); paint(); };
   mute.appendChild(mb);
+  // Testton + Anzeige, ob der Browser den Ton wirklich durchlässt (Tablets blockieren ihn bis zum ersten Tippen)
+  const tb = document.createElement('button');
+  const st = document.createElement('div');
+  st.className = 'up-desc';
+  const paintSt = () => {
+    const o = outputState();
+    st.textContent = o === 'running' ? 'Tonausgabe läuft. Hörst du trotzdem nichts: Medien-Lautstärke am Gerät prüfen.' : o === 'blocked' ? 'Der Browser hält den Ton noch an. Tippe auf „Testton“, dann sollte er laufen.' : 'Ton startet mit dem Spiel.';
+  };
+  tb.textContent = '🔔 Testton';
+  tb.onclick = () => { testTone(); setTimeout(paintSt, 300); };
+  paintSt();
+  mute.appendChild(tb);
+  mute.appendChild(st);
   list.appendChild(mute);
   for (const [k, name, desc] of SOUND_ROWS) {
     const row = document.createElement('div');

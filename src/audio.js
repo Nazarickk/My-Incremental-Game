@@ -43,8 +43,70 @@ function build() {
 export function ctx() {
   if (!ac) build();
   if (!ac) return null;
-  if (ac.state === 'suspended' && !hiddenNow) ac.resume();
+  if (ac.state !== 'running' && ac.state !== 'closed' && !hiddenNow) ac.resume().catch(() => {});
   return ac;
+}
+
+// ---------- Ton freischalten (Tablets und Handys) ----------
+// Chrome auf Android zählt ein Antippen erst beim Loslassen (pointerup / touchend / click) als Eingabe, die Ton
+// erlaubt; pointerdown mit Finger oder Stift reicht nicht. Wurde der AudioContext vorher angelegt, bleibt er
+// „suspended“ und das Spiel ist stumm, egal wie die Regler stehen. Deshalb: bei JEDER solchen Eingabe prüfen,
+// ob der Ton läuft, sonst fortsetzen und einen stillen Puffer abspielen (weckt auch Bluetooth-Ausgaben und WebViews).
+function unlock() {
+  if (hiddenNow) return;
+  const a = ctx(); if (!a || a.state === 'closed') return;
+  if (a.state === 'running' && unlocked) return;
+  try {
+    const b = a.createBuffer(1, 1, a.sampleRate);
+    const s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0);
+  } catch (e) { /* egal */ }
+  a.resume().then(() => { if (a.state === 'running') unlocked = true; }).catch(() => {});
+}
+let unlocked = false;
+if (typeof window !== 'undefined') {
+  for (const ev of ['pointerup', 'touchend', 'click', 'keydown', 'mousedown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+}
+
+// Wächter: Manche Android-Geräte lassen den AudioContext beim Wechsel der Ausgabe (Bluetooth-Kopfhörer verbunden
+// oder getrennt) auf „running“ stehen, aber die Zeit läuft nicht mehr weiter, und es kommt nichts mehr heraus.
+// Dann den Ton einmal komplett neu aufbauen (höchstens ein paar Mal, damit nichts endlos neu startet).
+let wdWall = 0, wdTime = 0, rebuilds = 0, wanted = false;
+function watchdog() {
+  if (!ac || hiddenNow || !wanted) return;
+  const now = performance.now();
+  if (!wdWall) { wdWall = now; wdTime = ac.currentTime; return; }
+  if (now - wdWall < 2500) return;
+  const moved = ac.currentTime - wdTime;
+  const stuck = ac.state === 'running' && moved < 0.05;
+  wdWall = now; wdTime = ac.currentTime;
+  if (ac.state === 'suspended' || ac.state === 'interrupted') { ac.resume().catch(() => {}); return; }
+  if (stuck && rebuilds < 3) { rebuilds++; rebuild(); }
+}
+function rebuild() {
+  const old = ac;
+  stopMusic();
+  ac = null; out = null; shredder = null; roomOn = false; sendIn = null; musicDuck = null; unlocked = false;
+  for (const k of Object.keys(bus)) delete bus[k];
+  try { old.close(); } catch (e) { /* egal */ }
+  wdWall = 0;
+  startAudio();
+}
+if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  // Kopfhörer an/aus: gleich nachsehen, statt auf den nächsten Wächter-Durchlauf zu warten
+  navigator.mediaDevices.addEventListener('devicechange', () => { wdWall = 0; if (ac && ac.state !== 'running') ac.resume().catch(() => {}); });
+}
+/** Für den Reiter „Ton“: läuft die Ausgabe wirklich? */
+export function outputState() {
+  if (!ac) return 'off';
+  if (ac.state === 'running') return 'running';
+  return 'blocked';
+}
+/** Testton aus dem Menü (ist selbst ein Antippen, darf also den Ton freischalten). */
+export function testTone() {
+  unlock();
+  wdWall = 0;
+  tone(660, 0.18, 'sine', 0.12, 0, 0, { attack: 0.01 });
+  tone(990, 0.3, 'sine', 0.1, 0.16, 0, { attack: 0.01 });
 }
 
 function applyVolumes() {
@@ -124,7 +186,7 @@ export function noise(dur, vol = 0.12, type = 'highpass', freq = 1800, o = {}) {
 // ---------- Raumklang für Weltgeräusche ----------
 const ear = { x: 0, z: 0, yaw: 0 };
 /** Jeden Frame aus main.js: wo steht der Spieler und wohin schaut er. */
-export function setListener(x, z, yaw) { ear.x = x; ear.z = z; ear.yaw = yaw; updateLoops(); if (musicOn) schedule(); }
+export function setListener(x, z, yaw) { ear.x = x; ear.z = z; ear.yaw = yaw; watchdog(); updateLoops(); if (musicOn) schedule(); }
 /** Lautstärke-Faktor und Stereo-Position für einen Punkt in der Welt. */
 export function spatial(p, range = 28) {
   if (!p) return { g: 1, pan: 0 };
@@ -360,7 +422,54 @@ function playStep(s, t, six) {
 }
 
 /** Beim Spielstart (nach dem ersten Klick): Raumklang und Musik an. */
-export function startAudio() { if (!ctx()) return; startAmbience(); startMusic(); }
+export function startAudio() { wanted = true; if (!ctx()) return; unlock(); startAmbience(); startMusic(); }
+
+// ---------- Ladenkatze schnurrt ----------
+// Echtes Schnurren: tiefes Brummen (~25 Stöße pro Sekunde) beim Ein- und Ausatmen, ausatmen etwas lauter.
+// Mittlere Frequenzen dazu, damit man es auch über Tablet-Lautsprecher hört. Streichelt man weiter,
+// schnurrt sie einfach länger, statt dass sich mehrere Schnurrer überlagern.
+let purrUntil = 0;
+export function purr(secs = 3.2, vol = 0.22) {
+  const a = ctx(); if (!a) return;
+  const now = a.currentTime;
+  let t = Math.max(now + 0.02, purrUntil);
+  const end = now + secs;
+  if (end <= purrUntil - 0.6) return; // läuft noch lang genug
+  // Atemzüge: je ~0,75 s ein, 0,9 s aus, kurze Pause dazwischen
+  while (t < end) {
+    for (const [len, k, rate] of [[0.75, 0.7, 23], [0.9, 1, 26]]) {
+      if (t >= end + 0.3) break;
+      purrBreath(a, t, len, vol * k, rate + Math.random() * 2);
+      t += len + 0.08;
+    }
+  }
+  purrUntil = t;
+}
+function purrBreath(a, t, len, vol, rate) {
+  // Grundschwingung: Sägezahn in Schnurr-Rate, gefiltert (Kehle)
+  const saw = a.createOscillator(); saw.type = 'sawtooth'; saw.frequency.setValueAtTime(rate, t);
+  saw.frequency.linearRampToValueAtTime(rate * 0.92, t + len);
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 3;
+  // Rauschen für den „Luft“-Anteil, im selben Takt gepulst
+  const nz = a.createBufferSource(); nz.buffer = noiseBuf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 260; bp.Q.value = 0.8;
+  const pulse = a.createGain(); pulse.gain.value = 0.5;
+  const lfo = a.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = rate;
+  const depth = a.createGain(); depth.gain.value = 0.5;
+  lfo.connect(depth); depth.connect(pulse.gain);
+  const env = a.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.linearRampToValueAtTime(vol, t + len * 0.25);
+  env.gain.setValueAtTime(vol, t + len * 0.7);
+  env.gain.linearRampToValueAtTime(0.0001, t + len);
+  const sg = a.createGain(); sg.gain.value = 0.55;
+  saw.connect(lp); lp.connect(sg); sg.connect(pulse);
+  const ng = a.createGain(); ng.gain.value = 0.9;
+  nz.connect(bp); bp.connect(ng); ng.connect(pulse);
+  pulse.connect(env); env.connect(bus.sfx);
+  for (const n of [saw, lfo]) { n.start(t); n.stop(t + len + 0.05); }
+  nz.start(t, Math.random() * 1.2); nz.stop(t + len + 0.05);
+}
 
 export function stopMusic() { musicOn = false; clearInterval(timer); timer = null; }
 export const musicName = () => style.name;

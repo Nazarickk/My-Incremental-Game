@@ -28,13 +28,13 @@ export const MSETS = MTG_SETS.map(([code, name, date, vb, paths, pM, art, cols, 
   floor: Math.min(FLOORS.length - 1, Math.floor((i * FLOORS.length) / MTG_SETS.length)), cards: [],
 }));
 
-/** Alle Karten: [{ id, set, no, name, sid, r, cols, type, w, rank, alt, ci, cmd, ban }] (id = Index, stabil solange der Import nur Sets anhängt). */
+/** Alle Karten: [{ id, set, no, name, sid, r, cols, type, w, rank, alt, ci, cmd, ban, num, variants }] (id = Index, stabil solange der Import nur Sets anhängt). */
 export const MCARDS = [];
 MTG_CARDS.forEach((text, si) => {
   if (!text) return;
   let no = 0;
   for (const line of text.split('\n')) {
-    const [name, s, r, cols, t, w, rank, alt, ci, fl] = line.split('\t');
+    const [name, s, r, cols, t, w, rank, alt, ci, fl, num, vars] = line.split('\t');
     const id = MCARDS.length;
     const type = MTG_TYPES[+t] || '';
     MCARDS.push({
@@ -43,6 +43,9 @@ MTG_CARDS.forEach((text, si) => {
       ci: [...(ci ?? cols)].map((k) => COL[k]),
       cmd: fl != null ? fl.includes('c') : /Legendary/.test(type) && /Creature/.test(type),
       ban: !!(fl && fl.includes('b')),
+      // Druck für den Export (Set-Code + Sammlernummer) und echte Sonderdrucke (Borderless, Showcase …); ältere Daten: leer
+      num: num || '',
+      variants: vars ? vars.split(',').map((v) => { const [vs, vn, kind] = v.split(':'); return { sid: sid(vs), num: vn || '', kind: kind || 'x' }; }) : [],
     });
     MSETS[si].cards.push(id);
   }

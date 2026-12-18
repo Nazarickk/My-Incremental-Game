@@ -2,7 +2,7 @@
 // Erzwingen: ?touch=1 in der Adresse, abschalten: ?touch=0.
 //
 //   unten links   Joystick: laufen (ganz nach außen = rennen)
-//   rechts        wischen: umsehen · kurz tippen: benutzen (wie Linksklick)
+//   rechts        wischen: umsehen · kurz tippen: benutzen (wie Linksklick), ins Leere: hopsen
 //   unten rechts  ✋ Benutzen (gedrückt halten wiederholt) · 💥 Aufreißen (Rechtsklick / R) · 🛤 Förderband (F)
 //   oben rechts   Upgrades, Inventar, Album, Bauen, ☰ (Erfolge, Schichtende, Hilfe, Ton, Grafik, Vollbild, PC-Steuerung, Cheats)
 //   Bau-Modus     Drehen, Abbauen (lang halten: ganze Reihe leerer Regale), Abbrechen, Lager-Stationen 1–3, Fertig
@@ -158,7 +158,7 @@ body.touch .overlay * { touch-action: pan-x pan-y; }
   background: rgba(255,247,230,.85); border: 2px solid var(--ink); border-radius: 10px; white-space: nowrap; opacity: .85; }
 `;
 
-const HELP = 'Joystick unten links: laufen (ganz außen = rennen) · Rechts wischen: umsehen · Kurz tippen oder ✋: benutzen (halten wiederholt)<br>'
+const HELP = 'Joystick unten links: laufen (ganz außen = rennen) · Rechts wischen: umsehen · Kurz tippen oder ✋: benutzen (halten wiederholt) · Tippen ins Leere: hopsen<br>'
   + '💥 Packs in der Hand aufreißen (halten: weiter) · 🛤 Förderband legen · Werkzeugleiste unten antippen<br>'
   + '⬆️ Upgrades · 🎒 Inventar · 📖 Album · 🔨 Bau-Modus · ☰ Erfolge, Schichtende, Ton, Grafik, Vollbild, PC-Steuerung'/*#cheats*/ + ', Cheats'/*#/cheats*/;
 
@@ -183,7 +183,7 @@ export function touchText(s) {
 
 /**
  * Baut die Touch-Oberfläche auf.
- * api: { started(): bool, active(): bool (im Spiel, kein Menü), building(): bool, player, useDown(), useUp(), key(code, down) }
+ * api: { started(): bool, active(): bool (im Spiel, kein Menü), building(): bool, player, useDown(), useUp(), tap(), key(code, down) }
  */
 let api0 = null, built = null;
 export function initTouch(api, change) {
@@ -368,7 +368,7 @@ function build(api) {
     lookers.delete(e.pointerId);
     // Kurzes Tippen ohne Wischen = benutzen (wie ein Linksklick). 500 ms statt 300: auf langsamen Geräten kommt das
     // Loslassen erst mit dem nächsten Bild an, sonst gehen Tipps verloren.
-    if (e.type === 'pointerup' && L.moved < 12 && performance.now() - L.t < 500 && api.active()) { api.useDown(); api.useUp(); }
+    if (e.type === 'pointerup' && L.moved < 12 && performance.now() - L.t < 500 && api.active()) { if (api.tap) api.tap(); else { api.useDown(); api.useUp(); } }
   };
   look.addEventListener('pointerup', end);
   look.addEventListener('pointercancel', end);

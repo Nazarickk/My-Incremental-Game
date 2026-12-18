@@ -455,7 +455,16 @@ function stationPoint(s, local, dy = 0) {
 
 // ---------- Spieler ----------
 const player = { pos: new THREE.Vector3(PLAYER_START.x, 0, PLAYER_START.z), yaw: 0, pitch: -0.08, bob: 0, radius: 0.3,
-  vel: new THREE.Vector2(), phase: 0, stepNo: 0, roll: 0, fov: 72, swayX: 0, swayY: 0, lookX: 0, lookY: 0 };
+  vel: new THREE.Vector2(), phase: 0, stepNo: 0, roll: 0, fov: 72, swayX: 0, swayY: 0, lookX: 0, lookY: 0,
+  jumpY: 0, jumpV: 0, land: 0 }; // Springen (Leertaste / Tippen ins Leere): Höhe, Steiggeschwindigkeit, Lande-Federn
+// Entspanntes Hopsen: ~1 m hoch, etwa 0,7 s in der Luft
+const JUMP_V = 5.9, GRAVITY = 17.5;
+function jump() {
+  if (!started || menuOpen || player.jumpY > 0 || player.jumpV > 0) return false;
+  player.jumpV = JUMP_V;
+  ui.sfx.step(player.stepNo++, false);
+  return true;
+}
 // Kamera-Wackeln und Zoom-Stoß bei großen Treffern
 const shake = { t: 0, dur: 1, amp: 0, punch: 0 };
 function kick(amp, dur, punch = 0) {
@@ -807,7 +816,7 @@ window.addEventListener('keydown', (e) => {
     ui.toast(m ? '🔇 Ton aus (M)' : '🔊 Ton an (M) · Lautstärke im Upgrade-Menü unter „Ton“');
   }
   if (e.code === 'KeyE' && started && !menuOpen) use();
-  if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); use(); }
+  if (e.code === 'Space' && started && !menuOpen) { e.preventDefault(); if (!e.repeat) jump(); } // halten = weiterhopsen, siehe movePlayer
   if (started && !menuOpen && !e.repeat) {
     if (e.code === 'KeyB') build.toggle();
     if (e.code === 'KeyF') {
@@ -1070,6 +1079,12 @@ const touchUi = initTouch({
   building: () => build.active,
   useDown: () => { if (!started || menuOpen) return; mouseDown = true; dragDist = 0; holdTimer = 0.28; use(); },
   useUp: () => { mouseDown = false; },
+  // Kurz tippen: benutzen, wenn man auf etwas schaut; sonst hopsen
+  tap: () => {
+    if (!started || menuOpen) return;
+    if (!build.active && !look()) { jump(); return; }
+    mouseDown = true; dragDist = 0; holdTimer = 0.28; use(); mouseDown = false;
+  },
   key: (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true })),
 }, (touch, was) => {
   // Steuerung wurde gewechselt (Startbildschirm oder ☰ → PC-Steuerung), ohne Neuladen
@@ -1514,8 +1529,22 @@ function movePlayer(dt) {
     const n = performance.now() / 1000;
     sx = (Math.sin(n * 47) + Math.sin(n * 83)) * 0.5 * a; sy = (Math.sin(n * 59) + Math.sin(n * 71)) * 0.5 * a; sr = Math.sin(n * 39) * a * 0.6;
   }
+  // Springen: einfache Wurfparabel, beim Landen federt die Kamera kurz nach
+  if (player.jumpV > 0 || player.jumpY > 0) {
+    player.jumpV -= GRAVITY * dt;
+    player.jumpY += player.jumpV * dt;
+    if (player.jumpY <= 0) {
+      player.jumpY = 0;
+      player.land = Math.min(1, -player.jumpV / JUMP_V);
+      player.jumpV = 0;
+      ui.sfx.step(player.stepNo++, true);
+      if (keys.has('Space') && !menuOpen) jump(); // Leertaste gehalten: weiterhopsen
+    }
+  }
+  player.land = Math.max(0, player.land - dt * 5);
+  const air = player.jumpY > 0 ? 0 : 1; // in der Luft kein Kopfwippen
   const cos = Math.cos(player.yaw), sin = Math.sin(player.yaw);
-  camera.position.set(player.pos.x + cos * bobX, 1.6 + bobY, player.pos.z - sin * bobX);
+  camera.position.set(player.pos.x + cos * bobX * air, 1.6 + bobY * air + player.jumpY - Math.sin(player.land * Math.PI) * 0.06, player.pos.z - sin * bobX * air);
   camera.rotation.set(player.pitch + sx, player.yaw + sy, player.roll + Math.sin(player.phase) * 0.006 * amt + sr, 'YXZ');
   return sp > 0.3;
 }

@@ -227,7 +227,7 @@ const recompute = () => {
   setEmptyFloors(emptyNow);
   S = derive(st.levels);
   leadNow = capReach() > st.reached;
-  setReached(leadNow ? st.reached + 1 : st.reached);
+  setReached(leadNow ? st.reached + 1 : st.reached, st.reached);
   S.floorValue = FLOORS[FLOOR].value;
   applyTool();
   applyBooster(S, boosterOf(st, FLOOR)); // gewählte Booster-Sorte dieser Etage: Farbe, Qualität, Öffnungsdauer

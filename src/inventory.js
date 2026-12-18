@@ -50,7 +50,7 @@ export function ensureCollection(st) {
 // Set-Bonus: Liegt jede Karte eines Magic-Sets im Album (normale Plätze, Foil oder nicht; Special Arts zählen
 // nicht dazu), steigt der Schacht-Erlös um SET_STEP (+20 % je komplettem Set, zusammengezählt).
 // Dazu kommen Meilensteine und Erfolge für viele verschiedene Karten und komplette Sets.
-export const SET_STEP = 0.2;
+export const SET_STEP = 0.1;
 
 /** Fortschritt eines Sets im Album: { have, total, done, specials, specialTotal } */
 export function setAlbumProgress(st, si) {
@@ -92,7 +92,7 @@ export function albumMult(st) {
     if (CARDS[id]) b += bonusOf(id, special ? 'S' : CARDS[id].r, e && e.foil);
   }
   // Meilenstein-Upgrade „Sammlerstolz“: +50 % Album-Bonus je Stufe (gleiche Formel wie albumBoost in upgrades.js)
-  return (1 + b * (1 + 0.5 * ((st.levels && st.levels.sammlerstolz) || 0))) * setMult(st);
+  return (1 + b * (1 + 0.2 * ((st.levels && st.levels.sammlerstolz) || 0))) * setMult(st);
 }
 
 /** Geöffnete Karten ins Inventar (und in die Tasche) legen. */

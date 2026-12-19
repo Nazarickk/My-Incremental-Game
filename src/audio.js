@@ -5,9 +5,10 @@
 // Weltgeräusche (Reißwolf, Helfer) werden nach Abstand leiser und links/rechts verteilt.
 
 const KEY = 'tcg-audio';
-const DEF = { master: 0.8, sfx: 0.9, music: 0.45, amb: 0.6, muted: false };
+const DEF = { master: 0.8, sfx: 0.9, music: 0.45, amb: 0.6, muted: false, route: 'auto' };
 export const settings = { ...DEF };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* egal */ }
+if (!['auto', 'direct', 'media'].includes(settings.route)) settings.route = 'auto';
 function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* egal */ } }
 
 let ac = null;
@@ -15,12 +16,73 @@ let out = null; // Gesamt-Lautstärke
 const bus = {};
 let noiseBuf = null, brownBuf = null;
 let musicDuck = null;
+let comp = null; // letzter Knoten vor der Ausgabe
+
+// ---------- Ausgabeweg ----------
+// „Direkt“: WebAudio spielt selbst auf den Lautsprecher (normal). „Medienspieler“: der fertige Ton läuft als Stream
+// durch ein <audio>-Element, also denselben Weg wie Videos. Der Samsung-Browser auf Tablets blieb über den direkten
+// Weg stumm, obwohl der Ton als „läuft“ gemeldet wurde; dort ist deshalb der Medienspieler voreingestellt.
+const UA = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+export const SAMSUNG = /SamsungBrowser/i.test(UA);
+let mediaDest = null, mediaEl = null;
+export function routeNow() {
+  if (typeof window === 'undefined' || !window.MediaStream) return 'direct';
+  return settings.route === 'media' || (settings.route === 'auto' && SAMSUNG) ? 'media' : 'direct';
+}
+function applyRoute() {
+  if (!ac || !comp) return;
+  try { comp.disconnect(); } catch (e) { /* egal */ }
+  if (routeNow() === 'media' && ac.createMediaStreamDestination) {
+    try {
+      if (!mediaDest) mediaDest = ac.createMediaStreamDestination();
+      comp.connect(mediaDest);
+      if (!mediaEl) { mediaEl = document.createElement('audio'); mediaEl.setAttribute('playsinline', ''); mediaEl.autoplay = true; }
+      if (mediaEl.srcObject !== mediaDest.stream) mediaEl.srcObject = mediaDest.stream;
+      playMedia();
+      return;
+    } catch (e) { try { comp.disconnect(); } catch (e2) { /* egal */ } }
+  }
+  comp.connect(ac.destination);
+  if (mediaEl) mediaEl.pause();
+}
+function playMedia() {
+  if (!mediaEl || hiddenNow || routeNow() !== 'media') return;
+  if (mediaEl.paused) { const p = mediaEl.play(); if (p && p.catch) p.catch(() => {}); }
+}
+export function setRoute(r) {
+  settings.route = ['auto', 'direct', 'media'].includes(r) ? r : 'auto';
+  saveSettings();
+  applyRoute();
+}
+
+// Einmal beim ersten Antippen eine kurze stille WAV-Datei über ein <audio>-Element abspielen. Einige Android-Browser
+// geben Medien (auch WebAudio) erst frei, nachdem ein echtes Medienelement einmal gestartet wurde.
+let htmlUnlocked = false;
+function htmlUnlock() {
+  if (htmlUnlocked || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return;
+  htmlUnlocked = true;
+  try {
+    const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    const url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    const el = document.createElement('audio');
+    el.setAttribute('playsinline', ''); el.src = url;
+    const p = el.play();
+    const done = () => setTimeout(() => URL.revokeObjectURL(url), 2000);
+    if (p && p.then) p.then(done, done); else done();
+  } catch (e) { /* egal */ }
+}
 
 function build() {
+  // Erst nach einer echten Eingabe anlegen: so startet der AudioContext gleich „running“ statt „suspended“.
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; return; }
-  const comp = ac.createDynamicsCompressor();
+  comp = ac.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
-  comp.connect(ac.destination);
+  applyRoute();
   out = ac.createGain(); out.connect(comp);
   for (const k of ['sfx', 'music', 'amb']) { bus[k] = ac.createGain(); bus[k].connect(out); }
   // Musik hat einen eigenen „Ducker“, damit große Treffer kurz durchkommen
@@ -41,7 +103,7 @@ function build() {
 
 /** AudioContext holen (startet ihn beim ersten Mal; Browser erlauben Ton erst nach einer Eingabe). */
 export function ctx() {
-  if (!ac) build();
+  if (!ac) { if (!mayStart()) return null; build(); }
   if (!ac) return null;
   if (ac.state !== 'running' && ac.state !== 'closed' && !hiddenNow) ac.resume().catch(() => {});
   return ac;
@@ -52,9 +114,18 @@ export function ctx() {
 // erlaubt; pointerdown mit Finger oder Stift reicht nicht. Wurde der AudioContext vorher angelegt, bleibt er
 // „suspended“ und das Spiel ist stumm, egal wie die Regler stehen. Deshalb: bei JEDER solchen Eingabe prüfen,
 // ob der Ton läuft, sonst fortsetzen und einen stillen Puffer abspielen (weckt auch Bluetooth-Ausgaben und WebViews).
+let gestured = false;
+function mayStart() {
+  return gestured || !!(typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.hasBeenActive);
+}
 function unlock() {
   if (hiddenNow) return;
+  gestured = true;
+  const fresh = !ac;
   const a = ctx(); if (!a || a.state === 'closed') return;
+  htmlUnlock();
+  playMedia();
+  if (fresh && wanted) { startAmbience(); startMusic(); }
   if (a.state === 'running' && unlocked) return;
   try {
     const b = a.createBuffer(1, 1, a.sampleRate);
@@ -79,13 +150,14 @@ function watchdog() {
   const moved = ac.currentTime - wdTime;
   const stuck = ac.state === 'running' && moved < 0.05;
   wdWall = now; wdTime = ac.currentTime;
+  playMedia();
   if (ac.state === 'suspended' || ac.state === 'interrupted') { ac.resume().catch(() => {}); return; }
   if (stuck && rebuilds < 3) { rebuilds++; rebuild(); }
 }
 function rebuild() {
   const old = ac;
   stopMusic();
-  ac = null; out = null; shredder = null; roomOn = false; sendIn = null; musicDuck = null; unlocked = false;
+  ac = null; out = null; comp = null; mediaDest = null; shredder = null; roomOn = false; sendIn = null; musicDuck = null; unlocked = false;
   for (const k of Object.keys(bus)) delete bus[k];
   try { old.close(); } catch (e) { /* egal */ }
   wdWall = 0;
@@ -98,11 +170,21 @@ if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.medi
 /** Für den Reiter „Ton“: läuft die Ausgabe wirklich? */
 export function outputState() {
   if (!ac) return 'off';
-  if (ac.state === 'running') return 'running';
-  return 'blocked';
+  if (ac.state !== 'running') return 'blocked';
+  if (routeNow() === 'media' && mediaEl && mediaEl.paused) return 'blocked';
+  return 'running';
+}
+/** Kurzer Bericht für den Reiter „Ton“, damit man am Gerät sieht, wo es hakt. */
+export function diag() {
+  const br = SAMSUNG ? 'Samsung Internet' : /Firefox/.test(UA) ? 'Firefox' : /Edg\//.test(UA) ? 'Edge' : /Chrome/.test(UA) ? 'Chrome' : /Safari/.test(UA) ? 'Safari' : 'Browser';
+  const st = { running: 'läuft', suspended: 'angehalten', interrupted: 'unterbrochen', closed: 'geschlossen' };
+  return `${br} · Weg: ${routeNow() === 'media' ? 'Medienspieler' : 'direkt'} · Ton: ${ac ? st[ac.state] || ac.state : 'noch nicht gestartet'}`
+    + (ac ? ` · ${ac.sampleRate} Hz · Uhr ${ac.currentTime.toFixed(1)} s` : '')
+    + (routeNow() === 'media' && mediaEl ? ` · Medienspieler ${mediaEl.paused ? 'pausiert' : 'spielt'}` : '');
 }
 /** Testton aus dem Menü (ist selbst ein Antippen, darf also den Ton freischalten). */
 export function testTone() {
+  gestured = true;
   unlock();
   wdWall = 0;
   tone(660, 0.18, 'sine', 0.12, 0, 0, { attack: 0.01 });
@@ -135,7 +217,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     hiddenNow = document.hidden;
     if (!ac) return;
-    if (document.hidden) ac.suspend(); else ac.resume();
+    if (document.hidden) { ac.suspend(); if (mediaEl) mediaEl.pause(); } else { ac.resume(); playMedia(); }
   });
 }
 

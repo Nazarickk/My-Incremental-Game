@@ -8,7 +8,7 @@ let lastKey = '';
 let hooks = {};
 let armed = 0;
 
-/** hooks: { endShift(), buyPerk(id), close(), getState() } */
+/** hooks: { endShift(), startShift(), buyPerk(id), close(), getState() } */
 export function initShiftMenu(h) {
   hooks = h;
   $('shift-close').onclick = () => hooks.close();
@@ -25,11 +25,15 @@ export function render(st) {
   const gain = xpGain(st);
   const free = xpFree(perm);
   const armedNow = armed > performance.now();
-  const key = `${page}|${gain}|${free}|${perm.xp}|${JSON.stringify(perm.levels)}|${armedNow}|${st.reached}`;
+  const pending = st.shiftPending || 0; // Schicht beendet, neue noch nicht begonnen: nur Dauerhafte Upgrades
+  if (pending) page = 'perks';
+  const key = `${page}|${gain}|${free}|${perm.xp}|${JSON.stringify(perm.levels)}|${armedNow}|${st.reached}|${pending}`;
   if (key === lastKey) { if (page === 'end') liveText(st); return; }
   lastKey = key;
   $('shift-xp').textContent = `⭐ ${fmtInt(free)} Erfahrung frei`;
   $('shift-bonus').textContent = `Bonus +${pctTxt(XP_BONUS * perm.xp)}`;
+  $('shift-tabs').style.display = pending ? 'none' : '';
+  $('shift-close').textContent = pending ? '🌅 Neue Schicht beginnen' : 'Weiter (P)';
   for (const b of $('shift-tabs').children) {
     b.classList.toggle('on', b.dataset.page === page);
     if (b.dataset.page === 'perks') b.classList.toggle('dot', PERKS.some((p) => (perm.levels[p.id] || 0) < p.max && free >= perkCost(p, perm.levels[p.id] || 0)));
@@ -38,7 +42,7 @@ export function render(st) {
   const list = $('shift-body');
   list.innerHTML = '';
   if (page === 'end') renderEnd(st, list, gain, armedNow);
-  else renderPerks(st, list, free);
+  else { if (pending) renderStart(st, list, pending); renderPerks(st, list, free, pending); }
 }
 
 function renderEnd(st, list, gain, armedNow) {
@@ -48,7 +52,8 @@ function renderEnd(st, list, gain, armedNow) {
   info.innerHTML = `<b>Feierabend machen?</b>
     <div class="up-desc">Wenn es zäh wird, beendest du deine Schicht und fängst morgen mit mehr Erfahrung neu an.
     Jeder Erfahrungspunkt macht <i>alle</i> Karten +${pctTxt(XP_BONUS)} wertvoller und dich beim Aufreißen +${pctTxt(XP_BONUS)} schneller (deine Helfer werden mit „Routine“ schneller),
-    für immer, auch wenn du ihn für Dauerhafte Upgrades ausgibst.</div>`;
+    für immer, auch wenn du ihn für Dauerhafte Upgrades ausgibst.
+    Nach dem Klick gibst du die neue Erfahrung zuerst aus, erst dann beginnt die neue Schicht.</div>`;
   list.appendChild(info);
 
   const auto = perkStats(perm).handover;
@@ -93,13 +98,28 @@ function liveText(st) {
   if (b) b.textContent = `Nächster Erfahrungspunkt bei ${fmtMoney(next)} (noch ${fmtMoney(Math.max(0, next - st.stats.earned))})`;
 }
 
-function renderPerks(st, list, free) {
+/** Zwischen Schichtende und neuer Schicht: Erfahrung ist gutgeschrieben, jetzt ausgeben, dann neu anfangen. */
+function renderStart(st, list, gain) {
+  const el = document.createElement('div');
+  el.className = 'up key shift-end can';
+  el.innerHTML = `<div class="badge">FEIERABEND</div>
+    <div class="up-head"><b>🌙 Schicht ${fmtInt(st.perm.shifts || 0)} beendet</b><small>+${fmtInt(gain)} ⭐ Erfahrung</small></div>
+    <div class="up-desc">Gib deine Erfahrung jetzt für Dauerhafte Upgrades aus: Sie wirken schon ab der ersten Minute der neuen Schicht
+      (z. B. Startgeld, Werkzeugkiste, Stammpersonal, Schichtübergabe). Dann geht es im Erdgeschoss mit vollen Regalen weiter.</div>
+    <button>🌅 Neue Schicht ${fmtInt((st.perm.shifts || 0) + 1)} beginnen</button>`;
+  el.querySelector('button').onclick = () => hooks.startShift();
+  list.appendChild(el);
+}
+
+function renderPerks(st, list, free, pending = 0) {
   const perm = st.perm;
   const p = perkStats(perm, 0); // jede Schicht beginnt im Erdgeschoss
-  const note = document.createElement('div');
-  note.className = 'up note';
-  note.innerHTML = `<b>Dauerhafte Upgrades</b><div class="up-desc">Gekauft mit Erfahrung, bleiben für immer, auch über jedes Schichtende hinweg.</div>`;
-  list.appendChild(note);
+  if (!pending) {
+    const note = document.createElement('div');
+    note.className = 'up note';
+    note.innerHTML = `<b>Dauerhafte Upgrades</b><div class="up-desc">Gekauft mit Erfahrung, bleiben für immer, auch über jedes Schichtende hinweg.</div>`;
+    list.appendChild(note);
+  }
   for (const k of PERKS) {
     const lvl = perm.levels[k.id] || 0;
     const maxed = lvl >= k.max;

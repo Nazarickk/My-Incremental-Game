@@ -7,7 +7,7 @@ import {
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
 import { NPC, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
-import { applyPerks, xpGain, startLevels, buyPerk } from './shift.js';
+import { applyPerks, xpGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
 import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
@@ -346,7 +346,7 @@ function rebuildViews() {
 // ---------- Verschrottete Regale ----------
 // Leere Regale kann man im Bau-Modus gegen eine kleine Gebühr verschrotten (Entf / X).
 // Ihre Fläche wird frei für Stationen und Förderbänder. Gespeichert je Etage in st.scrapped;
-// das Schichtende lässt sie (wie die geöffneten Packs) verschrottet.
+// das Schichtende setzt sie zurück (alle Regale wieder voll).
 let scrapSet = new Set();
 let shelfMask = shelfZoneMask(scrapSet);
 /** feste Hindernisse ohne entfernte Deko und ohne verschrottete Regale */
@@ -415,16 +415,54 @@ function rehomeScrapped() {
   }
 }
 /**
- * Stationen gelten auf allen Etagen. Steht eine zwischen Regalen, die hier (andere Etage) noch nicht verschrottet sind,
- * kommt sie beim Betreten der Etage ins Lager.
+ * Stationen gelten auf allen Etagen. Passt eine hier nicht hin (steht z. B. zwischen Regalen, die auf dieser Etage noch
+ * nicht verschrottet sind, oder in einer Wand der kleineren Halle), rückt sie beim Betreten der Etage nach vorne auf einen
+ * freien Platz; Förderbänder werden neu verlegt. Ihr alter Platz merkt sie sich (s.home) und kehrt dorthin zurück, sobald er
+ * wieder passt. Erst wenn vorne gar nichts mehr frei ist, kommt sie ins Lager. (Marius 19.12.: Automatisierung muss mitkommen.)
  */
 function evictFromShelfZone() {
-  const out = st.stations.filter((s) => stationRect(s, 1.0).minZ < SHELF_ZONE_FRONT && placementProblem(s, st.stations, s.id, st.removed || [], shelfMask));
-  if (!out.length) return;
+  const removed = st.removed || [];
+  const fits = (s, c) => !placementProblem({ ...s, ...c }, st.stations, s.id, removed, shelfMask);
+  let back = 0;
+  for (const s of st.stations) {
+    if (!s.home || !fits(s, s.home)) continue;
+    Object.assign(s, s.home); delete s.home; placeView(s); back++;
+  }
+  const bad = st.stations.filter((s) => placementProblem(s, st.stations, s.id, removed, shelfMask));
+  if (!bad.length) { if (back) layoutChanged(); return; }
+  const moved = [], stored = [];
+  for (const s of bad) {
+    const spot = frontSpot(s);
+    if (!spot) { stored.push(s); continue; }
+    if (!s.home) s.home = { x: s.x, z: s.z, rot: s.rot };
+    Object.assign(s, spot); placeView(s); moved.push(s);
+  }
+  layoutChanged();
   quiet = true;
-  for (const s of out) removeStation(s);
+  for (const s of stored) { delete s.home; removeStation(s); }
   quiet = false;
-  setTimeout(() => ui.toast(`${out.length === 1 ? '1 Station stand' : `${out.length} Stationen standen`} hier zwischen Regalen und ${out.length === 1 ? 'liegt' : 'liegen'} jetzt im Lager (Bau-Modus: 1/2/3)`), 1500);
+  const n = (k, one, many) => (k === 1 ? one : `${k} ${many}`);
+  if (moved.length) setTimeout(() => ui.toast(`${n(moved.length, '1 Station', 'Stationen')} hatte${moved.length === 1 ? '' : 'n'} hier keinen Platz und ${moved.length === 1 ? 'steht' : 'stehen'} jetzt vorne – Förderbänder sind neu verlegt`, 'good', 5000), 1500);
+  if (stored.length) setTimeout(() => ui.toast(`${n(stored.length, '1 Station', 'Stationen')} ${stored.length === 1 ? 'liegt' : 'liegen'} im Lager: vorne ist kein Platz mehr frei (Bau-Modus: 1/2/3)`), 3500);
+}
+/** Freier Platz vorne in der Halle für eine Station, möglichst nah an der Regalzone über ihrer alten Stelle. */
+function frontSpot(s) {
+  const removed = st.removed || [];
+  const want = { x: Math.max(ROOM.minX + 3, Math.min(ROOM.maxX - 3, s.x)), z: SHELF_ZONE_FRONT + 3 };
+  const cands = [];
+  for (let z = SHELF_ZONE_FRONT + 1.5; z < ROOM.maxZ - 1; z += 1.5)
+    for (let x = ROOM.minX + 2; x < ROOM.maxX - 2; x += 1.5)
+      for (const rot of [s.rot, (s.rot + 1) % 4]) cands.push({ x, z, rot, d: Math.abs(x - want.x) + Math.abs(z - want.z) * 1.5 + (rot === s.rot ? 0 : 2) });
+  cands.sort((p, q) => p.d - q.d);
+  let tries = 0;
+  for (const c of cands) {
+    const spot = { x: c.x, z: c.z, rot: c.rot };
+    const cand = { ...s, ...spot };
+    if (placementProblem(cand, st.stations, s.id, removed, shelfMask)) continue;
+    if (++tries > 40) break;
+    if (!blocksShelves(cand)) return spot;
+  }
+  return null;
 }
 /** Blockiert eine Station an dieser Stelle den Weg zu Regalen mit Packs oder zur Treppe? */
 function blocksShelves(cand) {
@@ -1294,38 +1332,55 @@ function announceMiles(fresh) {
   ui.banner(`🏆 Meilenstein: ${m.name}`, `Neues Upgrade frei: ${up ? up.name : ''}${fresh.length > 1 ? ` (+${fresh.length - 1} weitere)` : ''} · Upgrades [U] → Meilensteine`);
 }
 
-/** Schicht beenden: Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu. Geöffnete Packs und Etagen bleiben. */
+/** Upgrades, die zur Automatisierung gehören (bleiben mit „Schichtübergabe“): Helfer, Roboter, Saugroboter, Grading-Tisch, Einrichtung. */
+const isAutoUpgrade = (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (byId[id] && byId[id].cat === 'auto');
+
+/**
+ * Schicht beenden (halber Werksreset, Marius 19.12.): Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu.
+ * Die Stockwerke werden zurückgesetzt: zurück ins Erdgeschoss, alle Regale wieder voll, verschrottete Regale stehen wieder.
+ * Album, Inventar, Statistik, Meilensteine und Erfolge bleiben. Mit „Schichtübergabe“ bleiben Stationen, Bänder und Helfer.
+ */
 function endShift() {
   const gain = xpGain(st);
-  if (gain <= 0) { ui.sfx.nope(); return; }
-  drainOpens(Infinity);
+  if (gain <= 0 || resetting) { ui.sfx.nope(); return; }
   build.exit();
-  // Was unterwegs ist, an die Stationen zurück; ungeöffnete Packs wandern danach zurück ins Regal
-  for (const a of agents) releaseWork(a);
-  for (const b of [...st.belts]) belts.remove(b.id, false);
-  let back = (st.hands.kind === 'packs' ? st.hands.n : 0) + st.inProgress.reduce((a, e) => a + e.n, 0);
-  for (const s of st.stations) if (s.type !== 'grading') back += s.queue || 0;
-  packsToShelves(back);
   const p = st.perm;
   p.xp += gain; p.got = (p.got || 0) + gain; p.shifts = (p.shifts || 0) + 1;
-  const start = startLevels(st.levels, p, st.reached, (id, lvl) => Math.min(lvl, byId[id] ? maxOf(byId[id]) : lvl));
+  const keepAuto = perkStats(p).handover;
+  const start = startLevels(st.levels, p, 0, (id, lvl) => Math.min(lvl, byId[id] ? maxOf(byId[id]) : lvl), isAutoUpgrade);
+  // Spielstand wie beim Speichern (Helfer und Bänder haben abgegeben), dann zurücksetzen und im Erdgeschoss neu laden
+  const next = snapshot();
   const fresh = freshState();
-  Object.assign(st, {
+  const shelves = fullShelvesOf(0);
+  Object.assign(next, {
     money: start.money, levels: start.levels, hands: fresh.hands, pocket: fresh.pocket, inProgress: [],
-    streak: 0, dry: 0, stations: [], storage: fresh.storage, crew: fresh.crew, belts: [], tool: 'hand',
+    streak: 0, dry: 0, tool: 'hand',
+    floor: 0, reached: 0, floorShelves: { 0: shelves }, shelves, scrapped: {},
+    shiftNews: { gain, shifts: p.shifts, xp: p.xp, keepAuto },
   });
-  vacuumAcc = 0;
-  resetAgents();
-  recompute();
-  rebuildViews();
-  quiet = true; ensureStations(); syncAgents(); fillNewStation(); quiet = false;
-  leftHere = floorLeft(st, FLOOR);
-  shiftHinted = false;
-  ui.refreshMenu();
+  if (keepAuto) {
+    // Stationen bleiben stehen (Inhalt leer: die Packs gehörten zu den alten Regalen), Bänder und Helfer auch
+    next.stations = next.stations.map((s) => newStation(s.id, s.type, s.x, s.z, s.rot));
+  } else {
+    Object.assign(next, { stations: [], storage: fresh.storage, crew: fresh.crew, belts: [] });
+  }
+  const json = serialize(next);
+  try { localStorage.setItem(SAVE_KEY, json); } catch (e) { /* egal */ }
+  resetting = true;
   toggleShift(false);
-  doSave();
   ui.sfx.unlock();
-  ui.banner(`Schicht ${fmtInt(p.shifts + 1)} beginnt!`, `+${fmtInt(gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(p.xp * 2)} %. Dauerhafte Upgrades: P`);
+  document.getElementById('travel-text').textContent = `Feierabend! Schicht ${fmtInt(p.shifts + 1)} beginnt im Erdgeschoss …`;
+  document.getElementById('travel').classList.add('show');
+  setTimeout(() => travelTo(json), 700);
+}
+/** Nach dem Schichtende (neu geladen im Erdgeschoss): kurz sagen, was passiert ist. */
+function shiftNewsBanner() {
+  const n = st.shiftNews;
+  if (!n) return;
+  delete st.shiftNews;
+  doSave();
+  setTimeout(() => ui.banner(`Schicht ${fmtInt(n.shifts + 1)} beginnt!`,
+    `+${fmtInt(n.gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P`), 900);
 }
 shiftUi.initShiftMenu({
   endShift,
@@ -2717,6 +2772,7 @@ const build = createBuildMode({
   getPlayer: () => player.pos,
   views, stationById,
   onPlaced(s, isNew) {
+    delete s.home; // selbst umgestellt: kein automatisches Zurückrücken mehr
     if (isNew) { addView(s); fillNewStation(); }
     else placeView(s);
     layoutChanged();
@@ -3026,6 +3082,7 @@ window.addEventListener('beforeunload', () => { if (!resetting) saveNow(); });
 // Regelmäßig speichern, aber in einer ruhigen Lücke zwischen zwei Bildern (Speichern kostet im Spätspiel einige Millisekunden)
 setInterval(() => { if (!resetting) doSave(); }, 8000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${floorSetsLabel(FLOOR)} · ${fmtInt(leftHere)} Packs`, 'good');
+shiftNewsBanner();
 
 // ---------- Grafik automatisch anpassen ----------
 // Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 45 Bildern pro Sekunde oder ruckelt es,

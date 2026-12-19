@@ -2,7 +2,7 @@
 // Rucksack, Helfer, Etagen, Meilensteine, Schichtende, Album/Sets) mit den echten Formeln aus src/.
 // Aufruf: node scripts/balance-sim.mjs [roi|cheap] [none|x2] [Stunden] [Qualität 0/1/2/-1] [album|noalbum]
 // roi = kauft nach bestem Preis-Leistungs-Verhältnis, cheap = wie Auto-Kauf (immer das Billigste),
-// x2 = Schichtende, sobald es mindestens 20 Erfahrung bzw. 60 % der bisherigen bringt (PMIN, PFAC).
+// x2 = Schichtende, sobald es mindestens 20 Erfahrung bzw. so viel wie die bisherige bringt (PMIN, PFAC), nicht mehr auf dem Dachboden (PSTOP).
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
 const UP = await import(`${REPO}/src/upgrades.js`);
@@ -336,19 +336,25 @@ function buyLoop() {
 function xpWorth() { return SH.xpWorth({ stats: { earned: g.earned }, perm: g.perm }); }
 function maybePrestige() {
   if (PRESTIGE === 'none') return;
+  // Seit die Stockwerke beim Schichtende zurückgesetzt werden: auf dem Dachboden macht man fertig statt neu anzufangen
+  if (g.reached >= +(process.env.PSTOP || 4)) return;
   const gain = xpWorth() - g.perm.got;
-  const need = Math.max(+(process.env.PMIN || 20), g.perm.xp * +(process.env.PFAC || 0.6));
+  const need = Math.max(+(process.env.PMIN || 20), g.perm.xp * +(process.env.PFAC || 1));
   if (gain < need) return;
   g.perm.got += gain; g.perm.xp += gain; g.perm.shifts++;
-  // Perks: immer das billigste kaufen
+  // Perks: zuerst das Wunsch-Upgrade (PRIO, z. B. uebergabe), sonst immer das billigste kaufen
+  const prio = process.env.PRIO && SH.perkById[process.env.PRIO];
+  if (prio && !(g.perm.levels[prio.id] >= prio.max) && SH.xpFree(g.perm) >= SH.perkCost(prio, g.perm.levels[prio.id] || 0)) SH.buyPerk(g.perm, prio.id);
   for (;;) {
     const opts = SH.PERKS.map((p) => ({ p, lvl: g.perm.levels[p.id] || 0 })).filter((o) => o.lvl < o.p.max).map((o) => ({ ...o, c: SH.perkCost(o.p, o.lvl) })).sort((a, b) => a.c - b.c);
     if (!opts.length || SH.xpFree(g.perm) < opts[0].c) break;
     SH.buyPerk(g.perm, opts[0].p.id);
   }
   const capOf = (id, lvl) => Math.min(lvl, UP.maxOf(UP.byId[id]));
-  const s = SH.startLevels(g.levels, g.perm, g.reached, capOf);
+  const s = SH.startLevels(g.levels, g.perm, 0, capOf, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
   g.levels = s.levels; g.money = s.money;
+  // Schichtende setzt die Stockwerke zurück (Marius 19.12.): zurück ins EG, alle Regale wieder voll
+  g.reached = 0; g.left = FLOORS.map((F) => F.packs); floorAt.length = 0; floorAt.push(g.t);
   g.shifts.push([g.t, gain, g.perm.xp]);
   log(`SCHICHTENDE #${g.perm.shifts}: +${gain} XP (gesamt ${g.perm.xp}, Bonus ×${(1 + SH.XP_BONUS * g.perm.xp).toFixed(1)}), Perks ${JSON.stringify(g.perm.levels)}`);
 }

@@ -33,7 +33,7 @@ export function render(st) {
   for (const b of $('shift-tabs').children) {
     b.classList.toggle('on', b.dataset.page === page);
     if (b.dataset.page === 'perks') b.classList.toggle('dot', PERKS.some((p) => (perm.levels[p.id] || 0) < p.max && free >= perkCost(p, perm.levels[p.id] || 0)));
-    if (b.dataset.page === 'end') b.classList.toggle('dot', gain > 0 && gain >= Math.max(5, perm.got || 0));
+    if (b.dataset.page === 'end') b.classList.toggle('dot', gain > 0 && gain >= Math.max(5, perm.got || 0) && (st.reached || 0) < 4);
   }
   const list = $('shift-body');
   list.innerHTML = '';
@@ -71,7 +71,8 @@ function renderEnd(st, list, gain, armedNow) {
     <div class="up-head"><b>🌙 Schicht beenden</b><small>${gain > 0 ? `+${fmtInt(gain)} Erfahrung` : 'noch keine Erfahrung'}</small></div>
     <div class="up-desc">Insgesamt verdient: <b id="shift-earned"></b><br>
       <span id="shift-next"></span><br>
-      ${gain > 0 && gain < Math.max(5, perm.got || 0) ? 'Tipp: Am meisten bringt ein Schichtende, wenn die neue Erfahrung mindestens so groß ist wie deine bisherige.' : ''}</div>
+      ${(st.reached || 0) >= 4 ? 'Tipp: Du bist schon auf dem Dachboden. Ein Schichtende schickt dich zurück ins Erdgeschoss, fertig machen geht meist schneller.'
+        : gain > 0 && gain < Math.max(5, perm.got || 0) ? 'Tipp: Am meisten bringt ein Schichtende, wenn die neue Erfahrung mindestens so groß ist wie deine bisherige.' : ''}</div>
     <button ${gain > 0 ? '' : 'disabled'}>${gain <= 0 ? 'Erst mehr verdienen' : armedNow ? 'Wirklich? Nochmal klicken' : `Schicht beenden · +${fmtInt(gain)} ⭐`}</button>`;
   end.querySelector('button').onclick = () => {
     if (armed > performance.now()) { armed = 0; hooks.endShift(); return; }

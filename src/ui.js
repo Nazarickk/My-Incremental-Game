@@ -9,7 +9,7 @@ import { addFx, cardNode, attachTilt, raysNode } from './cardfx.js';
 const $ = (id) => document.getElementById(id);
 
 // ---------- Töne (WebAudio, ohne Dateien): Bausteine in audio.js ----------
-import { tone, noise, spatial, settings as audioSettings, setVolume, toggleMute, musicName, purr, outputState, testTone } from './audio.js';
+import { tone, noise, spatial, settings as audioSettings, setVolume, toggleMute, musicName, purr, outputState, testTone, setRoute, diag, SAMSUNG } from './audio.js';
 export { tone, noise };
 // Weltgeräusch an Position p: leiser mit Abstand, links/rechts verteilt; zu weit weg = still
 const near = (p, fn, range) => { const w = spatial(p, range); if (w.g > 0.02) fn(w.g, w.pan); };
@@ -423,16 +423,38 @@ function renderSound() {
   const tb = document.createElement('button');
   const st = document.createElement('div');
   st.className = 'up-desc';
+  const dg = document.createElement('div');
+  dg.className = 'up-desc snd-diag';
   const paintSt = () => {
     const o = outputState();
-    st.textContent = o === 'running' ? 'Tonausgabe läuft. Hörst du trotzdem nichts: Medien-Lautstärke am Gerät prüfen.' : o === 'blocked' ? 'Der Browser hält den Ton noch an. Tippe auf „Testton“, dann sollte er laufen.' : 'Ton startet mit dem Spiel.';
+    st.textContent = o === 'running' ? 'Tonausgabe läuft. Hörst du trotzdem nichts: unten den anderen Ausgabeweg wählen und noch einmal „Testton“ tippen, sonst die Medien-Lautstärke am Gerät prüfen.' : o === 'blocked' ? 'Der Browser hält den Ton noch an. Tippe auf „Testton“, dann sollte er laufen.' : 'Ton startet mit dem ersten Antippen.';
+    dg.textContent = diag();
   };
+  const later = () => { setTimeout(paintSt, 300); setTimeout(paintSt, 1500); };
   tb.textContent = '🔔 Testton';
-  tb.onclick = () => { testTone(); setTimeout(paintSt, 300); };
+  tb.onclick = () => { testTone(); later(); };
   paintSt();
   mute.appendChild(tb);
   mute.appendChild(st);
   list.appendChild(mute);
+  // Ausgabeweg: direkt oder über den Medienspieler (hilft im Samsung-Browser auf Tablets)
+  const rt = document.createElement('div');
+  rt.className = 'up snd snd-rt';
+  rt.innerHTML = `<div class="up-head"><b>Ausgabeweg</b></div><div class="up-desc">Kommt kein Ton heraus, den anderen Weg wählen und „Testton“ tippen. „Automatisch“ nimmt im Samsung-Browser den Medienspieler, sonst direkt.${SAMSUNG ? ' Dein Browser: Samsung Internet.' : ''}</div>`;
+  const rb = document.createElement('div');
+  rb.className = 'snd-route';
+  const routes = [['auto', 'Automatisch'], ['direct', 'Direkt'], ['media', 'Medienspieler']];
+  const paintRt = () => { for (const b of rb.children) b.classList.toggle('on', b.dataset.r === (audioSettings.route || 'auto')); };
+  for (const [r, name] of routes) {
+    const b = document.createElement('button');
+    b.dataset.r = r; b.textContent = name;
+    b.onclick = () => { setRoute(r); paintRt(); testTone(); later(); };
+    rb.appendChild(b);
+  }
+  paintRt();
+  rt.appendChild(rb);
+  rt.appendChild(dg);
+  list.appendChild(rt);
   for (const [k, name, desc] of SOUND_ROWS) {
     const row = document.createElement('div');
     row.className = 'up snd';

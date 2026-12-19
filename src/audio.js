@@ -3,12 +3,16 @@
 //
 // Aufbau: Quelle → Bus (Effekte / Musik / Umgebung) → Gesamt → Kompressor → Lautsprecher.
 // Weltgeräusche (Reißwolf, Helfer) werden nach Abstand leiser und links/rechts verteilt.
+//
+// Zwei Ausgabewege (Reiter „Ton“): „PC-Audio“ spielt WebAudio direkt ab (wie immer). „Handy-Audio“ rechnet jeden
+// Ton vorab mit einem OfflineAudioContext aus, macht daraus eine WAV-Datei und spielt die über <audio>-Elemente ab.
+// Grund: Im Samsung-Browser auf Tablets bleibt WebAudio stumm, normale Audiodateien klingen aber.
 
 const KEY = 'tcg-audio';
 const DEF = { master: 0.8, sfx: 0.9, music: 0.45, amb: 0.6, muted: false, route: 'auto' };
 export const settings = { ...DEF };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* egal */ }
-if (!['auto', 'direct', 'media'].includes(settings.route)) settings.route = 'auto';
+if (!['auto', 'pc', 'handy'].includes(settings.route)) settings.route = 'auto';
 function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* egal */ } }
 
 let ac = null;
@@ -19,81 +23,43 @@ let musicDuck = null;
 let comp = null; // letzter Knoten vor der Ausgabe
 
 // ---------- Ausgabeweg ----------
-// „Direkt“: WebAudio spielt selbst auf den Lautsprecher (normal). „Medienspieler“: der fertige Ton läuft als Stream
-// durch ein <audio>-Element, also denselben Weg wie Videos. Der Samsung-Browser auf Tablets blieb über den direkten
-// Weg stumm, obwohl der Ton als „läuft“ gemeldet wurde; dort ist deshalb der Medienspieler voreingestellt.
 const UA = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
 export const SAMSUNG = /SamsungBrowser/i.test(UA);
-let mediaDest = null, mediaEl = null;
+const OAC = typeof window !== 'undefined' ? window.OfflineAudioContext || window.webkitOfflineAudioContext : null;
+/** 'pc' = WebAudio direkt, 'handy' = vorab berechnete Audiodateien. Automatisch: Handy-Audio nur im Samsung-Browser. */
 export function routeNow() {
-  if (typeof window === 'undefined' || !window.MediaStream) return 'direct';
-  return settings.route === 'media' || (settings.route === 'auto' && SAMSUNG) ? 'media' : 'direct';
+  if (!OAC || typeof document === 'undefined') return 'pc';
+  return settings.route === 'handy' || (settings.route === 'auto' && SAMSUNG) ? 'handy' : 'pc';
 }
-function applyRoute() {
-  if (!ac || !comp) return;
-  try { comp.disconnect(); } catch (e) { /* egal */ }
-  if (routeNow() === 'media' && ac.createMediaStreamDestination) {
-    try {
-      if (!mediaDest) mediaDest = ac.createMediaStreamDestination();
-      comp.connect(mediaDest);
-      if (!mediaEl) { mediaEl = document.createElement('audio'); mediaEl.setAttribute('playsinline', ''); mediaEl.autoplay = true; }
-      if (mediaEl.srcObject !== mediaDest.stream) mediaEl.srcObject = mediaDest.stream;
-      playMedia();
-      return;
-    } catch (e) { try { comp.disconnect(); } catch (e2) { /* egal */ } }
-  }
-  comp.connect(ac.destination);
-  if (mediaEl) mediaEl.pause();
-}
-function playMedia() {
-  if (!mediaEl || hiddenNow || routeNow() !== 'media') return;
-  if (mediaEl.paused) { const p = mediaEl.play(); if (p && p.catch) p.catch(() => {}); }
-}
-export function setRoute(r) {
-  settings.route = ['auto', 'direct', 'media'].includes(r) ? r : 'auto';
-  saveSettings();
-  applyRoute();
-}
+const handy = () => !rendering && routeNow() === 'handy';
 
-// Einmal beim ersten Antippen eine kurze stille WAV-Datei über ein <audio>-Element abspielen. Einige Android-Browser
-// geben Medien (auch WebAudio) erst frei, nachdem ein echtes Medienelement einmal gestartet wurde.
+// Kurze stille WAV-Datei (einmal erzeugt): zum Freischalten der <audio>-Elemente beim ersten Antippen.
+let silentUrl = null;
+function silentWav() {
+  if (silentUrl || typeof Blob === 'undefined' || !URL.createObjectURL) return silentUrl;
+  const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  silentUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  return silentUrl;
+}
 let htmlUnlocked = false;
 function htmlUnlock() {
-  if (htmlUnlocked || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return;
+  if (htmlUnlocked) return;
   htmlUnlocked = true;
-  try {
-    const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
-    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
-    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
-    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
-    v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
-    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
-    const url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-    const el = document.createElement('audio');
-    el.setAttribute('playsinline', ''); el.src = url;
-    const p = el.play();
-    const done = () => setTimeout(() => URL.revokeObjectURL(url), 2000);
-    if (p && p.then) p.then(done, done); else done();
-  } catch (e) { /* egal */ }
+  try { const url = silentWav(); if (!url) return; const el = newEl(); el.src = url; el.play().catch(() => {}); } catch (e) { /* egal */ }
 }
+function newEl() { const el = document.createElement('audio'); el.setAttribute('playsinline', ''); el.preload = 'auto'; return el; }
 
-function build() {
-  // Erst nach einer echten Eingabe anlegen: so startet der AudioContext gleich „running“ statt „suspended“.
-  try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; return; }
-  comp = ac.createDynamicsCompressor();
-  comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
-  applyRoute();
-  out = ac.createGain(); out.connect(comp);
-  for (const k of ['sfx', 'music', 'amb']) { bus[k] = ac.createGain(); bus[k].connect(out); }
-  // Musik hat einen eigenen „Ducker“, damit große Treffer kurz durchkommen
-  musicDuck = ac.createGain(); musicDuck.connect(bus.music);
-  applyVolumes();
-  // Rauschen einmal erzeugen und für alle Geräusche wiederverwenden
-  const len = ac.sampleRate * 2;
-  noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+function makeBuffers(a) {
+  const len = a.sampleRate * 2;
+  noiseBuf = a.createBuffer(1, len, a.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  brownBuf = ac.createBuffer(1, len, ac.sampleRate);
+  brownBuf = a.createBuffer(1, len, a.sampleRate);
   const b = brownBuf.getChannelData(0);
   let last = 0;
   for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; b[i] = last * 3.5; }
@@ -101,8 +67,25 @@ function build() {
   for (let i = 0; i < 2000; i++) { const k = i / 2000; b[len - 2000 + i] = b[len - 2000 + i] * (1 - k) + b[i] * k; }
 }
 
+function build() {
+  // Erst nach einer echten Eingabe anlegen: so startet der AudioContext gleich „running“ statt „suspended“.
+  try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; return; }
+  comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+  comp.connect(ac.destination);
+  out = ac.createGain(); out.connect(comp);
+  for (const k of ['sfx', 'music', 'amb']) { bus[k] = ac.createGain(); bus[k].connect(out); }
+  // Musik hat einen eigenen „Ducker“, damit große Treffer kurz durchkommen
+  musicDuck = ac.createGain(); musicDuck.connect(bus.music);
+  applyVolumes();
+  // Rauschen einmal erzeugen und für alle Geräusche wiederverwenden
+  if (!noiseBuf) makeBuffers(ac);
+}
+
 /** AudioContext holen (startet ihn beim ersten Mal; Browser erlauben Ton erst nach einer Eingabe). */
 export function ctx() {
+  if (rendering) return ac;
+  if (routeNow() === 'handy') return null;
   if (!ac) { if (!mayStart()) return null; build(); }
   if (!ac) return null;
   if (ac.state !== 'running' && ac.state !== 'closed' && !hiddenNow) ac.resume().catch(() => {});
@@ -121,10 +104,10 @@ function mayStart() {
 function unlock() {
   if (hiddenNow) return;
   gestured = true;
+  htmlUnlock();
+  if (routeNow() === 'handy') { primeEls(); if (wanted) fileStart(); return; }
   const fresh = !ac;
   const a = ctx(); if (!a || a.state === 'closed') return;
-  htmlUnlock();
-  playMedia();
   if (fresh && wanted) { startAmbience(); startMusic(); }
   if (a.state === 'running' && unlocked) return;
   try {
@@ -150,14 +133,13 @@ function watchdog() {
   const moved = ac.currentTime - wdTime;
   const stuck = ac.state === 'running' && moved < 0.05;
   wdWall = now; wdTime = ac.currentTime;
-  playMedia();
   if (ac.state === 'suspended' || ac.state === 'interrupted') { ac.resume().catch(() => {}); return; }
   if (stuck && rebuilds < 3) { rebuilds++; rebuild(); }
 }
 function rebuild() {
   const old = ac;
   stopMusic();
-  ac = null; out = null; comp = null; mediaDest = null; shredder = null; roomOn = false; sendIn = null; musicDuck = null; unlocked = false;
+  ac = null; out = null; comp = null; shredder = null; roomOn = false; sendIn = null; musicDuck = null; unlocked = false;
   for (const k of Object.keys(bus)) delete bus[k];
   try { old.close(); } catch (e) { /* egal */ }
   wdWall = 0;
@@ -169,18 +151,46 @@ if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.medi
 }
 /** Für den Reiter „Ton“: läuft die Ausgabe wirklich? */
 export function outputState() {
+  if (routeNow() === 'handy') return fileErr ? 'blocked' : gestured ? 'running' : 'off';
   if (!ac) return 'off';
   if (ac.state !== 'running') return 'blocked';
-  if (routeNow() === 'media' && mediaEl && mediaEl.paused) return 'blocked';
   return 'running';
 }
 /** Kurzer Bericht für den Reiter „Ton“, damit man am Gerät sieht, wo es hakt. */
 export function diag() {
   const br = SAMSUNG ? 'Samsung Internet' : /Firefox/.test(UA) ? 'Firefox' : /Edg\//.test(UA) ? 'Edge' : /Chrome/.test(UA) ? 'Chrome' : /Safari/.test(UA) ? 'Safari' : 'Browser';
+  if (routeNow() === 'handy') {
+    const L = Object.values(loops);
+    return `${br} · Handy-Audio · ${fileOn ? 'läuft' : gestured ? 'bereit' : 'wartet auf Antippen'} · ${cache.size} Töne berechnet`
+      + ` · Schleifen ${L.filter((x) => x.url && !x.el.paused).length}/3`
+      + (fileErr ? ` · Fehler: ${fileErr}` : '');
+  }
   const st = { running: 'läuft', suspended: 'angehalten', interrupted: 'unterbrochen', closed: 'geschlossen' };
-  return `${br} · Weg: ${routeNow() === 'media' ? 'Medienspieler' : 'direkt'} · Ton: ${ac ? st[ac.state] || ac.state : 'noch nicht gestartet'}`
+  return `${br} · PC-Audio · ${ac ? st[ac.state] || ac.state : 'noch nicht gestartet'}`
     + (ac ? ` · ${ac.sampleRate} Hz · Uhr ${ac.currentTime.toFixed(1)} s` : '')
-    + (routeNow() === 'media' && mediaEl ? ` · Medienspieler ${mediaEl.paused ? 'pausiert' : 'spielt'}` : '');
+    + (!OAC ? ' · Handy-Audio nicht möglich' : '');
+}
+/** Ausgabeweg umschalten, ohne neu zu laden. */
+export function setRoute(r) {
+  const before = routeNow();
+  settings.route = ['auto', 'pc', 'handy'].includes(r) ? r : 'auto';
+  saveSettings();
+  const now = routeNow();
+  if (now === before) return;
+  if (now === 'handy') {
+    if (ac) {
+      const old = ac;
+      stopMusic();
+      ac = null; out = null; comp = null; shredder = null; roomOn = false; sendIn = null; musicDuck = null; unlocked = false;
+      for (const k of Object.keys(bus)) delete bus[k];
+      try { old.close(); } catch (e) { /* egal */ }
+    }
+    primeEls();
+    if (wanted) fileStart();
+  } else {
+    fileStop();
+    if (wanted) startAudio();
+  }
 }
 /** Testton aus dem Menü (ist selbst ein Antippen, darf also den Ton freischalten). */
 export function testTone() {
@@ -192,7 +202,7 @@ export function testTone() {
 }
 
 function applyVolumes() {
-  if (!ac) return;
+  if (!ac || rendering) { fileTick(true); return; }
   const t = ac.currentTime;
   out.gain.setTargetAtTime(settings.muted ? 0 : settings.master, t, 0.05);
   bus.sfx.gain.setTargetAtTime(settings.sfx, t, 0.05);
@@ -216,8 +226,9 @@ let hiddenNow = false;
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     hiddenNow = document.hidden;
+    if (document.hidden) { for (const L of Object.values(loops)) L.el.pause(); } else if (fileOn) for (const L of Object.values(loops)) if (L.url) L.el.play().catch(() => {});
     if (!ac) return;
-    if (document.hidden) { ac.suspend(); if (mediaEl) mediaEl.pause(); } else { ac.resume(); playMedia(); }
+    if (document.hidden) ac.suspend(); else ac.resume();
   });
 }
 
@@ -234,6 +245,7 @@ function dest(o) {
 
 /** Ein Ton: Frequenz, Dauer, Wellenform, Lautstärke, Verzögerung, Gleiten (Hz). */
 export function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slide = 0, o = {}) {
+  if (handy()) { fileQueue('t', [freq, dur, type, vol, delay, slide, o]); return; }
   const a = ctx(); if (!a || vol <= 0) return;
   const t = (o.at ?? a.currentTime) + delay;
   const osc = a.createOscillator(); const g = a.createGain();
@@ -253,6 +265,7 @@ export function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slide = 0,
 
 /** Rauschen durch einen Filter, klingt in `dur` Sekunden ab. */
 export function noise(dur, vol = 0.12, type = 'highpass', freq = 1800, o = {}) {
+  if (handy()) { fileQueue('n', [dur, vol, type, freq, o]); return; }
   const a = ctx(); if (!a || vol <= 0) return;
   const t = (o.at ?? a.currentTime) + (o.delay || 0);
   const s = a.createBufferSource(); s.buffer = noiseBuf;
@@ -268,7 +281,7 @@ export function noise(dur, vol = 0.12, type = 'highpass', freq = 1800, o = {}) {
 // ---------- Raumklang für Weltgeräusche ----------
 const ear = { x: 0, z: 0, yaw: 0 };
 /** Jeden Frame aus main.js: wo steht der Spieler und wohin schaut er. */
-export function setListener(x, z, yaw) { ear.x = x; ear.z = z; ear.yaw = yaw; watchdog(); updateLoops(); if (musicOn) schedule(); }
+export function setListener(x, z, yaw) { ear.x = x; ear.z = z; ear.yaw = yaw; fileTick(); watchdog(); updateLoops(); if (musicOn) schedule(); }
 /** Lautstärke-Faktor und Stereo-Position für einen Punkt in der Welt. */
 export function spatial(p, range = 28) {
   if (!p) return { g: 1, pan: 0 };
@@ -310,6 +323,7 @@ function makeShredder() {
 }
 /** Karten in den Reißwolf: n Karten, Stärke 0..1 (vom Spieler laut, über Bänder leiser). */
 export function shred(n = 1, strength = 1) {
+  if (handy()) { fileShred(n, strength); return; }
   const a = ctx(); if (!a) return;
   makeShredder(); if (!shredder) return;
   const t = a.currentTime;
@@ -413,12 +427,14 @@ function makeEcho() {
 
 export function setFloorMusic(i) {
   style = STYLES[Math.max(0, Math.min(STYLES.length - 1, i | 0))];
+  if (fileOn) fileMusic();
   if (sendIn) sendIn.userData.delayTime.value = (60 / style.bpm) * 0.75;
 }
 /** 0..1: Serien und Treffer machen die Musik dichter. Fällt von selbst wieder ab. */
 export function excite(v) { intensityTarget = Math.max(intensityTarget, Math.min(1, v)); }
 /** Musik kurz leiser, damit eine Fanfare durchkommt. */
 export function duck(depth = 0.3, secs = 2) {
+  if (routeNow() === 'handy') { duckDepth = depth; duckUntil = performance.now() + secs * 1000; return; }
   if (!ac || !musicDuck) return;
   const t = ac.currentTime;
   musicDuck.gain.cancelScheduledValues(t);
@@ -427,6 +443,7 @@ export function duck(depth = 0.3, secs = 2) {
 }
 
 export function startMusic() {
+  if (routeNow() === 'handy') { if (fileOn) fileMusic(); return; }
   if (musicOn || settings.music <= 0) return;
   const a = ctx(); if (!a) return;
   musicOn = true;
@@ -504,7 +521,10 @@ function playStep(s, t, six) {
 }
 
 /** Beim Spielstart (nach dem ersten Klick): Raumklang und Musik an. */
-export function startAudio() { wanted = true; if (!ctx()) return; unlock(); startAmbience(); startMusic(); }
+export function startAudio() {
+  wanted = true;
+  if (routeNow() === 'handy') { if (gestured) { primeEls(); fileStart(); } return; }
+  if (!ctx()) return; unlock(); startAmbience(); startMusic(); }
 
 // ---------- Ladenkatze schnurrt ----------
 // Echtes Schnurren: tiefes Brummen (~25 Stöße pro Sekunde) beim Ein- und Ausatmen, ausatmen etwas lauter.
@@ -512,6 +532,7 @@ export function startAudio() { wanted = true; if (!ctx()) return; unlock(); star
 // schnurrt sie einfach länger, statt dass sich mehrere Schnurrer überlagern.
 let purrUntil = 0;
 export function purr(secs = 3.2, vol = 0.22) {
+  if (handy()) { filePurr(secs, vol); return; }
   const a = ctx(); if (!a) return;
   const now = a.currentTime;
   let t = Math.max(now + 0.02, purrUntil);
@@ -555,3 +576,227 @@ function purrBreath(a, t, len, vol, rate) {
 
 export function stopMusic() { musicOn = false; clearInterval(timer); timer = null; }
 export const musicName = () => style.name;
+
+// ---------- Handy-Audio: Töne vorab berechnen und als Audiodateien abspielen ----------
+// Jeder Ton wird mit denselben Bausteinen wie oben gebaut, aber in einem OfflineAudioContext. Dafür werden die
+// globalen Knoten (ac, Busse, Echo, Reißwolf) kurz auf den Offline-Kontext umgebogen. Das Ergebnis wird WAV und
+// läuft über <audio>. Gleiche Töne werden zwischengespeichert. Musik, Raumklang und Reißwolf laufen als Schleifen.
+let rendering = false;
+let fileOn = false, fileErr = '';
+const FSR = 22050;
+function offline(len, fn, channels = 2) {
+  const oc = new OAC(channels, Math.max(64, Math.ceil(len * FSR)), FSR);
+  const saved = [ac, out, musicDuck, sendIn, shredder, roomOn, { ...bus }];
+  ac = oc; out = oc.createGain(); out.connect(oc.destination);
+  for (const k of ['sfx', 'music', 'amb']) { bus[k] = oc.createGain(); bus[k].connect(out); }
+  musicDuck = oc.createGain(); musicDuck.connect(bus.music);
+  sendIn = null; shredder = null; roomOn = false;
+  if (!noiseBuf) makeBuffers(oc);
+  rendering = true;
+  try { fn(oc); } finally {
+    rendering = false;
+    [ac, out, musicDuck, sendIn, shredder, roomOn] = saved;
+    for (const k of Object.keys(bus)) delete bus[k];
+    Object.assign(bus, saved[6]);
+  }
+  return oc.startRendering();
+}
+/** AudioBuffer → WAV-Datei (16 Bit). Mit loopLen wird der Nachhall ans Schleifenende vorne untergemischt. */
+function wavUrl(buf, loopLen = 0) {
+  const ch = buf.numberOfChannels;
+  const d = [];
+  for (let c = 0; c < ch; c++) d.push(buf.getChannelData(c));
+  let n = buf.length;
+  if (loopLen) {
+    const L = Math.min(n, Math.round(loopLen * buf.sampleRate));
+    for (let c = 0; c < ch; c++) { const x = d[c]; for (let i = L; i < n; i++) x[(i - L) % L] += x[i]; }
+    n = L;
+  } else {
+    // Stille am Ende abschneiden
+    let last = 0;
+    for (let c = 0; c < ch; c++) { const x = d[c]; for (let i = n - 1; i > last; i--) if (Math.abs(x[i]) > 0.0005) { last = i; break; } }
+    n = Math.min(n, last + 200);
+  }
+  const ab = new ArrayBuffer(44 + n * ch * 2), v = new DataView(ab);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, buf.sampleRate, true); v.setUint32(28, buf.sampleRate * ch * 2, true);
+  v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * ch * 2, true);
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const x = Math.max(-1, Math.min(1, d[c][i])); v.setInt16(o, x * 32767, true); o += 2; }
+  return URL.createObjectURL(new Blob([ab], { type: 'audio/wav' }));
+}
+
+// Spieler für kurze Töne (reihum) und je einer für jede Schleife
+const POOL = 12;
+const pool = [];
+let poolI = 0;
+const loops = {};
+function loopEl(name) { if (!loops[name]) { loops[name] = { el: newEl(), key: null, url: null, vol: -1 }; loops[name].el.loop = true; } return loops[name]; }
+let primed = false;
+/** Beim Antippen: alle <audio>-Elemente einmal starten, damit sie später ohne Antippen spielen dürfen. */
+function primeEls() {
+  if (primed) return;
+  const url = silentWav(); if (!url) return;
+  primed = true;
+  for (let i = 0; i < POOL; i++) { if (!pool[i]) pool[i] = newEl(); pool[i].src = url; pool[i].play().catch(() => {}); }
+  for (const n of ['room', 'shred', 'music']) { const L = loopEl(n); if (!L.url) { L.el.src = url; L.el.play().catch(() => {}); } }
+}
+function playOnce(url, v) {
+  if (hiddenNow || v <= 0.002) return;
+  let el = pool[poolI];
+  if (!el) el = pool[poolI] = newEl();
+  poolI = (poolI + 1) % POOL;
+  el.loop = false; el.src = url; el.volume = Math.max(0, Math.min(1, v));
+  el.play().catch(() => {});
+}
+const lvl = (k) => (settings.muted ? 0 : settings.master * settings[k]);
+
+// Kurze Töne: alles, was in einem Durchlauf aufgerufen wird (z. B. die vier Töne von sfx.buy), wird ein Klang.
+let batch = null;
+const cache = new Map();
+let lastBatchKey = '', lastBatchAt = 0;
+const sig = (x) => (typeof x === 'number' ? +x.toPrecision(2) : x && typeof x === 'object' ? (Array.isArray(x) ? x.map(sig) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, sig(v)]))) : x);
+function remember(key, p) {
+  cache.set(key, p);
+  p.catch((e) => { fileErr = String((e && e.message) || e); cache.delete(key); });
+  if (cache.size > 160) {
+    const [k0, p0] = cache.entries().next().value;
+    cache.delete(k0);
+    p0.then((u) => setTimeout(() => URL.revokeObjectURL(u), 8000), () => {});
+  }
+  return p;
+}
+function fileQueue(kind, args) {
+  if (!gestured || hiddenNow || settings.muted) return;
+  if (!batch) { batch = []; queueMicrotask(flushBatch); }
+  batch.push([kind, args]);
+}
+function flushBatch() {
+  const b = batch; batch = null;
+  if (!b || !b.length) return;
+  const key = JSON.stringify(sig(b));
+  const now = performance.now();
+  if (key === lastBatchKey && now - lastBatchAt < 40) return;
+  lastBatchKey = key; lastBatchAt = now;
+  let p = cache.get(key);
+  if (!p) {
+    let len = 0;
+    for (const [k, a] of b) {
+      len = Math.max(len, k === 't' ? (a[4] || 0) + Math.max(a[1] || 0, (a[6] && a[6].attack) || 0) : ((a[4] && a[4].delay) || 0) + (a[0] || 0));
+    }
+    try {
+      p = remember(key, offline(len + 0.12, () => { for (const [k, a] of b) (k === 't' ? tone : noise)(...a); }).then((buf) => wavUrl(buf)));
+    } catch (e) { fileErr = String((e && e.message) || e); return; }
+  }
+  const busK = b.some(([k, a]) => (k === 't' ? a[6] : a[4])?.bus === 'amb') ? 'amb' : 'sfx';
+  p.then((url) => playOnce(url, lvl(busK)), () => {});
+}
+
+function fileStart() {
+  if (!OAC || fileOn || !gestured) return;
+  fileOn = true; fileErr = '';
+  setLoop('room', 'room', () => offline(9, () => startAmbience()).then((b) => wavUrl(b, 8)));
+  setLoop('shred', 'shred', () => offline(5, () => { makeShredder(); if (shredder) shredder.g.gain.value = 1; }).then((b) => wavUrl(b, 4)));
+  fileMusic();
+  fileTick(true);
+}
+function fileStop() {
+  fileOn = false;
+  for (const L of Object.values(loops)) L.el.pause();
+}
+function setLoop(name, key, make) {
+  const L = loopEl(name);
+  if (L.key === key) { if (L.url && fileOn && !hiddenNow) L.el.play().catch(() => {}); return; }
+  L.key = key;
+  let p;
+  try { p = make(); } catch (e) { fileErr = String((e && e.message) || e); return; }
+  p.then((url) => {
+    if (L.key !== key) { URL.revokeObjectURL(url); return; }
+    const old = L.url;
+    L.url = url; L.el.loop = true; L.el.src = url; L.vol = -1;
+    fileTick(true);
+    if (fileOn && !hiddenNow) L.el.play().catch(() => {});
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 3000);
+  }, (e) => { fileErr = String((e && e.message) || e); L.key = null; });
+}
+// Musik: 16 Takte des Etagen-Stils am Stück berechnen und als Schleife spielen
+function fileMusic() {
+  if (!fileOn || settings.music <= 0) return;
+  const s = style;
+  const six = 60 / s.bpm / 4;
+  const loopLen = 16 * 16 * six;
+  setLoop('music', 'music:' + s.name, () => offline(loopLen + 4, () => {
+    const keep = [style, bar, intensity, melodyIdx];
+    try {
+      style = s; intensity = 0.3; melodyIdx = 2;
+      makeEcho();
+      let t = 0;
+      for (bar = 0; bar < 16; bar++) for (let k = 0; k < 16; k++) { playStep(k, t, six); t += six; }
+    } finally { [style, bar, intensity, melodyIdx] = keep; }
+  }, 1).then((b) => wavUrl(b, loopLen)));
+}
+let duckDepth = 1, duckUntil = 0, duckF = 1, lastTick = 0, lastRetry = 0;
+function setLoopVol(n, v) {
+  const L = loops[n]; if (!L || !L.url) return;
+  v = Math.max(0, Math.min(1, v));
+  if (Math.abs(L.vol - v) < 0.008) return;
+  L.vol = v; L.el.volume = v;
+}
+/** Jedes Bild: Lautstärke der Schleifen (Regler, Abstand zum Reißwolf, Ducking). */
+function fileTick(force) {
+  if (!fileOn) return;
+  const now = performance.now();
+  const dt = Math.min(0.2, (now - (lastTick || now)) / 1000); lastTick = now;
+  if (now < duckUntil) duckF = duckDepth; else duckF += (1 - duckF) * Math.min(1, dt * 2.5);
+  setLoopVol('music', lvl('music') * 0.85 * duckF);
+  setLoopVol('room', lvl('amb'));
+  setLoopVol('shred', lvl('amb') * spatial(shredPos, 26).g * 0.35);
+  // Hängt eine Schleife (z. B. nach dem Wechsel der Ausgabe), alle paar Sekunden neu anstoßen
+  if ((force || now - lastRetry > 3000) && !hiddenNow) {
+    lastRetry = now;
+    for (const L of Object.values(loops)) if (L.url && L.el.paused) L.el.play().catch(() => {});
+  }
+}
+function fileShred(n, strength) {
+  if (!fileOn || settings.muted) return;
+  const v = spatial(shredPos, 30).g;
+  if (v < 0.02) return;
+  const nb = n <= 1 ? 1 : n <= 4 ? 3 : n <= 15 ? 10 : n <= 60 ? 30 : 100;
+  const k = Math.max(0.25, Math.min(1, strength));
+  const kb = k > 0.7 ? 1 : k > 0.4 ? 0.5 : 0.25;
+  const key = `shred:${nb}:${kb}`;
+  let p = cache.get(key);
+  if (!p) {
+    const dur = 0.55 + Math.min(1.7, Math.log10(nb + 1) * 0.65);
+    try {
+      p = remember(key, offline(dur + 1.2, () => {
+        const pos = shredPos; shredPos = null;
+        try {
+          makeShredder(); if (!shredder) return;
+          shred(nb, kb);
+          shredder.g.gain.setValueAtTime(1, 0); shredder.g.gain.setValueAtTime(1, dur + 0.4);
+          shredder.g.gain.linearRampToValueAtTime(0, dur + 1.1);
+        } finally { shredPos = pos; }
+      }).then((b) => wavUrl(b)));
+    } catch (e) { fileErr = String((e && e.message) || e); return; }
+  }
+  p.then((url) => playOnce(url, lvl('amb') * v), () => {});
+}
+let purrWall = 0;
+function filePurr(secs, vol) {
+  if (!gestured || settings.muted) return;
+  const now = performance.now();
+  if (now < purrWall - 600) return; // schnurrt noch
+  purrWall = now + secs * 1000;
+  const key = `purr:${secs}:${vol}`;
+  let p = cache.get(key);
+  if (!p) {
+    try {
+      p = remember(key, offline(secs + 1.2, () => { const keep = purrUntil; purrUntil = 0; try { purr(secs, vol); } finally { purrUntil = keep; } }).then((b) => wavUrl(b)));
+    } catch (e) { fileErr = String((e && e.message) || e); return; }
+  }
+  p.then((url) => playOnce(url, lvl('sfx')), () => {});
+}
+/** Für Tests: die fertigen Schleifen-Dateien. */
+export const handyLoops = () => Object.fromEntries(Object.entries(loops).map(([k, L]) => [k, { url: L.url, paused: L.el.paused, vol: L.vol }]));

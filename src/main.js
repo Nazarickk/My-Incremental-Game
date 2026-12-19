@@ -1306,6 +1306,7 @@ function shiftHintTick(dt) {
   if (shiftHintTimer > 0) return;
   shiftHintTimer = 3;
   if (shiftHinted || !started) return;
+  if (st.reached >= LAST_FLOOR) return; // auf dem Dachboden lohnt sich Fertigmachen mehr als ein Neuanfang im Erdgeschoss
   const g = xpGain(st);
   if (g >= Math.max(10, st.perm.got || 0)) {
     shiftHinted = true;
@@ -2863,7 +2864,7 @@ const fullShelvesOf = (f) => Array.from({ length: 2 * FLOORS[f].cols * (1 + 2 * 
 /** Zu einer anderen Etage gehen: Spielstand übergeben und die neue Halle laden. */
 let resetting = false;
 function travel(f) {
-  if (f === FLOOR || f > st.reached) return;
+  if (!Number.isInteger(f) || f < 0 || f === FLOOR || f > st.reached) return;
   st.floor = f;
   const json = serialize(snapshot());
   try { localStorage.setItem(SAVE_KEY, json); } catch (e) { /* egal */ }

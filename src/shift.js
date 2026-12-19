@@ -61,7 +61,7 @@ export const PERKS = [
   { id: 'glueckspilz', name: 'Glückspilz', icon: '🍀', base: 4, factor: 1.8, max: 10,
     desc: (p) => `Mythic-Chance ${x(p.mythic)}, Special Art ${x(p.special)}`, next: (p) => `→ ${x(p.mythic + 0.05)}, ${x(p.special + 0.1)}` },
   { id: 'uebergabe', name: 'Schichtübergabe', icon: '🤝', base: 25, factor: 1, max: 1,
-    desc: (p) => (p.handover ? 'Stationen, Förderbänder, Helfer und ihre Upgrades bleiben beim Schichtende stehen' : 'Die Automatisierung (Helfer, Tische, Grading, Förderbänder) bleibt beim Schichtende erhalten'),
+    desc: (p) => (p.handover ? 'Alle Stationen (Tische, Grading, Sammler), Förderbänder, Helfer, Roboter und Saugroboter samt Upgrades bleiben beim Schichtende' : 'Die Automatisierung (Tische, Grading, Sammler, Förderbänder, Helfer, Roboter, Saugroboter) bleibt beim Schichtende erhalten'),
     next: () => '' },
   { id: 'auffassung', name: 'Schnelle Auffassung', icon: '📈', base: 5, factor: 2, max: 10,
     desc: (p) => `${x(p.xpMult, 1)} Erfahrung beim Schichtende`, next: (p) => `→ ${x(p.xpMult + 0.2, 1)}` },

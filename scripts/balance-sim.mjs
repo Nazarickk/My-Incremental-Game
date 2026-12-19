@@ -351,7 +351,7 @@ function maybePrestige() {
     SH.buyPerk(g.perm, opts[0].p.id);
   }
   const capOf = (id, lvl) => Math.min(lvl, UP.maxOf(UP.byId[id]));
-  const s = SH.startLevels(g.levels, g.perm, 0, capOf, (id) => id.startsWith('m_') || id === 'gradingtisch' || (UP.byId[id] && UP.byId[id].cat === 'auto'));
+  const s = SH.startLevels(g.levels, g.perm, 0, capOf, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
   g.levels = s.levels; g.money = s.money;
   // Schichtende setzt die Stockwerke zurück (Marius 19.12.): zurück ins EG, alle Regale wieder voll
   g.reached = 0; g.left = FLOORS.map((F) => F.packs); floorAt.length = 0; floorAt.push(g.t);

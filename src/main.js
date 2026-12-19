@@ -415,16 +415,54 @@ function rehomeScrapped() {
   }
 }
 /**
- * Stationen gelten auf allen Etagen. Steht eine zwischen Regalen, die hier (andere Etage) noch nicht verschrottet sind,
- * kommt sie beim Betreten der Etage ins Lager.
+ * Stationen gelten auf allen Etagen. Passt eine hier nicht hin (steht z. B. zwischen Regalen, die auf dieser Etage noch
+ * nicht verschrottet sind, oder in einer Wand der kleineren Halle), rückt sie beim Betreten der Etage nach vorne auf einen
+ * freien Platz; Förderbänder werden neu verlegt. Ihr alter Platz merkt sie sich (s.home) und kehrt dorthin zurück, sobald er
+ * wieder passt. Erst wenn vorne gar nichts mehr frei ist, kommt sie ins Lager. (Marius 19.12.: Automatisierung muss mitkommen.)
  */
 function evictFromShelfZone() {
-  const out = st.stations.filter((s) => stationRect(s, 1.0).minZ < SHELF_ZONE_FRONT && placementProblem(s, st.stations, s.id, st.removed || [], shelfMask));
-  if (!out.length) return;
+  const removed = st.removed || [];
+  const fits = (s, c) => !placementProblem({ ...s, ...c }, st.stations, s.id, removed, shelfMask);
+  let back = 0;
+  for (const s of st.stations) {
+    if (!s.home || !fits(s, s.home)) continue;
+    Object.assign(s, s.home); delete s.home; placeView(s); back++;
+  }
+  const bad = st.stations.filter((s) => placementProblem(s, st.stations, s.id, removed, shelfMask));
+  if (!bad.length) { if (back) layoutChanged(); return; }
+  const moved = [], stored = [];
+  for (const s of bad) {
+    const spot = frontSpot(s);
+    if (!spot) { stored.push(s); continue; }
+    if (!s.home) s.home = { x: s.x, z: s.z, rot: s.rot };
+    Object.assign(s, spot); placeView(s); moved.push(s);
+  }
+  layoutChanged();
   quiet = true;
-  for (const s of out) removeStation(s);
+  for (const s of stored) { delete s.home; removeStation(s); }
   quiet = false;
-  setTimeout(() => ui.toast(`${out.length === 1 ? '1 Station stand' : `${out.length} Stationen standen`} hier zwischen Regalen und ${out.length === 1 ? 'liegt' : 'liegen'} jetzt im Lager (Bau-Modus: 1/2/3)`), 1500);
+  const n = (k, one, many) => (k === 1 ? one : `${k} ${many}`);
+  if (moved.length) setTimeout(() => ui.toast(`${n(moved.length, '1 Station', 'Stationen')} hatte${moved.length === 1 ? '' : 'n'} hier keinen Platz und ${moved.length === 1 ? 'steht' : 'stehen'} jetzt vorne – Förderbänder sind neu verlegt`, 'good', 5000), 1500);
+  if (stored.length) setTimeout(() => ui.toast(`${n(stored.length, '1 Station', 'Stationen')} ${stored.length === 1 ? 'liegt' : 'liegen'} im Lager: vorne ist kein Platz mehr frei (Bau-Modus: 1/2/3)`), 3500);
+}
+/** Freier Platz vorne in der Halle für eine Station, möglichst nah an der Regalzone über ihrer alten Stelle. */
+function frontSpot(s) {
+  const removed = st.removed || [];
+  const want = { x: Math.max(ROOM.minX + 3, Math.min(ROOM.maxX - 3, s.x)), z: SHELF_ZONE_FRONT + 3 };
+  const cands = [];
+  for (let z = SHELF_ZONE_FRONT + 1.5; z < ROOM.maxZ - 1; z += 1.5)
+    for (let x = ROOM.minX + 2; x < ROOM.maxX - 2; x += 1.5)
+      for (const rot of [s.rot, (s.rot + 1) % 4]) cands.push({ x, z, rot, d: Math.abs(x - want.x) + Math.abs(z - want.z) * 1.5 + (rot === s.rot ? 0 : 2) });
+  cands.sort((p, q) => p.d - q.d);
+  let tries = 0;
+  for (const c of cands) {
+    const spot = { x: c.x, z: c.z, rot: c.rot };
+    const cand = { ...s, ...spot };
+    if (placementProblem(cand, st.stations, s.id, removed, shelfMask)) continue;
+    if (++tries > 40) break;
+    if (!blocksShelves(cand)) return spot;
+  }
+  return null;
 }
 /** Blockiert eine Station an dieser Stelle den Weg zu Regalen mit Packs oder zur Treppe? */
 function blocksShelves(cand) {
@@ -1294,8 +1332,8 @@ function announceMiles(fresh) {
   ui.banner(`🏆 Meilenstein: ${m.name}`, `Neues Upgrade frei: ${up ? up.name : ''}${fresh.length > 1 ? ` (+${fresh.length - 1} weitere)` : ''} · Upgrades [U] → Meilensteine`);
 }
 
-/** Upgrades, die zur Automatisierung gehören (bleiben mit „Schichtübergabe“): Helfer, Grading-Tisch, Einrichtung. */
-const isAutoUpgrade = (id) => id.startsWith('m_') || id === 'gradingtisch' || (byId[id] && byId[id].cat === 'auto');
+/** Upgrades, die zur Automatisierung gehören (bleiben mit „Schichtübergabe“): Helfer, Roboter, Saugroboter, Grading-Tisch, Einrichtung. */
+const isAutoUpgrade = (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (byId[id] && byId[id].cat === 'auto');
 
 /**
  * Schicht beenden (halber Werksreset, Marius 19.12.): Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu.
@@ -2734,6 +2772,7 @@ const build = createBuildMode({
   getPlayer: () => player.pos,
   views, stationById,
   onPlaced(s, isNew) {
+    delete s.home; // selbst umgestellt: kein automatisches Zurückrücken mehr
     if (isNew) { addView(s); fillNewStation(); }
     else placeView(s);
     layoutChanged();

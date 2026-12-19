@@ -51,15 +51,18 @@ function renderEnd(st, list, gain, armedNow) {
     für immer, auch wenn du ihn für Dauerhafte Upgrades ausgibst.</div>`;
   list.appendChild(info);
 
+  const auto = perkStats(perm).handover;
   const lost = document.createElement('div');
   lost.className = 'up';
-  lost.innerHTML = `<div class="up-head"><b>❌ Weg</b></div>
-    <div class="up-desc">Geld · alle gekauften Upgrades · Einrichtung, Stationen und Förderbänder · Helfer · Karten in Hand, Tasche und an den Stationen</div>`;
+  lost.innerHTML = `<div class="up-head"><b>🔄 Zurückgesetzt</b></div>
+    <div class="up-desc">Du startest wieder im Erdgeschoss, <b>alle Stockwerke sind wieder voll</b> (auch verschrottete Regale stehen wieder) ·
+      Geld · gekaufte Upgrades · ${auto ? '' : 'Einrichtung, Stationen, Förderbänder und Helfer · '}Karten in Hand, Tasche und an den Stationen</div>`;
   list.appendChild(lost);
   const kept = document.createElement('div');
   kept.className = 'up';
   kept.innerHTML = `<div class="up-head"><b>✅ Bleibt</b></div>
-    <div class="up-desc">Geöffnete Packs (die Regale bleiben leer) · freigeschaltete Etagen · Sammelalbum und Inventar · Erfahrung und Dauerhafte Upgrades</div>`;
+    <div class="up-desc">Sammelalbum und Inventar (mit vollen Regalen kannst du alte Sammlungen weiter füllen) · Meilensteine und Erfolge ·
+      Erfahrung und Dauerhafte Upgrades${auto ? ' · 🤝 Stationen, Förderbänder, Helfer und ihre Upgrades (Schichtübergabe)' : ''}</div>`;
   list.appendChild(kept);
 
   const end = document.createElement('div');
@@ -91,7 +94,7 @@ function liveText(st) {
 
 function renderPerks(st, list, free) {
   const perm = st.perm;
-  const p = perkStats(perm, st.reached || 0);
+  const p = perkStats(perm, 0); // jede Schicht beginnt im Erdgeschoss
   const note = document.createElement('div');
   note.className = 'up note';
   note.innerHTML = `<b>Dauerhafte Upgrades</b><div class="up-desc">Gekauft mit Erfahrung, bleiben für immer, auch über jedes Schichtende hinweg.</div>`;

@@ -94,7 +94,7 @@ Jede der vier Stationen wird einzeln automatisiert, so wird aus dem Klickspiel n
 
 ### Laden selbst einrichten
 
-Jede Etage ist eine große Halle: hinten stehen die Regale in langen Reihen mit Gängen dazwischen, vorne ist freie Fläche. Der Schacht ist fest in eine Seitenwand eingebaut, weit weg von den Tischen, damit die Wege zählen. Öffnungstische und Grading-Stationen stellt der Spieler selbst auf: im Bau-Modus aufnehmen, verschieben, drehen. Weitere Stationen kauft er im Reiter „Einrichtung“; sie landen im Lager, bis er ihnen einen Platz gibt. Die Regalgänge müssen frei bleiben. **Leere Regale verschrotten:** Ein leeres Booster-Regal lässt sich im Bau-Modus gegen eine kleine Gebühr verschrotten (Entf / X; Umschalt + Entf nimmt alle zusammenhängenden leeren Regale derselben Reihe). Die Gebühr ist 250 $ × Wert-Faktor der Etage (Erdgeschoss 250 $, Dachboden 62.500 $). Die Fläche des Regals und der halbe Gang davor werden frei: Dort dürfen Stationen stehen, solange sie 1 m Abstand zu noch stehenden Regalen (2 m vor deren Front) und zum Mittelgang halten und keinen Weg zu Regalen mit Packs oder zur Treppe versperren. Förderbänder dürfen zusätzlich durch den Mittelgang laufen, damit sie aus den Regalgängen herauskommen. Verschrottete Regale bleiben je Etage gespeichert, auch über das Schichtende hinweg (wie die geöffneten Packs). Mehr freie Fläche zu kaufen gibt es bewusst nicht.
+Jede Etage ist eine große Halle: hinten stehen die Regale in langen Reihen mit Gängen dazwischen, vorne ist freie Fläche. Der Schacht ist fest in eine Seitenwand eingebaut, weit weg von den Tischen, damit die Wege zählen. Öffnungstische und Grading-Stationen stellt der Spieler selbst auf: im Bau-Modus aufnehmen, verschieben, drehen. Weitere Stationen kauft er im Reiter „Einrichtung“; sie landen im Lager, bis er ihnen einen Platz gibt. Die Regalgänge müssen frei bleiben. **Leere Regale verschrotten:** Ein leeres Booster-Regal lässt sich im Bau-Modus gegen eine kleine Gebühr verschrotten (Entf / X; Umschalt + Entf nimmt alle zusammenhängenden leeren Regale derselben Reihe). Die Gebühr ist 250 $ × Wert-Faktor der Etage (Erdgeschoss 250 $, Dachboden 62.500 $). Die Fläche des Regals und der halbe Gang davor werden frei: Dort dürfen Stationen stehen, solange sie 1 m Abstand zu noch stehenden Regalen (2 m vor deren Front) und zum Mittelgang halten und keinen Weg zu Regalen mit Packs oder zur Treppe versperren. Förderbänder dürfen zusätzlich durch den Mittelgang laufen, damit sie aus den Regalgängen herauskommen. Verschrottete Regale bleiben je Etage gespeichert; das Schichtende stellt sie wieder auf (alle Regale wieder voll). Mehr freie Fläche zu kaufen gibt es bewusst nicht.
 
 Jeder Helfer gehört zu einer Station. Öffner arbeiten für einen Tisch, Regal-Roboter für eine Sammelstation, Graderinnen für eine Grading-Station. Ein Tisch hat 5 Plätze für Öffner, eine Grading-Station 4 für Graderinnen. Zugewiesen wird im Reiter „Personal“ oder per Klick auf den Helfer im Laden. Wer keinen Platz hat, wartet in der Pausenecke. Die Helfer finden ihren Weg selbst um alle Stationen herum, so wird das Layout selbst zur Optimierung: kurze Wege zwischen Regal und Tisch bringen mehr Durchsatz.
 
@@ -110,25 +110,28 @@ Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt k
 
 ## Prestige: Schichtende
 
-Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Geld und Upgrades werden zurückgesetzt, aber geöffnete Packs bleiben geöffnet: der Laden wird mit jeder Schicht leerer, kein Fortschritt zum Ziel geht verloren. Eingebaut in `src/shift.js` (Logik) und `src/shiftui.js` (Menü), geöffnet mit **P** oder im Upgrade-Menü über „🌙 Schichtende“.
+Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Seit 19.12.2026 (Marius) ist das ein halber Werksreset: Geld, Upgrades und die Stockwerke werden zurückgesetzt, man startet wieder im Erdgeschoss und alle Regale sind wieder voll. So lassen sich auch alte Sammlungen weiter füllen. Das Ziel „Gras anfassen“ schafft man also in einer einzigen Schicht; die Erfahrung macht jede neue Schicht schneller. Eingebaut in `src/shift.js` (Logik) und `src/shiftui.js` (Menü), geöffnet mit **P** oder im Upgrade-Menü über „🌙 Schichtende“.
 
 - **Kleines Extra-Menü** mit zwei Punkten: „Schicht beenden“ und „Dauerhafte Upgrades“.
 - **Belohnung:** Erfahrung insgesamt = 10 Punkte je Zehnerpotenz des insgesamt verdienten Geldes ab 100.000 $ (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70), abzüglich der Erfahrung, die man schon bekommen hat. (Bis Dezember 2026 war es die Wurzel-Formel, die viel zu große Boni brachte.)
-- **Erfahrung** gibt je Punkt dauerhaft +1 % auf Kartenwert und Tempo (Aufreißen, mechanische Hand; Helfer nur über „Routine“), auch nachdem man sie ausgegeben hat.
-- **Weg beim Schichtende:** Geld, gekaufte Upgrades und Einrichtung, Stationen, Förderbänder, Helfer, Karten in Hand, Tasche und an Stationen. Ungeöffnete Packs in der Hand oder an den Stationen gehen zurück ins Regal.
-- **Bleibt immer:** geöffnete Packs, freigeschaltete Etagen (man arbeitet auf der Etage weiter, auf der man steht), Sammelalbum und Inventar, Statistik, Erfahrung und Dauerhafte Upgrades.
+- **Erfahrung** gibt je Punkt dauerhaft +2 % auf Kartenwert und Tempo (Aufreißen, mechanische Hand; Helfer nur über „Routine“), auch nachdem man sie ausgegeben hat.
+- **Zurückgesetzt beim Schichtende:** alle Stockwerke (zurück ins Erdgeschoss, alle Regale wieder voll, verschrottete Regale stehen wieder, höhere Etagen wieder gesperrt), Geld, gekaufte Upgrades und Einrichtung, Stationen, Förderbänder, Helfer, Karten in Hand, Tasche und an Stationen. Das Spiel lädt dafür einmal neu (wie beim Etagenwechsel).
+- **Bleibt immer:** Sammelalbum und Inventar, Statistik, Meilensteine, Erfolge, gewählte Booster-Sorten, Erfahrung und Dauerhafte Upgrades. Mit „Schichtübergabe“ zusätzlich Stationen, Förderbänder, Helfer und ihre Upgrades (Kategorie Automatisierung, Grading-Tisch, Einrichtung); die Stationen starten leer.
 - **Dauerhafte Upgrades** (Kosten in Erfahrung):
 
 | Upgrade | Wirkung je Stufe | Stufen |
 | --- | --- | --- |
-| Kennerblick | Kartenwert ×1,04 | 25 |
-| Routine | Aufreißen, Greifen, Graden, Helfer ×1,07 schneller | 25 |
-| Trinkgeld vom Chef | Startgeld 300 $ ×6 je Stufe, mal Kartenwert der höchsten Etage | 8 |
+| Kennerblick | Kartenwert ×1,08 | 25 |
+| Routine | Aufreißen, Greifen, Graden, Helfer ×1,10 schneller | 25 |
+| Trinkgeld vom Chef | Startgeld 300 $ ×6 je Stufe, im Erdgeschoss | 8 |
 | Eigene Werkzeugkiste | behält Staubsauger, dann mechanische Hand, dann Automatik-Hand | 3 |
 | Stammpersonal | Grading-Tisch und je 1 Regal-Roboter und NPC-Öffner mehr von Anfang an | 4 |
 | Gutes Gedächtnis | 10 % der Upgrade-Stufen bleiben (ohne Einrichtung) | 5 |
 | Glückspilz | Mythic-Chance +5 %, Special Art +10 % | 10 |
+| Schichtübergabe (25 Erfahrung) | Automatisierung bleibt stehen: Stationen, Förderbänder, Helfer und ihre Upgrades | 1 |
 | Schnelle Auffassung | +20 % Erfahrung | 10 |
+
+Balance (Simulation `scripts/balance-sim.mjs`, 19.12.2026): Mit dem Zurücksetzen der Stockwerke dauerte ein Lauf mit Schichtenden etwa eine Stunde länger. Darum Erfahrung +2 % statt +1 % je Punkt, Kennerblick ×1,08 statt ×1,04, Routine ×1,10 statt ×1,07. Ergebnis: mit Schichtenden 3:57 h (bestes Preis-Leistungs-Verhältnis) bzw. 4:45 h (Auto-Kauf), vorher 4:00 h bzw. 5:03 h; ohne Schichtende unverändert 5:12 h bzw. 6:21 h. Sinnvoll ist ein Schichtende, wenn es mindestens so viel Erfahrung bringt wie man schon hat, und nicht mehr, sobald der Dachboden offen ist.
 
 Ein Hinweis erscheint einmal pro Schicht, sobald das Schichtende mindestens so viel neue Erfahrung bringt wie man schon hat (mindestens 10). Dev-Cheats: „+25 Erfahrung“, „+1.000 Erfahrung“, „Dauerhafte Upgrades zurücksetzen“, „Schichtende-Menü öffnen“.
 

@@ -750,6 +750,7 @@ function startLabel() {
  * Speichert, schließt offene Menüs und gibt die Maus frei; „Weiter …“ setzt das Spiel fort.
  */
 function goHome() {
+  if (st.shiftPending && !resetting) return; // Schichtende läuft: erst Dauerhafte Upgrades, dann neue Schicht
   if (!started) return;
   started = false; // zuerst, damit beim Schließen der Menüs niemand die Maus wieder einfängt
   mouseDown = false;
@@ -932,6 +933,7 @@ toggleHelp(helpOn);
 let cheatOpen = false;
 /*#cheats*/
 function toggleCheat(force) {
+  if (st.shiftPending && !resetting) return; // Schichtende läuft: erst Dauerhafte Upgrades, dann neue Schicht
   if (albumOpen) toggleAlbum(false);
   if (shiftOpen) toggleShift(false);
   if (menuOpen && !cheatOpen) toggleMenu(false);
@@ -1165,6 +1167,7 @@ const touchUi = initTouch({
 // Sammelalbum [K], Inventar [I] und Commander-Deckbau [L]: albumOpen = 'album' | 'inv' | 'deck' | false
 let albumOpen = false;
 function toggleAlbum(which = false) {
+  if (st.shiftPending && !resetting) return; // Schichtende läuft: erst Dauerhafte Upgrades, dann neue Schicht
   coll.closeAlbum(); coll.closeInv(); deckUi.closeDecks();
   albumOpen = which;
   menuOpen = !!albumOpen; // Steuerung pausiert wie im Upgrade-Menü
@@ -1205,6 +1208,7 @@ deckUi.initDecks({
 document.getElementById('album-to-decks').onclick = () => toggleAlbum('deck');
 
 function toggleMenu(force) {
+  if (st.shiftPending && !resetting) return; // Schichtende läuft: erst Dauerhafte Upgrades, dann neue Schicht
   if (albumOpen || cheatOpen || shiftOpen || achOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
@@ -1239,6 +1243,7 @@ function askReset() {
 let achOpen = false;
 let achInWin = false; // aus dem Abschluss-Bildschirm geöffnet: beim Schließen dorthin zurück
 function toggleAch(force) {
+  if (st.shiftPending && !resetting) return; // Schichtende läuft: erst Dauerhafte Upgrades, dann neue Schicht
   if (albumOpen || cheatOpen) return;
   const want = force ?? !achOpen;
   const win = document.getElementById('win');
@@ -1285,6 +1290,7 @@ let shiftOpen = false;
 function toggleShift(force) {
   if (albumOpen || cheatOpen) return;
   const want = force ?? !shiftOpen;
+  if (!want && st.shiftPending && !resetting) return; // erst „Neue Schicht beginnen“
   if (want && menuOpen && !shiftOpen) { menuOpen = false; document.getElementById('menu').classList.remove('show'); }
   shiftOpen = want;
   menuOpen = want; // Steuerung pausiert wie im Upgrade-Menü
@@ -1340,17 +1346,33 @@ const isAutoUpgrade = (id) => id.startsWith('m_') || ['gradingtisch', 'saugrobot
  * Schicht beenden (halber Werksreset, Marius 19.12.): Geld, Upgrades, Stationen und Helfer weg, Erfahrung dazu.
  * Die Stockwerke werden zurückgesetzt: zurück ins Erdgeschoss, alle Regale wieder voll, verschrottete Regale stehen wieder.
  * Album, Inventar, Statistik, Meilensteine und Erfolge bleiben. Mit „Schichtübergabe“ bleiben Stationen, Bänder und Helfer.
+ * Zwei Schritte (Marius 19.12.): endShift() schreibt die Erfahrung gut und öffnet die Dauerhaften Upgrades; erst
+ * startShift() („Neue Schicht beginnen“) setzt zurück, damit frisch gekaufte Upgrades schon in der neuen Schicht wirken.
+ * Dazwischen steht st.shiftPending im Spielstand (auch nach Neuladen geht es dort weiter).
  */
 function endShift() {
   const gain = xpGain(st);
-  if (gain <= 0 || resetting) { ui.sfx.nope(); return; }
+  if (gain <= 0 || resetting || st.shiftPending) { ui.sfx.nope(); return; }
   build.exit();
   const p = st.perm;
   p.xp += gain; p.got = (p.got || 0) + gain; p.shifts = (p.shifts || 0) + 1;
+  st.shiftPending = gain;
+  recompute();
+  saveNow();
+  ui.sfx.unlock();
+  shiftUi.openPage('perks');
+  if (!shiftOpen) toggleShift(true); else { shiftUi.refresh(); shiftUi.render(st); }
+}
+/** Zweiter Schritt: zurücksetzen und im Erdgeschoss neu laden. */
+function startShift() {
+  const gain = st.shiftPending;
+  if (!gain || resetting) return;
+  const p = st.perm;
   const keepAuto = perkStats(p).handover;
   const start = startLevels(st.levels, p, 0, (id, lvl) => Math.min(lvl, byId[id] ? maxOf(byId[id]) : lvl), isAutoUpgrade);
   // Spielstand wie beim Speichern (Helfer und Bänder haben abgegeben), dann zurücksetzen und im Erdgeschoss neu laden
   const next = snapshot();
+  delete next.shiftPending;
   const fresh = freshState();
   const shelves = fullShelvesOf(0);
   Object.assign(next, {
@@ -1368,6 +1390,7 @@ function endShift() {
   const json = serialize(next);
   try { localStorage.setItem(SAVE_KEY, json); } catch (e) { /* egal */ }
   resetting = true;
+  delete st.shiftPending;
   toggleShift(false);
   ui.sfx.unlock();
   document.getElementById('travel-text').textContent = `Feierabend! Schicht ${fmtInt(p.shifts + 1)} beginnt im Erdgeschoss …`;
@@ -1385,7 +1408,8 @@ function shiftNewsBanner() {
 }
 shiftUi.initShiftMenu({
   endShift,
-  close: () => toggleShift(false),
+  startShift,
+  close: () => (st.shiftPending ? startShift() : toggleShift(false)),
   getState: () => st,
   buyPerk: (id) => {
     if (!buyPerk(st.perm, id)) { ui.sfx.nope(); return; }
@@ -3084,6 +3108,7 @@ window.addEventListener('beforeunload', () => { if (!resetting) saveNow(); });
 setInterval(() => { if (!resetting) doSave(); }, 8000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${floorSetsLabel(FLOOR)} · ${fmtInt(leftHere)} Packs`, 'good');
 shiftNewsBanner();
+if (st.shiftPending) setTimeout(() => { shiftUi.openPage('perks'); toggleShift(true); }, 300); // Schichtende war begonnen, aber noch keine neue Schicht
 
 // ---------- Grafik automatisch anpassen ----------
 // Im Auto-Modus wird die Bildrate laufend gemessen. Liegt sie mehrere Sekunden unter 45 Bildern pro Sekunde oder ruckelt es,
@@ -3189,5 +3214,5 @@ requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
 /*#cheats*/
-window.__tcg = { byId, fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave: saveNow, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { byId, fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, startShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave: saveNow, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
 /*#/cheats*/

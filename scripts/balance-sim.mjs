@@ -1,7 +1,9 @@
 // Balance-Simulation für TCG Madness: spielt das Spiel aus Spielersicht durch (Handarbeit, Laufen,
 // Rucksack, Helfer, Etagen, Meilensteine, Schichtende, Album/Sets) mit den echten Formeln aus src/.
-// Aufruf: node scripts/balance-sim.mjs [roi|cheap] [none|x2] [Stunden] [Qualität 0/1/2/-1] [album|noalbum]
+// Aufruf: node scripts/balance-sim.mjs [roi|cheap|help|helpsave] [none|x2] [Stunden] [Qualität 0/1/2/-1] [album|noalbum]
 // roi = kauft nach bestem Preis-Leistungs-Verhältnis, cheap = wie Auto-Kauf (immer das Billigste),
+// help = Helfer und Stationen zuerst, sobald bezahlbar, sonst wie Auto-Kauf; helpsave = spart sogar auf den nächsten Helfer.
+// AUTO=1: sobald Roboter, Öffner und Graderin laufen (frühestens nach AT Sekunden), arbeitet nur noch die Automatisierung.
 // x2 = Schichtende, sobald es mindestens 20 Erfahrung bzw. so viel wie die bisherige bringt (PMIN, PFAC), nicht mehr auf dem Dachboden (PSTOP).
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
@@ -194,6 +196,12 @@ function trip(levels, quality = curQ) {
   const d = Math.max(4, distAt(f, floorDone(f)) - reachBonus);
   const walk = (2 * d) / (RUN * S.walkMult) + Math.min(shelves, 50) * 1.2 + 3;
   let tTrip = best + walk;
+  if (g.auto) { // nur Helfer und Bänder, nichts von Hand
+    const A = autoRate(S, levels, f), ev = packEV(f, S), dt = 5;
+    const hp = Math.min(A.packs * dt, Math.max(0, left));
+    const gm = S.grading ? gradeAvg(S) : 1;
+    return { S, P: 0, tTrip: dt, value: 0, helpPacks: hp, helpValue: (left > 0 ? A.packs * dt : 0) * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gm - 1)), how: 'Auto', graded: true, ev, mult: 1, d, work: 0, walk: 0, Gh: 0, Oh: 0, Gv: 0, Om: 0 };
+  }
   // Wert
   const ev = packEV(f, S);
   const cards = P * perPack;
@@ -288,6 +296,14 @@ function buyLoop() {
   for (let guard = 0; guard < 400; guard++) {
     const c = candidates();
     if (!c.length) return;
+    if (STRAT === 'help' || STRAT === 'helpsave') {
+      const isH = (u) => u.type || u.cat === 'auto' || u.id === 'gradingtisch';
+      const h = c.filter((x) => isH(x.u)).sort((a, b) => a.cost - b.cost), o = c.filter((x) => !isH(x.u)).sort((a, b) => a.cost - b.cost);
+      if (h.length && g.money >= h[0].cost) { doBuy(h[0].u, h[0].cost); continue; }
+      if (STRAT === 'helpsave' && h.length && g.auto) return;
+      if (!o.length || g.money < o[0].cost) return;
+      doBuy(o[0].u, o[0].cost); continue;
+    }
     if (STRAT === 'cheap') {
       c.sort((a, b) => a.cost - b.cost);
       if (g.money < c[0].cost) return;
@@ -393,6 +409,7 @@ while (g.t < HOURS * 3600) {
   }
   if (g.reached === 4 && g.left.every((x) => x <= 0)) { log('LADEN LEER – Gras anfassen'); break; }
   buyLoop();
+  if (process.env.AUTO === '1' && !g.auto && g.t >= +(process.env.AT || 0) && autoRate(stats(g.levels), g.levels, g.reached).packs > 0 && g.levels.grader) { g.auto = true; log(`>>> ab jetzt nur Automatisierung, ${Math.round(g.opened)} Packs geöffnet, Helfer ${autoRate(stats(g.levels), g.levels, g.reached).packs.toFixed(1)}/s, Etage ${g.reached}`); }
   maybePrestige();
   while (ci < checkpoints.length && g.t >= checkpoints[ci]) {
     const rr = trip(g.levels, q);

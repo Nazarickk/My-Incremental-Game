@@ -344,8 +344,8 @@ export const TREK_STEP = 1.15, BOTTOM_STEP = 1.12;
 export const RIP_HOLD_MAX = 6;
 export const BULK_MAX = 1500;
 // Helfer-Ausrüstung je höchster Etage (EG, 1. Stock … Dachboden): ab dem 1. Stock schaffen alle Helfer mehr pro Arbeitsgang
-// (Marius 2026-12-22: Automatisierung oben schneller). Dafür wachsen Mk II und Helfer-KI flacher (×1,05 je Stufe), sonst wäre der Durchlauf zu kurz.
-export const HELPER_GEAR = [1, 1.3, 1.3, 1.3, 1.3];
+// (Marius 2026-12-22: Automatisierung fällt nach oben stärker ins Gewicht, Dachboden nur mit Helfern etwa 2 h). Dafür wachsen Mk II und Helfer-KI flacher (×1,05 je Stufe), sonst wäre der Durchlauf zu kurz.
+export const HELPER_GEAR = [1, 1.4, 1.6, 1.8, 2];
 /** Takt der Helfer (Marius 2026-12-18: aufeinander abgestimmt, 2 Helfer je Station). Sekunden je Arbeitsgang,
  *  Roboter-Ladung in Packs je npcCap. 2 Öffner = 1 Tisch = 2 Graderinnen; ein Roboter versorgt etwa zwei Öffner.
  *  gradeReserve: Bei gleicher Ausbaustufe schaffen die Graderinnen so viel mehr, als die Öffner liefern (Marius 2026-12-22).

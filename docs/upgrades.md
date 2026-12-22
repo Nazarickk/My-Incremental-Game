@@ -86,7 +86,8 @@ Bekannt und noch offen: Auf dem 3. Stock und dem Dachboden gibt es gegen Ende ei
 - **Grader und Öffner:** Eine Graderin bewertet pro Arbeitsgang alles, was ein Öffner im selben Takt aufreißt, samt Bonus-Packs (Doppelboden), plus 15 % Reserve (`gradeLoad`, `NPC.gradeReserve`). Vorher zählten die Bonus-Packs nicht mit und das Grading schaffte bei gleicher Stufe nur 77 bis 85 % der Karten.
 - **Kein Bremsen durch die Bildrate:** Helfer arbeiten mit der übrigen Zeit im selben Bild weiter, und sehr kurze Arbeitsgänge werden zu Stapeln von mindestens 0,25 s zusammengefasst (`NPC.minCycle`). Vorher kostete jeder Übergang ein ganzes Bild: Voll ausgebaut öffneten die Helfer im 3. Stock nur 58 % und auf dem Dachboden nur 29 % der berechneten Menge (bei 60 Bildern pro Sekunde, bei 15 nur 22 % und 7 %). Jetzt sind es überall ab dem 1. Stock 97 bis 100 %.
 - Roboter laden 90 statt 60 Packs je `npcCap`, Tische und Sammelstationen halten bei schnellen Öffnern mehr Vorrat, und die oberen Band-Typen tragen mehr.
-- Spieldauer in der Simulation: 4:54 h ohne Schichtende (Auto-Kauf 6:06 h), 3:31 h mit. Die alten Werte (5:12, 6:21 und 3:57 h) rechneten ohne die Bildraten-Bremse; mit ihr waren es rund 7:37, 9:16 und 5:36 h.
+- Nur Automatisierung (Helfer zuerst gekauft, sonst Auto-Kauf, neue Karten ins Album, die ersten 20 Minuten von Hand; `AUTO=1 node scripts/balance-sim.mjs help none 60`): 11:57 h, davon Dachboden 1:57 h (Ziel von Marius: etwa 2 h).
+- Spieldauer mit Handarbeit in der Simulation: 4:02 h ohne Schichtende (Auto-Kauf 5:07 h), 3:02 h mit. Die alten Werte (5:12, 6:21 und 3:57 h) rechneten ohne die Bildraten-Bremse; mit ihr waren es rund 7:37, 9:16 und 5:36 h.
 
 ## Etagen (fünf Stück, siehe `src/floors.js`)
 
@@ -112,7 +113,7 @@ Oben die Etagen-Upgrades, darunter die Übersicht aller Etagen mit „Hingehen�
 
 ## Obergrenzen je Etage (Helfer und Einrichtung)
 
-Helfer, ihre Tempo-Upgrades und weitere Stationen gibt es schon im Erdgeschoss, aber nur wenige. Die Grenze hängt von der höchsten erreichten Etage ab (`caps` in `src/upgrades.js` und `src/state.js`). Stufen über der Erdgeschoss-Grenze kosten je Etage ×40 (`FLOOR_PRICE`). Ab dem 1. Stock schaffen alle Helfer ×1,3 pro Arbeitsgang (`HELPER_GEAR`). Roboter Mk II und Helfer-KI geben je Stufe ×1,05 Menge.
+Helfer, ihre Tempo-Upgrades und weitere Stationen gibt es schon im Erdgeschoss, aber nur wenige. Die Grenze hängt von der höchsten erreichten Etage ab (`caps` in `src/upgrades.js` und `src/state.js`). Stufen über der Erdgeschoss-Grenze kosten je Etage ×40 (`FLOOR_PRICE`). Ab dem 1. Stock schaffen alle Helfer mehr pro Arbeitsgang: ×1,4 / ×1,6 / ×1,8 / ×2 vom 1. Stock bis zum Dachboden (`HELPER_GEAR`). Roboter Mk II und Helfer-KI geben je Stufe ×1,05 Menge.
 
 | Upgrade | EG | 1. Stock | 2. Stock | 3. Stock | Dachboden |
 | --- | --- | --- | --- | --- | --- |

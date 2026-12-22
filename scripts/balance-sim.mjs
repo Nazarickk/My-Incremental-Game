@@ -1,7 +1,9 @@
 // Balance-Simulation für TCG Madness: spielt das Spiel aus Spielersicht durch (Handarbeit, Laufen,
 // Rucksack, Helfer, Etagen, Meilensteine, Schichtende, Album/Sets) mit den echten Formeln aus src/.
-// Aufruf: node scripts/balance-sim.mjs [roi|cheap] [none|x2] [Stunden] [Qualität 0/1/2/-1] [album|noalbum]
+// Aufruf: node scripts/balance-sim.mjs [roi|cheap|help|helpsave] [none|x2] [Stunden] [Qualität 0/1/2/-1] [album|noalbum]
 // roi = kauft nach bestem Preis-Leistungs-Verhältnis, cheap = wie Auto-Kauf (immer das Billigste),
+// help = Helfer und Stationen zuerst, sobald bezahlbar, sonst wie Auto-Kauf; helpsave = spart sogar auf den nächsten Helfer.
+// AUTO=1: sobald Roboter, Öffner und Graderin laufen (frühestens nach AT Sekunden), arbeitet nur noch die Automatisierung.
 // x2 = Schichtende, sobald es mindestens 20 Erfahrung bzw. so viel wie die bisherige bringt (PMIN, PFAC), nicht mehr auf dem Dachboden (PSTOP).
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
@@ -194,6 +196,12 @@ function trip(levels, quality = curQ) {
   const d = Math.max(4, distAt(f, floorDone(f)) - reachBonus);
   const walk = (2 * d) / (RUN * S.walkMult) + Math.min(shelves, 50) * 1.2 + 3;
   let tTrip = best + walk;
+  if (g.auto) { // nur Helfer und Bänder, nichts von Hand
+    const A = autoRate(S, levels, f), ev = packEV(f, S), dt = 5;
+    const hp = Math.min(A.packs * dt, Math.max(0, left));
+    const gm = S.grading ? gradeAvg(S) : 1;
+    return { S, P: 0, tTrip: dt, value: 0, helpPacks: hp, helpValue: (left > 0 ? A.packs * dt : 0) * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gm - 1)), how: 'Auto', graded: true, ev, mult: 1, d, work: 0, walk: 0, Gh: 0, Oh: 0, Gv: 0, Om: 0 };
+  }
   // Wert
   const ev = packEV(f, S);
   const cards = P * perPack;
@@ -228,7 +236,7 @@ function autoRate(S, levels, f) {
   const lines = Math.min(fed, 6 + 2 * mergers); // Bänder, die am Schacht ankommen (Merger fassen 3 zu 1 zusammen)
   const B = Math.min(fed * cap, lines * cap, 6 * cap);
   const packs = Math.min(R, O, B);
-  const G = Math.min(S.graders, NPC.seats * gradings) * N * sp * S.graderSpeed / NPC.gradeWork; // Packs/s
+  const G = Math.min(S.graders, NPC.seats * gradings) * (UP.gradeLoad(S) / (15 * (1 + S.bonusPack))) * sp * S.graderSpeed / NPC.gradeWork; // Packs/s
   const graded = packs > 0 ? Math.min(1, G / packs) : 0;
   const bottleneck = packs === R ? 'Roboter' : packs === O ? 'Öffner' : 'Band';
   return { packs, graded, bottleneck, R, O, B };
@@ -288,6 +296,14 @@ function buyLoop() {
   for (let guard = 0; guard < 400; guard++) {
     const c = candidates();
     if (!c.length) return;
+    if (STRAT === 'help' || STRAT === 'helpsave') {
+      const isH = (u) => u.type || u.cat === 'auto' || u.id === 'gradingtisch';
+      const h = c.filter((x) => isH(x.u)).sort((a, b) => a.cost - b.cost), o = c.filter((x) => !isH(x.u)).sort((a, b) => a.cost - b.cost);
+      if (h.length && g.money >= h[0].cost) { doBuy(h[0].u, h[0].cost); continue; }
+      if (STRAT === 'helpsave' && h.length && g.auto) return;
+      if (!o.length || g.money < o[0].cost) return;
+      doBuy(o[0].u, o[0].cost); continue;
+    }
     if (STRAT === 'cheap') {
       c.sort((a, b) => a.cost - b.cost);
       if (g.money < c[0].cost) return;
@@ -345,14 +361,14 @@ function maybePrestige() {
   // Perks: zuerst das Wunsch-Upgrade (PRIO, z. B. uebergabe), sonst immer das billigste kaufen
   const prio = process.env.PRIO && SH.perkById[process.env.PRIO];
   if (prio && !(g.perm.levels[prio.id] >= prio.max) && SH.xpFree(g.perm) >= SH.perkCost(prio, g.perm.levels[prio.id] || 0)) SH.buyPerk(g.perm, prio.id);
+  const ban = (process.env.BAN || '').split(','); // zum Vergleich: ohne diese Dauerhaften Upgrades
   for (;;) {
-    const opts = SH.PERKS.map((p) => ({ p, lvl: g.perm.levels[p.id] || 0 })).filter((o) => o.lvl < o.p.max).map((o) => ({ ...o, c: SH.perkCost(o.p, o.lvl) })).sort((a, b) => a.c - b.c);
+    const opts = SH.PERKS.filter((p) => !ban.includes(p.id)).map((p) => ({ p, lvl: g.perm.levels[p.id] || 0 })).filter((o) => o.lvl < o.p.max).map((o) => ({ ...o, c: SH.perkCost(o.p, o.lvl) })).sort((a, b) => a.c - b.c);
     if (!opts.length || SH.xpFree(g.perm) < opts[0].c) break;
     SH.buyPerk(g.perm, opts[0].p.id);
   }
-  const capOf = (id, lvl) => Math.min(lvl, UP.maxOf(UP.byId[id]));
-  const s = SH.startLevels(g.levels, g.perm, 0, capOf, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
-  g.levels = s.levels; g.money = s.money;
+  g.levels = SH.startLevels(g.levels, g.perm, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
+  g.money = 0;
   // Schichtende setzt die Stockwerke zurück (Marius 19.12.): zurück ins EG, alle Regale wieder voll
   g.reached = 0; g.left = FLOORS.map((F) => F.packs); floorAt.length = 0; floorAt.push(g.t);
   g.shifts.push([g.t, gain, g.perm.xp]);
@@ -393,6 +409,7 @@ while (g.t < HOURS * 3600) {
   }
   if (g.reached === 4 && g.left.every((x) => x <= 0)) { log('LADEN LEER – Gras anfassen'); break; }
   buyLoop();
+  if (process.env.AUTO === '1' && !g.auto && g.t >= +(process.env.AT || 0) && autoRate(stats(g.levels), g.levels, g.reached).packs > 0 && g.levels.grader) { g.auto = true; log(`>>> ab jetzt nur Automatisierung, ${Math.round(g.opened)} Packs geöffnet, Helfer ${autoRate(stats(g.levels), g.levels, g.reached).packs.toFixed(1)}/s, Etage ${g.reached}`); }
   maybePrestige();
   while (ci < checkpoints.length && g.t >= checkpoints[ci]) {
     const rr = trip(g.levels, q);

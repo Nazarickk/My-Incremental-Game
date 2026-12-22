@@ -39,9 +39,9 @@ const n0 = (v) => new Intl.NumberFormat('de-DE').format(Math.round(v));
 export const BELT_TIERS = [
   { name: 'Gummiband', frame: 0x5b6472, edge: '#f2c230', cap: 2300 },
   { name: 'Rollenband', frame: 0x3d6fb3, edge: '#9fd3ff', cap: 30000 },
-  { name: 'Express-Band', frame: 0x2f9a5a, edge: '#7dffb0', cap: 300000 },
-  { name: 'Turbo-Band', frame: 0xc9861f, edge: '#ffe066', cap: 3200000 },
-  { name: 'Hyper-Band', frame: 0x8a3ad1, edge: '#ff7df0', cap: 28000000 },
+  { name: 'Express-Band', frame: 0x2f9a5a, edge: '#7dffb0', cap: 800000 },
+  { name: 'Turbo-Band', frame: 0xc9861f, edge: '#ffe066', cap: 10000000 },
+  { name: 'Hyper-Band', frame: 0x8a3ad1, edge: '#ff7df0', cap: 150000000 },
 ];
 
 export const UPGRADES = [
@@ -343,11 +343,18 @@ export const TREK_STEP = 1.15, BOTTOM_STEP = 1.12;
 // Klick-Ausdauer wirkt auch aufs Aufreißen von Hand (höchstens ×RIP_HOLD_MAX mehr Packs pro Riss).
 export const RIP_HOLD_MAX = 6;
 export const BULK_MAX = 1500;
-// Helfer-Ausrüstung je höchster Etage (EG, 1. Stock … Dachboden): ab dem 1. Stock tragen und öffnen Helfer ganze Kisten.
-export const HELPER_GEAR = [1, 1, 1, 1, 1];
+// Helfer-Ausrüstung je höchster Etage (EG, 1. Stock … Dachboden): ab dem 1. Stock schaffen alle Helfer mehr pro Arbeitsgang
+// (Marius 2026-12-22: Automatisierung fällt nach oben stärker ins Gewicht, Dachboden nur mit Helfern etwa 2 h). Dafür wachsen Mk II und Helfer-KI flacher (×1,05 je Stufe), sonst wäre der Durchlauf zu kurz.
+export const HELPER_GEAR = [1, 1.4, 1.6, 1.8, 2];
 /** Takt der Helfer (Marius 2026-12-18: aufeinander abgestimmt, 2 Helfer je Station). Sekunden je Arbeitsgang,
- *  Roboter-Ladung in Packs je npcCap. 2 Öffner = 1 Tisch = 2 Graderinnen; ein Roboter versorgt etwa einen Öffner. */
-export const NPC = { openWork: 4, gradeWork: 4, robotLoad: 60, seats: 2 };
+ *  Roboter-Ladung in Packs je npcCap. 2 Öffner = 1 Tisch = 2 Graderinnen; ein Roboter versorgt etwa zwei Öffner.
+ *  gradeReserve: Bei gleicher Ausbaustufe schaffen die Graderinnen so viel mehr, als die Öffner liefern (Marius 2026-12-22).
+ *  minCycle: schnellere Arbeitsgänge werden zu einem von dieser Dauer (Sekunden) zusammengefasst. */
+export const NPC = { openWork: 4, gradeWork: 4, robotLoad: 90, seats: 2, gradeReserve: 1.15, minCycle: 0.25 };
+/** Karten, die eine Graderin pro Arbeitsgang bewertet: alles, was ein Öffner im selben Takt aufreißt (samt Bonus-Packs), plus Reserve. */
+export const gradeLoad = (s) => 15 * (1 + (s.bonusPack || 0)) * NPC.gradeReserve * s.npcCap;
+/** Wie viele Arbeitsgänge ein Helfer zusammenfasst, wenn einer nur `work / rate` Sekunden dauert. */
+export const batchCycles = (work, rate) => Math.max(1, Math.ceil((NPC.minCycle * rate) / work));
 
 export function upgradeCost(u, lvl) {
   return Math.ceil(u.base * COST_SCALE * Math.pow(u.factor || 1, lvl) * FLOOR_PRICE ** tierOf(u, lvl));
@@ -421,9 +428,9 @@ function baseDerive(levels) {
   const bagMult = 1.25 ** L('saugbeutel') * turbine * blackHole;
   const vacuumBoost = 1.05 ** L('industriesauger');
   const vacuumFactor = 1.5 * (1 + 0.03 * L('saugkraft'));
-  const fleet = 1.08 ** L('roboflotte'), ai = 1.08 ** L('helferki');
-  // Helfer-Ausrüstung: auf jeder höheren Etage tragen und öffnen Helfer ganze Kisten statt einzelner Packs
-  const npcCap = 1.75 ** L('kisten') * (1 + 0.1 * L('schulung')) * fleet * ai;
+  const fleet = 1.05 ** L('roboflotte'), ai = 1.05 ** L('helferki');
+  // Packs pro Arbeitsgang: Kisten, Schulung, Mk II, KI und die Ausrüstung der höchsten Etage
+  const npcCap = 1.75 ** L('kisten') * (1 + 0.1 * L('schulung')) * fleet * ai * HELPER_GEAR[Math.min(gearFloor, HELPER_GEAR.length - 1)];
   const handCap = Math.max(grab, (10 + 15 * L('korb') + 2 * L('arme')) * ms(L('korb'), 10) * hands * quickGrab * manual);
   // Rucksack (Kartentasche): Grundwert BAG_START Karten, je Stufe ×BAG_STEP, Trekking- und Bodenloser Rucksack obendrauf
   const trekking = TREK_STEP ** L('trekking'), bottomless = BOTTOM_STEP ** L('bodenlos');

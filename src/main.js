@@ -6,7 +6,7 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
-import { NPC, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
+import { NPC, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
@@ -776,6 +776,7 @@ function startGame() {
   document.getElementById('start').classList.remove('show');
   requestLock(true);
   if (again) return;
+  refundNews();
   if (isDeckMode()) ui.toast('🃏 Deckbau-Spielstand: alle 52 Sets haben auf jeder Etage eigene Regale. Album- und Set-Bonus zählen erst ab der Etage des Sets.', 'good', 6000);
   audio.setFloorMusic(FLOOR);
   audio.setShredderPos(world.chute.mouth);
@@ -1090,7 +1091,7 @@ function fullAutomation() {
   for (const t of tab) {
     if (!belts.freeOuts(t.id).length || !S.grading) continue;
     // nächste Grading-Station mit freiem Eingang (Seiteneingang zuerst: der liegt beim automatischen Aufstellen direkt vor dem Tisch)
-    const done = near(gr, t).some((g) => [1, 0].some((port) => !belts.inBelts(g.id).some((b) => b.to.port === port) && tryBelt({ kind: 'out', sid: t.id, port: 0 }, { kind: 'in', sid: g.id, port })));
+    const done = near(gr, t).sort((p, q) => belts.inBelts(p.id).length - belts.inBelts(q.id).length).some((g) => [1, 0].some((port) => !belts.inBelts(g.id).some((b) => b.to.port === port) && tryBelt({ kind: 'out', sid: t.id, port: 0 }, { kind: 'in', sid: g.id, port })));
     if (done) continue;
   }
   const chuteFor = (sid) => { const s = stationById(sid); for (const p of near(belts.ports.map((q) => ({ ...q, x: q.at.x, z: q.at.z })), s)) if (free(belts.portBelt(p.i)) && tryBelt({ kind: 'out', sid, port: 0 }, { kind: 'chute', port: p.i })) return true; return false; };
@@ -1369,14 +1370,14 @@ function startShift() {
   if (!gain || resetting) return;
   const p = st.perm;
   const keepAuto = perkStats(p).handover;
-  const start = startLevels(st.levels, p, 0, (id, lvl) => Math.min(lvl, byId[id] ? maxOf(byId[id]) : lvl), isAutoUpgrade);
+  const levels = startLevels(st.levels, p, isAutoUpgrade);
   // Spielstand wie beim Speichern (Helfer und Bänder haben abgegeben), dann zurücksetzen und im Erdgeschoss neu laden
   const next = snapshot();
   delete next.shiftPending;
   const fresh = freshState();
   const shelves = fullShelvesOf(0);
   Object.assign(next, {
-    money: start.money, levels: start.levels, hands: fresh.hands, pocket: fresh.pocket, inProgress: [],
+    money: 0, levels, hands: fresh.hands, pocket: fresh.pocket, inProgress: [],
     streak: 0, dry: 0, tool: 'hand',
     floor: 0, reached: 0, floorShelves: { 0: shelves }, shelves, scrapped: {},
     shiftNews: { gain, shifts: p.shifts, xp: p.xp, keepAuto },
@@ -1396,6 +1397,14 @@ function startShift() {
   document.getElementById('travel-text').textContent = `Feierabend! Schicht ${fmtInt(p.shifts + 1)} beginnt im Erdgeschoss …`;
   document.getElementById('travel').classList.add('show');
   setTimeout(() => travelTo(json), 700);
+}
+/** Dauerhafte Upgrades wurden aufgeräumt (shift.js refundOldPerks): beim Spielstart einmal sagen, wie viel Erfahrung zurückkam. */
+function refundNews() {
+  const back = st.perm.refund;
+  if (!back) return;
+  delete st.perm.refund;
+  doSave();
+  setTimeout(() => ui.toast(`⭐ Dauerhafte Upgrades aufgeräumt: ${fmtInt(back)} Erfahrung zurück, neu verteilen mit P`, 'good', 9000), 1500);
 }
 /** Nach dem Schichtende (neu geladen im Erdgeschoss): kurz sagen, was passiert ist. */
 function shiftNewsBanner() {
@@ -2523,9 +2532,10 @@ function faceTowards(fig, x, z) {
   fig.rotation.y += d * 0.25;
 }
 
+/** Einen Weg weitergehen. Rückgabe: Zeit, die nach der Ankunft übrig ist (0 = noch unterwegs). */
 function step(a, dt) {
   const speed = (a.kind === 'robot' ? 2.6 * S.robotSpeed : 2.0) * S.npcSpeed;
-  if (!a.path.length) return false;
+  if (!a.path.length) return dt;
   // Übrige Strecke läuft am nächsten Wegpunkt weiter (sonst schafft ein schneller Helfer höchstens einen Wegpunkt pro Bild)
   let mv = speed * dt, p = null;
   while (a.path.length && mv > 0) {
@@ -2536,7 +2546,7 @@ function step(a, dt) {
     else { a.fig.position.addScaledVector(tmpV, mv / d); mv = 0; }
   }
   if (!quiet && p) faceTowards(a.fig, p.x, p.z);
-  return true;
+  return mv / speed;
 }
 
 /** Ist der Helfer an seinem Stammplatz? Sonst hinlaufen. */
@@ -2547,15 +2557,23 @@ function atHome(a) {
   return true;
 }
 
+/**
+ * Einen Schritt nachdenken und arbeiten. Rückgabe: Zeit, die davon übrig ist. updateAgents() macht damit im selben Bild
+ * weiter: Sonst verliert ein schneller Helfer an jedem Übergang (fertig, nächstes Pack, loslaufen) ein ganzes Bild.
+ */
 function think(a, dt) {
-  const pos = a.fig.position;
-  if (a.wait > 0) { a.wait -= dt * S.npcSpeed; return; }
+  if (a.wait > 0) {
+    const need = a.wait / S.npcSpeed;
+    if (dt < need) { a.wait -= dt * S.npcSpeed; return 0; }
+    a.wait = 0;
+    return dt - need;
+  }
   const own = stationById(st.crew[a.kind][a.slot]);
   switch (a.kind) {
     case 'robot': {
       if (a.phase === 'toShelf') {
         const n = st.shelves[a.shelf];
-        if (!n) { a.phase = 'idle'; return; }
+        if (!n) { a.phase = 'idle'; return dt; }
         const take = Math.min(n, Math.max(1, Math.round(NPC.robotLoad * S.npcCap)));
         a.look = shelfPackTiles(world.shelves[a.shelf], n, n - take, 6);
         st.shelves[a.shelf] -= take; a.carry = take;
@@ -2563,17 +2581,17 @@ function think(a, dt) {
         a.wait = 0.6;
         a.phase = 'toTable';
         goTo(a, () => homeOf(a));
-        return;
+        return dt;
       }
       if (a.phase === 'toTable') {
-        if (!own) { a.wait = 1; return; }
+        if (!own) { a.wait = 1; return 0; }
         own.queue += a.carry; a.carry = 0;
         if (!quiet) setCarry(a, 'packs', 0);
         a.wait = 0.4; a.phase = 'idle';
-        return;
+        return dt;
       }
-      if (!own) { if (atHome(a)) a.wait = 1; return; }
-      if (own.queue >= 600 * S.npcCap) { if (atHome(a)) a.wait = 1; return; }
+      if (!own) { if (atHome(a)) a.wait = 1; return 0; }
+      if (own.queue >= S.npcCap * Math.max(600, 9 * NPC.seats * S.npcSpeed * S.openerSpeed / NPC.openWork)) { if (atHome(a)) a.wait = 1; return 0; }
       // nächstgelegenes Regal mit Packs (verteilt nach Nummer, damit nicht alle zum selben fahren)
       const from = homeOf(a);
       let best = -1, bd = Infinity;
@@ -2582,47 +2600,59 @@ function think(a, dt) {
         const d = Math.hypot(s.front.x - from.x, s.front.z - from.z) + ((i + a.slot * 7) % 5) * 0.8;
         if (d < bd) { bd = d; best = i; }
       });
-      if (best < 0) { a.wait = 2; return; }
+      if (best < 0) { a.wait = 2; return 0; }
       a.shelf = best;
       const f = world.shelves[best].front;
       goTo(a, () => new THREE.Vector3(f.x, 0, f.z));
       a.phase = 'toShelf';
-      return;
+      return dt;
     }
     case 'opener': {
-      if (!own) { if (atHome(a)) a.wait = 1; return; }
+      if (!own) { if (atHome(a)) a.wait = 1; return 0; }
+      const rate = S.npcSpeed * S.openerSpeed;
       if (a.working) {
-        a.work -= dt * S.npcSpeed * S.openerSpeed;
+        const left = dt - a.work / rate;
+        a.work -= dt * rate;
         if (a.work <= 0) { a.working = false; queueOpen(own, a.packs); if (!quiet && gate('rip' + own.id, 0.12)) { ui.sfx.ripAt(own); if (gate('wrap' + own.id, 0.6)) dropWrapper(own.x + (Math.random() - 0.5) * 2.4, own.z + (Math.random() - 0.5) * 2.4); } }
-        return;
+        return Math.max(0, left);
       }
-      if (!atHome(a)) return;
+      if (!atHome(a)) return dt;
       if (!quiet) faceTowards(a.fig, own.x, own.z);
       if (own.queue > 0) {
-        a.packs = Math.min(own.queue, Math.max(1, Math.floor(S.npcCap)));
-        own.queue -= a.packs; a.working = true; a.work = NPC.openWork;
+        const cap = Math.max(1, Math.floor(S.npcCap));
+        a.packs = Math.min(own.queue, cap * batchCycles(NPC.openWork, rate));
+        own.queue -= a.packs; a.working = true; a.work = a.workAll = NPC.openWork * Math.max(1, a.packs / cap);
+        return dt;
       }
-      return;
+      return 0;
     }
     case 'grader': {
-      if (!own) { if (atHome(a)) a.wait = 1; return; }
+      if (!own) { if (atHome(a)) a.wait = 1; return 0; }
+      const rate = S.npcSpeed * S.graderSpeed;
       if (a.working) {
-        a.work -= dt * S.npcSpeed * S.graderSpeed;
+        const left = dt - a.work / rate;
+        a.work -= dt * rate;
         if (a.work <= 0) {
           a.working = false;
           gradeBatch(own, a.batch);
           if (!quiet) { views.get(own.id).stamp.userData.hit = 0.2; if (gate('stamp' + own.id, 0.12)) ui.sfx.stampAt(own); }
         }
-        return;
+        return Math.max(0, left);
       }
-      if (!atHome(a)) return;
+      if (!atHome(a)) return dt;
       if (!quiet) faceTowards(a.fig, own.x, own.z);
       // Karten kommen nur noch über Förderbänder (oder vom Spieler) an die Station
-      if (own.queue.n) { a.batch = takePile(own.queue, Math.round(15 * S.npcCap)); a.working = true; a.work = NPC.gradeWork; return; }
+      if (own.queue.n) {
+        const cap = Math.max(1, Math.round(gradeLoad(S)));
+        a.batch = takePile(own.queue, cap * batchCycles(NPC.gradeWork, rate));
+        a.working = true; a.work = a.workAll = NPC.gradeWork * Math.max(1, a.batch.n / cap);
+        return dt;
+      }
       a.wait = 0.5;
-      return;
+      return 0;
     }
   }
+  return 0;
 }
 
 // Helfer-Öffnungen: Ein Öffner reißt im Spätspiel Dutzende Packs auf einmal auf (bis zu 120 echt gezogen, je 16 Karten).
@@ -2652,8 +2682,12 @@ function drainOpens(budgetMs = 3) {
 function updateAgents(dt) {
   nav.frameBudget(1); // höchstens ein großes Wegfeld pro Bild neu rechnen
   for (const a of agents) {
-    const moving = step(a, dt);
-    if (!moving) think(a, dt);
+    let left = dt, moving = false;
+    for (let k = 0; left > 1e-6 && k < 40; k++) {
+      if (a.path.length) moving = true;
+      left = step(a, left);
+      if (left > 1e-6) left = think(a, left);
+    }
     if (!quiet) animate(a.fig, dt, moving, a.working || (a.kind === 'robot' && a.wait > 0));
   }
 }
@@ -3031,7 +3065,7 @@ function updateWorldVisuals(dt) {
       const opener = agents.find((a) => a.kind === 'opener' && a.working && st.crew.opener[a.slot] === s.id);
       op.visible = !!opener;
       if (op.visible) {
-        const k = 1 - opener.work / NPC.openWork;
+        const k = 1 - opener.work / (opener.workAll || NPC.openWork);
         op.rotation.z = Math.sin(t * 30) * 0.15 * k;
         op.scale.set(1 + k * 0.3, 1 - k * 0.2, 1);
       }

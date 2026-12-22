@@ -229,7 +229,7 @@ function autoRate(S, levels, f) {
   if (!S.robots || !S.openers || !tables) return { packs: 0, graded: 0, bottleneck: '-' };
   const N = S.npcCap, sp = S.npcSpeed;
   const dh = distAt(f, floorDone(f)) + 8;
-  const R = S.robots * (NPC.robotLoad * N) / ((2 * dh) / (2.6 * S.robotSpeed * sp) + 1.0 / sp);
+  const R = S.robots * UP.robotLoad(S) / ((2 * dh) / (2.6 * S.robotSpeed * sp) + 1.0 / sp);
   const fed = Math.min(tables, 3 * collectors, Math.ceil(S.openers / NPC.seats));
   const O = Math.min(S.openers, NPC.seats * fed) * N * sp * S.openerSpeed / NPC.openWork;
   const cap = S.beltCap / 15; // Packs/s je Band

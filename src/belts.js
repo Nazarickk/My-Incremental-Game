@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { ROOM, STATION_TYPES, CHUTE, CHUTE_PORTS, SHELF_ZONE_FRONT, toWorld, stationRect } from './layout.js';
 import { toon, metal, Label } from './toon.js';
-import { BELT_TIERS } from './upgrades.js';
+import { BELT_TIERS, NPC } from './upgrades.js';
 import { mergeParts } from './bake.js';
 
 export const BELT_COST_PER_M = 2;
@@ -401,7 +401,9 @@ export function createBelts(o) {
     tick(dt, S) {
       const st = o.getState();
       const speed = S.beltSpeed || 1.2;
-      const tableMax = 200 * (S.npcCap || 1);
+      // Vorrat am Tisch: mindestens 200 Packs je npcCap, bei schnellen Öffnern so viel, wie sie verbrauchen, bis Nachschub da ist
+      const useRate = (S.npcCap || 1) * NPC.seats * (S.npcSpeed || 1) * (S.openerSpeed || 1) / NPC.openWork;
+      const tableMax = (len) => Math.max(200 * (S.npcCap || 1), useRate * (len / speed + 2 * EMIT_EVERY + 2 * NPC.minCycle));
       // Bandkapazität: so viele Karten nimmt ein Band je Takt höchstens mit (Rest bleibt an der Station liegen)
       const capCards = Math.max(1, (S.beltCap || Infinity) * EMIT_EVERY);
       const take = (n) => (n <= capCards ? n : Math.floor(capCards));
@@ -418,7 +420,7 @@ export function createBelts(o) {
             // Packs nur so viele, wie der Tisch gerade braucht (der Rest wartet in der Sammelstation)
             const t = o.stationById(b.to.sid);
             const coming = fl.reduce((a, it) => a + it.n, 0);
-            const k = t ? Math.min(s.queue, Math.max(0, Math.ceil(tableMax - t.queue - coming)), Math.max(1, Math.floor(capCards / 15))) : 0;
+            const k = t ? Math.min(s.queue, Math.max(0, Math.ceil(tableMax(len) - t.queue - coming)), Math.max(1, Math.floor(capCards / 15))) : 0;
             if (k > 0) { fl.push({ d: 0, n: k, v: 0, g: 2 }); s.queue -= k; }
           } else if (s && s.type === 'table' && s.tray.n) { const k = take(s.tray.n); const v = s.tray.v * (k / s.tray.n); fl.push({ d: 0, n: k, v, g: 0 }); s.tray.n -= k; s.tray.v -= v; }
           else if (s && s.type === 'grading' && s.graded.n) { const k = take(s.graded.n); const v = s.graded.value * (k / s.graded.n); fl.push({ d: 0, n: k, v, g: 1 }); s.graded.n -= k; s.graded.value -= v; }

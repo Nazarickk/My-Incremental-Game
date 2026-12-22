@@ -105,7 +105,7 @@ function renderStart(st, list, gain) {
   el.innerHTML = `<div class="badge">FEIERABEND</div>
     <div class="up-head"><b>🌙 Schicht ${fmtInt(st.perm.shifts || 0)} beendet</b><small>+${fmtInt(gain)} ⭐ Erfahrung</small></div>
     <div class="up-desc">Gib deine Erfahrung jetzt für Dauerhafte Upgrades aus: Sie wirken schon ab der ersten Minute der neuen Schicht
-      (z. B. Startgeld, Werkzeugkiste, Stammpersonal, Schichtübergabe). Dann geht es im Erdgeschoss mit vollen Regalen weiter.</div>
+      (z. B. Schichtübergabe und Gutes Gedächtnis). Dann geht es im Erdgeschoss mit vollen Regalen weiter.</div>
     <button>🌅 Neue Schicht ${fmtInt((st.perm.shifts || 0) + 1)} beginnen</button>`;
   el.querySelector('button').onclick = () => hooks.startShift();
   list.appendChild(el);
@@ -113,7 +113,7 @@ function renderStart(st, list, gain) {
 
 function renderPerks(st, list, free, pending = 0) {
   const perm = st.perm;
-  const p = perkStats(perm, 0); // jede Schicht beginnt im Erdgeschoss
+  const p = perkStats(perm);
   if (!pending) {
     const note = document.createElement('div');
     note.className = 'up note';

@@ -228,7 +228,7 @@ function autoRate(S, levels, f) {
   const lines = Math.min(fed, 6 + 2 * mergers); // Bänder, die am Schacht ankommen (Merger fassen 3 zu 1 zusammen)
   const B = Math.min(fed * cap, lines * cap, 6 * cap);
   const packs = Math.min(R, O, B);
-  const G = Math.min(S.graders, NPC.seats * gradings) * N * sp * S.graderSpeed / NPC.gradeWork; // Packs/s
+  const G = Math.min(S.graders, NPC.seats * gradings) * (UP.gradeLoad(S) / (15 * (1 + S.bonusPack))) * sp * S.graderSpeed / NPC.gradeWork; // Packs/s
   const graded = packs > 0 ? Math.min(1, G / packs) : 0;
   const bottleneck = packs === R ? 'Roboter' : packs === O ? 'Öffner' : 'Band';
   return { packs, graded, bottleneck, R, O, B };
@@ -345,14 +345,14 @@ function maybePrestige() {
   // Perks: zuerst das Wunsch-Upgrade (PRIO, z. B. uebergabe), sonst immer das billigste kaufen
   const prio = process.env.PRIO && SH.perkById[process.env.PRIO];
   if (prio && !(g.perm.levels[prio.id] >= prio.max) && SH.xpFree(g.perm) >= SH.perkCost(prio, g.perm.levels[prio.id] || 0)) SH.buyPerk(g.perm, prio.id);
+  const ban = (process.env.BAN || '').split(','); // zum Vergleich: ohne diese Dauerhaften Upgrades
   for (;;) {
-    const opts = SH.PERKS.map((p) => ({ p, lvl: g.perm.levels[p.id] || 0 })).filter((o) => o.lvl < o.p.max).map((o) => ({ ...o, c: SH.perkCost(o.p, o.lvl) })).sort((a, b) => a.c - b.c);
+    const opts = SH.PERKS.filter((p) => !ban.includes(p.id)).map((p) => ({ p, lvl: g.perm.levels[p.id] || 0 })).filter((o) => o.lvl < o.p.max).map((o) => ({ ...o, c: SH.perkCost(o.p, o.lvl) })).sort((a, b) => a.c - b.c);
     if (!opts.length || SH.xpFree(g.perm) < opts[0].c) break;
     SH.buyPerk(g.perm, opts[0].p.id);
   }
-  const capOf = (id, lvl) => Math.min(lvl, UP.maxOf(UP.byId[id]));
-  const s = SH.startLevels(g.levels, g.perm, 0, capOf, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
-  g.levels = s.levels; g.money = s.money;
+  g.levels = SH.startLevels(g.levels, g.perm, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
+  g.money = 0;
   // Schichtende setzt die Stockwerke zurück (Marius 19.12.): zurück ins EG, alle Regale wieder voll
   g.reached = 0; g.left = FLOORS.map((F) => F.packs); floorAt.length = 0; floorAt.push(g.t);
   g.shifts.push([g.t, gain, g.perm.xp]);

@@ -5,9 +5,25 @@
 // siehe prewarmShaders). Kein echtes Licht: Leuchten = additive Flächen. Der Kartenregen ist ein InstancedMesh.
 import * as THREE from 'three';
 import { SHELF_PLACES, SHELF_ZONE_FRONT, ROOM, CHUTE_DROP } from './layout.js';
+import { makeRobot, animate } from './characters.js';
 import { packGeo, packMaterial, packMaterialCount } from './world.js';
 
-export const GOLD_SECS = 75, RAIN_SECS = 40, LUCK_SECS = 45, GIFT_SECS = 60;
+export const GOLD_SECS = 75, RAIN_SECS = 40, LUCK_SECS = 45, GIFT_SECS = 60, WHEEL_SECS = 75, AMOK_SECS = 60;
+export const SPIN_SECS = 3.4;
+export const AMOK_HITS = 3;
+/** Riesen-Booster je Etage. */
+export const BOSS_KINDS = [
+  { name: 'Riesen-Booster', text: 'Vorne in der Halle schwebt ein gigantisches Pack. Geh hin und reiß es auf!', tip: 'Draufhalten, Ring treffen!' },
+  { name: 'Flinker Riesen-Booster', drift: 2.1, text: 'Dieses Pack will nicht aufgerissen werden: Es weicht ständig aus. Bleib dran!', tip: 'Er weicht aus, bleib dran!' },
+  { name: 'Gepanzerter Riesen-Booster', armor: 5, text: 'Die Folie ist aus Stahl. Triff fünfmal den Ring, dann platzt der Panzer ab!', tip: 'Nur Ring-Treffer knacken den Panzer!' },
+  { name: 'Vergoldeter Riesen-Booster', gold: true, text: 'Bei jedem Riss fallen Münzen heraus. Nimm dir ruhig etwas Zeit!', tip: 'Jeder Riss bringt Geld!' },
+  { name: 'Spuk-Booster', blink: true, text: 'Er verschwindet und taucht woanders wieder auf. Schlag zu, solange du ihn siehst!', tip: 'Gleich ist er wieder weg!' },
+];
+/** Felder des Glücksrads, alle gleich wahrscheinlich. */
+export const WHEEL = [
+  { id: 'cash', icon: '💵', hex: '#7ddc8a' }, { id: 'mad', icon: '⚡', hex: '#b06bff' }, { id: 'none', icon: '💩', hex: '#c9b79c' }, { id: 'joker', icon: '🃏', hex: '#ff8fc0' },
+  { id: 'turbo', icon: '🤖', hex: '#ffb347' }, { id: 'luck', icon: '🍀', hex: '#59c36a' }, { id: 'big', icon: '💰', hex: '#ffe066' }, { id: 'jackpot', icon: '👑', hex: '#ff5a5a' },
+];
 export const BOSS_HP = 200;
 const RAIN_N = 14;
 const BOSS_SCALE = 15; // Packung 0,1 × 0,16 m → 1,5 × 2,4 m
@@ -42,9 +58,25 @@ function cardTexture() {
   return t;
 }
 
+function wheelTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d'), n = WHEEL.length, a = (Math.PI * 2) / n;
+  x.translate(256, 256);
+  WHEEL.forEach((w, i) => { // Feld i liegt mittig bei i · a im Uhrzeigersinn, Feld 0 oben
+    x.save(); x.rotate(i * a);
+    x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 250, -Math.PI / 2 - a / 2, -Math.PI / 2 + a / 2); x.closePath();
+    x.fillStyle = w.hex; x.fill(); x.lineWidth = 8; x.strokeStyle = '#2b2140'; x.stroke();
+    x.font = '84px system-ui, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#000'; x.fillText(w.icon, 0, -165);
+    x.restore();
+  });
+  x.beginPath(); x.arc(0, 0, 46, 0, 7); x.fillStyle = '#fff7d0'; x.fill(); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
 /**
  * g: { scene, nav, cat, hits, player, st(), S(), shelfUsable(i), colliders(), started(), burst(pos, n, hex, speed, coin, size),
- *      onStart(type), onRainCard(left), onRainDone(), onGift(), onBossHit(weak, share), onBossDone(secs), onLuck(secs), onEnd(type, done) }
+ *      onStart(type), onRainCard(left), onRainDone(), onGift(), onWheel(feld), onAmokHit(left, pos), onAmokDone(pos), floor, onBossHit(weak, share), onBossDone(secs), onLuck(secs), onEnd(type, done) }
  */
 export function createEvents(g) {
   const root = new THREE.Group(); g.scene.add(root);
@@ -80,6 +112,27 @@ export function createEvents(g) {
   bossHit.visible = false; bossHit.userData = { kind: 'boss' }; bossHit.position.y = -100; g.scene.add(bossHit);
   g.hits.push(bossHit);
 
+  const armor = quiet(new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.62, 0.62), new THREE.MeshStandardMaterial({ color: 0x4a5566, metalness: 0.35, roughness: 0.45, transparent: true, opacity: 0.72 }))); armor.visible = false; boss.add(armor);
+  const goldSkin = quiet(new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.55, 0.5), glow(0xffb400, null, { opacity: 0.3, side: THREE.FrontSide }))); goldSkin.visible = false; boss.add(goldSkin);
+
+  // ---------- Glücksrad ----------
+  const wheel = new THREE.Group(); wheel.visible = false; root.add(wheel);
+  const basic = (hex) => new THREE.MeshBasicMaterial({ color: hex });
+  const disc = quiet(new THREE.Mesh(new THREE.CircleGeometry(1.05, 48), new THREE.MeshBasicMaterial({ map: wheelTexture() }))); disc.position.set(0, 1.65, 0.06); wheel.add(disc);
+  const rim = quiet(new THREE.Mesh(new THREE.TorusGeometry(1.07, 0.06, 10, 48), basic(0xffd23f))); rim.position.set(0, 1.65, 0.04); wheel.add(rim);
+  const post = quiet(new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.7, 0.12), basic(0x7a3cff))); post.position.set(0, 0.85, -0.06); wheel.add(post);
+  const foot = quiet(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.6), basic(0x2b2140))); foot.position.y = 0.06; wheel.add(foot);
+  const pin = quiet(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 4).rotateX(Math.PI), basic(0xff3d6e))); pin.position.set(0, 2.72, 0.12); wheel.add(pin);
+  const wheelHit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 0.5), new THREE.MeshBasicMaterial());
+  wheelHit.visible = false; wheelHit.userData = { kind: 'wheel' }; wheelHit.position.y = -100; g.scene.add(wheelHit); g.hits.push(wheelHit);
+
+  // ---------- Durchgeknallter Roboter ----------
+  const amok = makeRobot(); amok.visible = false; amok.scale.setScalar(1.2); g.scene.add(amok);
+  const alarm = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture('🚨'), transparent: true, depthWrite: false })); alarm.scale.setScalar(0.5); alarm.visible = false; alarm.userData.noAO = true; alarm.raycast = () => {}; root.add(alarm);
+  const amokHit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 1.5), new THREE.MeshBasicMaterial());
+  amokHit.visible = false; amokHit.userData = { kind: 'amok' }; amokHit.position.y = -100; g.scene.add(amokHit); g.hits.push(amokHit);
+  const park = (m) => { m.position.y = -100; m.updateMatrixWorld(true); };
+
   // ---------- Ablauf ----------
   let ev = null; // laufendes Ereignis { type, left, total, … }
   let bs = null; // laufender Riesen-Booster { hp, t, fight, idle, x, z, wx, wy, tx, ty, wt, shake }
@@ -96,6 +149,26 @@ export function createEvents(g) {
     });
     const l = near.length ? near : any;
     return l.length ? l[Math.floor(Math.random() * l.length)] : -1;
+  }
+  /** Zufälliger freier Punkt in der Halle, `min` bis `max` Meter vom Spieler. */
+  function randomSpot(min, max) {
+    const p = g.player.pos;
+    for (let t = 0; t < 60; t++) {
+      const a = Math.random() * Math.PI * 2, r = min + Math.random() * (max - min), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+      if (x < ROOM.minX + 1.5 || x > ROOM.maxX - 1.5 || z < ROOM.minZ + 1.5 || z > ROOM.maxZ - 1.5) continue;
+      const c = free(x, z); if (c) return c;
+    }
+    return null;
+  }
+  /** Freier Platz fürs Glücksrad: genug Luft drumherum, nicht dort, wo der Riesen-Booster schwebt. */
+  function openSpot() {
+    const rects = g.colliders();
+    for (const need of [1.5, 1.1]) for (let t = 0; t < 40; t++) {
+      const c = randomSpot(4, t < 25 ? 14 : 30);
+      if (!c || (bs && Math.hypot(c.x - bs.x, c.z - bs.z) < 4)) continue;
+      if (rects.every((r) => Math.hypot(c.x - Math.max(r.minX, Math.min(r.maxX, c.x)), c.z - Math.max(r.minZ, Math.min(r.maxZ, c.z))) > need)) return c;
+    }
+    return null;
   }
   const starters = {
     gold() {
@@ -122,20 +195,36 @@ export function createEvents(g) {
       rain.count = spots.count = cards.length; rain.visible = spots.visible = true;
       return true;
     },
+    wheel() {
+      const s = openSpot(); if (!s) return false;
+      ev = { type: 'wheel', left: WHEEL_SECS, total: WHEEL_SECS, x: s.x, z: s.z, spin: 0, turns: 0, from: 0, to: 0, field: -1 };
+      disc.rotation.z = 0;
+      wheel.position.set(s.x, 0, s.z); wheel.rotation.y = Math.atan2(g.player.pos.x - s.x, g.player.pos.z - s.z); wheel.visible = true;
+      wheelHit.position.set(s.x, 1.45, s.z); wheelHit.rotation.y = wheel.rotation.y; wheelHit.updateMatrixWorld(true);
+      beam.position.set(s.x, 0, s.z); beam.visible = true;
+      return true;
+    },
+    amok() {
+      const s = randomSpot(9, 22) || randomSpot(4, 30); if (!s) return false;
+      ev = { type: 'amok', left: AMOK_SECS, total: AMOK_SECS, x: s.x, z: s.z, hp: AMOK_HITS, path: [], stun: 0, drop: 0 };
+      amok.position.set(s.x, 0, s.z); amok.visible = alarm.visible = true;
+      return true;
+    },
     luck() { ev = { type: 'luck', left: LUCK_SECS, total: LUCK_SECS }; g.onLuck(LUCK_SECS); return true; },
     gift() { ev = { type: 'gift', left: GIFT_SECS, total: GIFT_SECS }; gift.visible = true; return true; },
   };
   function end(done) {
     if (!ev) return;
     const t = ev.type; ev = null;
-    frame.visible = beam.visible = rain.visible = spots.visible = gift.visible = false;
+    frame.visible = beam.visible = rain.visible = spots.visible = gift.visible = wheel.visible = amok.visible = alarm.visible = false;
+    park(wheelHit); park(amokHit);
     g.onEnd(t, done);
   }
   /** Ereignis starten (ohne Angabe: zufällig, nicht dasselbe wie zuletzt). */
   function start(type) {
     if (ev) end(false);
     const S = g.S();
-    const pool = { gold: 4 * S.goldRate, rain: 3, luck: 2, gift: 2 * S.giftRate };
+    const pool = { gold: 4 * S.goldRate, rain: 3, luck: 2, gift: 2 * S.giftRate, wheel: 2.5, amok: 2.5 };
     if (!type) {
       delete pool[lastType];
       let r = Math.random() * Object.values(pool).reduce((a, b) => a + b, 0);
@@ -162,7 +251,8 @@ export function createEvents(g) {
   function spawnBoss() {
     if (bs) return;
     const s = bossSpot();
-    bs = { hp: BOSS_HP, t: 0, fight: 0, idle: 9, x: s.x, z: s.z, wx: 0, wy: 0.4, tx: 0, ty: 0.4, wt: 0, shake: 0 };
+    bs = { hp: BOSS_HP, t: 0, fight: 0, idle: 9, x: s.x, z: s.z, wx: 0, wy: 0.4, tx: 0, ty: 0.4, wt: 0, shake: 0, kind: BOSS_KINDS[g.floor] ? g.floor : 0, home: s.x, armor: (BOSS_KINDS[g.floor] || {}).armor || 0, gone: 0 };
+    armor.visible = bs.armor > 0; goldSkin.visible = !!BOSS_KINDS[bs.kind].gold;
     pack.material = packMaterial(Math.floor(Math.random() * packMaterialCount()));
     boss.visible = true;
   }
@@ -171,15 +261,23 @@ export function createEvents(g) {
     if (!bs) return false;
     let w = false;
     if (point) { v3.copy(point); boss.worldToLocal(v3); w = Math.hypot(v3.x - bs.wx, v3.y - bs.wy) < 0.36; }
+    if (bs.gone > 0) return true; // Spuk-Booster ist gerade unsichtbar
+    if (bs.armor > 0) {
+      bs.idle = 0; bs.shake = Math.min(1, bs.shake + 0.1);
+      if (w && bs.wait !== bs.tx) { bs.armor--; bs.wait = bs.tx; bs.wt = 0; } // je Stelle zählt ein Treffer, dann springt der Ring weiter
+      if (!bs.armor) armor.visible = false;
+      g.onBossHit(w, 0, point ? point.clone() : new THREE.Vector3(bs.x, 1.5, bs.z), { armor: bs.armor });
+      return true;
+    }
     bs.hp -= w ? 3 : 1; bs.idle = 0; bs.shake = Math.min(1, bs.shake + (w ? 0.35 : 0.15));
     const pos = point ? point.clone() : new THREE.Vector3(bs.x, 1.5, bs.z);
     if (bs.hp <= 0) {
-      const secs = bs.fight;
+      const secs = bs.fight, kind = bs.kind;
       bs = null; boss.visible = false; bossHit.position.y = -100; bossHit.updateMatrixWorld(true);
-      g.onBossDone(secs, new THREE.Vector3(boss.position.x, 1.5, boss.position.z));
+      g.onBossDone(secs, new THREE.Vector3(boss.position.x, 1.5, boss.position.z), kind);
       return true;
     }
-    g.onBossHit(w, 1 - bs.hp / BOSS_HP, pos);
+    g.onBossHit(w, 1 - bs.hp / BOSS_HP, pos, { gold: !!BOSS_KINDS[bs.kind].gold });
     return true;
   }
 
@@ -211,20 +309,59 @@ export function createEvents(g) {
         const c = g.cat.position;
         gift.position.set(c.x, 0.85 + Math.sin(t * 3) * 0.07, c.z);
       }
+      else if (ev.type === 'wheel') {
+        if (ev.spin <= 0) { // schaut den Spieler an, solange es steht
+          let d = Math.atan2(p.x - ev.x, p.z - ev.z) - wheel.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+          wheel.rotation.y += d * Math.min(1, dt * 4); wheelHit.rotation.y = wheel.rotation.y; wheelHit.updateMatrixWorld(true);
+        }
+        beam.material.opacity = 0.35 * Math.max(0, Math.min(1, (Math.hypot(ev.x - p.x, ev.z - p.z) - 4) / 6));
+        if (ev.spin > 0) {
+          ev.spin -= dt; ev.left = Math.max(ev.left, 8); // beim Drehen läuft die Zeit nicht ab
+          const k = 1 - Math.max(0, ev.spin) / SPIN_SECS, a = ev.from + (ev.to - ev.from) * (1 - (1 - k) ** 3);
+          const step = Math.floor(a / (Math.PI / 4)); if (step !== ev.step) { ev.step = step; g.onTick(); }
+          disc.rotation.z = a;
+          if (ev.spin <= 0) { ev.spin = 0; g.onWheel(WHEEL[ev.field].id); }
+        }
+      } else if (ev.type === 'amok') {
+        if (ev.stun > 0) ev.stun -= dt;
+        else {
+          let mv = dt * (4.6 + (AMOK_HITS - ev.hp) * 0.7);
+          if (!ev.path.length) { const s = randomSpot(5, 16) || randomSpot(3, 30); if (s) ev.path = g.nav.path(amok.position.x, amok.position.z, s.x, s.z).map((c) => ({ x: c.x, z: c.z })); }
+          while (ev.path.length && mv > 0) {
+            const c = ev.path[0], dx = c.x - amok.position.x, dz = c.z - amok.position.z, d = Math.hypot(dx, dz);
+            if (d > 0.01) amok.rotation.y = Math.atan2(dx, dz) + Math.sin(t * 14) * 0.25;
+            if (d <= mv) { amok.position.x = c.x; amok.position.z = c.z; mv -= d; ev.path.shift(); } else { amok.position.x += (dx / d) * mv; amok.position.z += (dz / d) * mv; mv = 0; }
+          }
+          ev.drop -= dt; if (ev.drop <= 0) { ev.drop = 0.35; g.burst(new THREE.Vector3(amok.position.x, 1, amok.position.z), 2, 0xfbf7ee, 1.5); }
+        }
+        ev.x = amok.position.x; ev.z = amok.position.z;
+        animate(amok, dt, ev.stun <= 0, true);
+        if (ev.stun > 0) amok.rotation.y += dt * 12;
+        amok.updateMatrixWorld(true);
+        alarm.position.set(ev.x, 1.75 + Math.sin(t * 8) * 0.06, ev.z); alarm.material.rotation = Math.sin(t * 10) * 0.25;
+        amokHit.position.set(ev.x, 1, ev.z); amokHit.updateMatrixWorld(true);
+      }
       if (ev && ev.left <= 0) end(false);
     }
     if (bs) {
+      const K = BOSS_KINDS[bs.kind];
+      if (K.drift) bs.x = bs.home + Math.sin(bs.t * 0.9) * K.drift * (0.6 + 0.4 * Math.sin(bs.t * 0.37));
+      if (K.blink && !paused) { // 5 s da, 1,2 s weg, dann ein Stück versetzt wieder da
+        const ph = bs.t % 6.2, was = bs.gone;
+        bs.gone = ph > 5 ? 1 : 0;
+        if (was && !bs.gone) bs.x = bs.home + (Math.random() - 0.5) * 4;
+      }
       bs.t += dt; bs.idle += dt; bs.wt -= dt;
       if (bs.idle < 1.5) bs.fight += dt;
       else if (bs.hp < BOSS_HP && !paused) bs.hp = Math.min(BOSS_HP, bs.hp + dt * 5); // Pause: die Folie schließt sich langsam wieder
-      if (bs.wt <= 0) { bs.wt = 1.7; bs.tx = (Math.random() - 0.5) * 0.95; bs.ty = (Math.random() - 0.5) * 1.7; }
+      if (bs.wt <= 0) { bs.wt = bs.armor > 0 ? 2.6 : 1.7; bs.tx = (Math.random() - 0.5) * 0.95; bs.ty = (Math.random() - 0.5) * 1.7; }
       const k = Math.min(1, dt * 4); bs.wx += (bs.tx - bs.wx) * k; bs.wy += (bs.ty - bs.wy) * k;
       bs.shake = Math.max(0, bs.shake - dt * 3);
       const hurt = 1 - bs.hp / BOSS_HP, j = bs.shake * 0.05;
       const grow = Math.min(1, bs.t * 2);
       boss.position.set(bs.x + (Math.random() - 0.5) * j, 1.55 + Math.sin(t * 1.6) * 0.07, bs.z + (Math.random() - 0.5) * j);
       boss.rotation.set(0, Math.atan2(p.x - bs.x, p.z - bs.z), Math.sin(t * 22) * 0.03 * bs.shake + Math.sin(t) * 0.02);
-      boss.scale.setScalar(Math.max(0.01, grow) * (1 + bs.shake * 0.04 + hurt * 0.12));
+      boss.scale.setScalar(Math.max(0.01, bs.gone ? 0 : grow) * (1 + bs.shake * 0.04 + hurt * 0.12));
       pack.scale.z = BOSS_SCALE * (1 + hurt * 0.9 + Math.sin(t * (4 + hurt * 16)) * 0.05 * (1 + hurt)); // bläht sich auf, kurz bevor er platzt
       halo.material.opacity = 0.35 + hurt * 0.55;
       weak.position.x = ring.position.x = bs.wx; weak.position.y = ring.position.y = bs.wy;
@@ -238,7 +375,23 @@ export function createEvents(g) {
   return {
     start, end, update, spawnBoss, hitBoss,
     get cur() { return ev; },
-    get boss() { return bs && { share: Math.max(0, bs.hp / BOSS_HP), x: bs.x, z: bs.z }; },
+    get boss() { return bs && { share: Math.max(0, bs.hp / BOSS_HP), x: bs.x, z: bs.z, armor: bs.armor, ...BOSS_KINDS[bs.kind], kind: bs.kind }; },
+    /** Glücksrad drehen. Rückgabe: true, wenn es sich jetzt dreht. */
+    spinWheel(field = Math.floor(Math.random() * WHEEL.length)) {
+      if (!ev || ev.type !== 'wheel' || ev.spin > 0) return false;
+      const a = (Math.PI * 2) / WHEEL.length, now = disc.rotation.z % (Math.PI * 2);
+      ev.field = field; ev.turns++; ev.spin = SPIN_SECS; ev.from = now;
+      ev.to = Math.PI * 2 * 5 + field * a + (Math.random() - 0.5) * a * 0.7; // Feld i liegt i · a im Uhrzeigersinn, also so weit zurückdrehen
+      return true;
+    },
+    /** Durchgeknallten Roboter erwischt. */
+    hitAmok() {
+      if (!ev || ev.type !== 'amok' || ev.stun > 0) return false;
+      const pos = new THREE.Vector3(ev.x, 1.2, ev.z);
+      ev.hp--; ev.stun = 0.9; ev.path = [];
+      if (ev.hp > 0) g.onAmokHit(ev.hp, pos); else { g.onAmokDone(pos); end(true); }
+      return true;
+    },
     /** Packs aus dem goldenen Regal genommen. Rückgabe: wie viele davon golden sind. */
     takeGold(shelf, n) {
       if (!ev || ev.type !== 'gold' || ev.shelf !== shelf) return 0;

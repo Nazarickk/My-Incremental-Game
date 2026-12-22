@@ -6,13 +6,14 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
-import { NPC, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
+import { chainInfo } from './chain.js';
+import { NPC, robotLoad, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, setCostMult, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
 import * as shiftUi from './shiftui.js';
-import { active as activeJokers, applyJokers, playBase, openFactor, cashFactor, hasLuck, rollOffer, takeJoker, slotsOf, jokerById } from './jokers.js';
-import { MAD, FLOOR_RULES, TUTORIAL, applyMad, chargeMad, startMad, extendMad, claimMarks, measure, worth, fillQuests, questEvent, settleQuest, rollQuest, shiftPlay, questText } from './play.js';
+import { active as activeJokers, applyJokers, COMBOS, combosOf, playBase, openFactor, cashFactor, hasLuck, rollOffer, takeJoker, slotsOf, jokerById } from './jokers.js';
+import { MAD, FLOOR_RULES, TUTORIAL, applyMad, applyMotto, mottoById, rollMottos, TURBO_SECS, chargeMad, startMad, extendMad, claimMarks, measure, worth, fillQuests, questEvent, settleQuest, rollQuest, shiftPlay, questText } from './play.js';
 import * as playUi from './playui.js';
-import { createEvents } from './events.js';
+import { createEvents, BOSS_KINDS } from './events.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
 import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
@@ -227,7 +228,8 @@ let S;
 setBoost((s) => {
   playBase(applyPerks(s, st.perm));
   if (FLOOR_RULES[FLOOR]) FLOOR_RULES[FLOOR].apply(s);
-  return applyJokers(s, st.play.jokers);
+  applyMotto(s, st.play);
+  return applyJokers(s, st.play.jokers, slotsOf(st.reached, perkStats(st.perm).jokerSlots) + s.slotBonus);
 });
 applyPackLook(); // Booster-Sorte dieser Etage auf die Packungen
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
@@ -241,6 +243,7 @@ const recompute = () => {
   emptyNow = emptyFloors();
   setEmptyFloors(emptyNow);
   S = derive(st.levels);
+  setCostMult(S.costMult);
   leadNow = capReach() > st.reached;
   setReached(leadNow ? st.reached + 1 : st.reached, st.reached);
   setFloorProgress(floorDone(st, st.reached)); progNow = progStep();
@@ -845,7 +848,7 @@ window.addEventListener('keydown', (e) => {
   // Joker und Aufträge [C]: 1–3 wählt, R würfelt neu
   if (jokerOpen) {
     if (e.code === 'KeyC' || e.code === 'Escape') { e.preventDefault(); toggleJoker(false); }
-    else if (/^(Digit|Numpad)[1-3]$/.test(e.code) && !e.repeat) playUi.choose(+e.code.slice(-1) - 1, st.play, jokerSlots());
+    else if (/^(Digit|Numpad)[1-4]$/.test(e.code) && !e.repeat) playUi.choose(+e.code.slice(-1) - 1, st.play, jokerSlots());
     else if (e.code === 'KeyR' && !e.repeat) rerollDraft();
     return;
   }
@@ -1067,6 +1070,10 @@ const CHEATS = [
     ['Kartenregen', () => events.start('rain')],
     ['Glücksstunde', () => events.start('luck')],
     ['Artis Geschenk', () => events.start('gift')],
+    ['Glücksrad', () => events.start('wheel')],
+    ['Roboter dreht durch', () => events.start('amok')],
+    ['Helfer-Turbo', () => startTurbo()],
+    ['Motto wählen', () => { st.play.mottoOffer = rollMottos(st.play); }],
     ['Riesen-Booster', () => { st.play.boss++; events.spawnBoss(); }],
   ]],
   ['Upgrades & Zeit', [
@@ -1448,7 +1455,7 @@ function shiftNewsBanner() {
   delete st.shiftNews;
   doSave();
   setTimeout(() => ui.banner(`Schicht ${fmtInt(n.shifts + 1)} beginnt!`,
-    `+${fmtInt(n.gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P. Ein Joker-Draft liegt schon bereit: C`), 900);
+    `+${fmtInt(n.gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P. Motto und Joker wählen: C`), 900);
 }
 shiftUi.initShiftMenu({
   endShift,
@@ -1474,6 +1481,7 @@ ui.initMenu(buy, () => toggleMenu(false), resetGame, () => st, {
   buyFurniture,
   place: (type) => { toggleMenu(false); build.enter(); build.takeFromStorage(type); },
   crew: () => crewInfo(),
+  chain: () => chainNow(),
   assign: (kind, slot, sid) => { assign(kind, slot, sid); ui.renderMenu(st); },
   setAutoBuy: (on) => setAutoBuy(on),
   setHype: (on) => setHype(on),
@@ -1829,7 +1837,14 @@ function promptFor(t) {
       const v = (graded + rel.v) * S.valueMult * bulkMult(n, S) * cashFactor(st.play.jokers, cashCtx(n, true));
       return `Klick: ${fmtInt(n)} Karten einwerfen für ${fmtMoney(v)}${hasLuck(st.play.jokers) ? ' (🎲 mal Glück!)' : ''}${keep}`;
     }
+    case 'wheel': {
+      const ev = events.cur; if (!ev || ev.type !== 'wheel' || ev.spin > 0 || ev.turns >= WHEEL_TURNS) return '';
+      return ev.turns ? `Klick: nochmal drehen für ${fmtMoney(wheelCost())}` : 'Klick: Glücksrad drehen (gratis)';
+    }
+    case 'amok':
+      return 'Klick: festhalten!';
     case 'boss':
+      if (events.boss && events.boss.armor) return `Panzer: Ring treffen · noch ${events.boss.armor}`;
       return `Halten: aufreißen · Ring = 3-fach · ${Math.ceil((events.boss ? events.boss.share : 0) * 100)} %`;
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
@@ -1972,6 +1987,11 @@ function interact(fromHold = false) {
   if (!t) return false;
   const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
+    case 'wheel':
+      if (!fromHold) spinWheel();
+      return false;
+    case 'amok':
+      return events.hitAmok();
     case 'boss':
       return events.hitBoss(targetPoint);
     case 'shelf': {
@@ -2101,7 +2121,7 @@ function gradeBatch(station, batch) {
 // ---------- Spielspaß-Schicht: MADNESS, Joker, Chef-Aufträge, Ereignisse (play.js, jokers.js, events.js, playui.js) ----------
 let ripN = 0, ripAt = -1e9; // Risse in Folge (Serientäter, Auftrag „Serie“)
 const tally = { earned: 0, packs: 0, helped: 0, t: 0, helperRate: 0 }; // seit der letzten Messung
-const jokerSlots = () => slotsOf(st.reached, perkStats(st.perm).jokerSlots);
+const jokerSlots = () => slotsOf(st.reached, perkStats(st.perm).jokerSlots) + S.slotBonus;
 const cashCtx = (n, byPlayer) => ({ fill: n / Math.max(1, S.bagCap), byPlayer, done: 1 - leftHere / FLOOR_PACKS, petted: st.play.petted > 0 });
 /** Vergleichswert der Etage für Belohnungen am Anfang, wenn noch kaum Einnahmen gemessen sind. */
 const floorPay = () => FLOORS[FLOOR].value;
@@ -2198,21 +2218,21 @@ function toggleJoker(force) {
 /** Nächsten offenen Draft auslegen (Boss-Beute zuerst). Sind alle Joker auf höchster Stufe, gibt es Geld statt Karten. */
 function nextOffer() {
   const p = st.play;
-  while (!p.offer && (p.drafts > 0 || p.bossDrafts > 0)) {
+  while (!p.mottoOffer && !p.offer && (p.drafts > 0 || p.bossDrafts > 0)) {
     const boss = p.bossDrafts > 0;
     if (boss) p.bossDrafts--; else p.drafts--;
-    const ids = rollOffer(p.jokers, { boss, slots: jokerSlots(), grading: S.grading });
+    const ids = rollOffer(p.jokers, { boss, slots: jokerSlots(), grading: S.grading, n: S.draftCards });
     if (ids.length) p.offer = { ids, boss }; else { st.money += skipPay(); ui.toast(`Alle Joker sind ausgereizt: stattdessen +${fmtMoney(skipPay())}`, 'good'); }
     p.rerolls = 0;
   }
 }
 const skipPay = () => worth(st.play, 150, floorPay());
-const rerollCost = () => worth(st.play, 45, floorPay()) * 2 ** st.play.rerolls;
+const rerollCost = () => (st.play.rerolls < S.freeRolls ? 0 : worth(st.play, 45, floorPay()) * 2 ** (st.play.rerolls - S.freeRolls));
 function rerollDraft() {
   const p = st.play, cost = rerollCost();
-  if (!p.offer || st.money < cost) { ui.sfx.nope(); return; }
+  if (!p.offer || p.mottoOffer || st.money < cost) { ui.sfx.nope(); return; }
   st.money -= cost; p.rerolls++;
-  p.offer.ids = rollOffer(p.jokers, { boss: p.offer.boss, slots: jokerSlots(), grading: S.grading });
+  p.offer.ids = rollOffer(p.jokers, { boss: p.offer.boss, slots: jokerSlots(), grading: S.grading, n: S.draftCards });
   ui.sfx.card(); playUi.refresh(); renderJoker();
 }
 function afterDraft() {
@@ -2220,11 +2240,34 @@ function afterDraft() {
   nextOffer(); recompute(); ui.refreshMenu(); doSave();
   if (st.play.offer) { playUi.refresh(); renderJoker(); } else toggleJoker(false);
 }
+/** Neu gefundene Kombos merken und feiern. */
+function checkCombos() {
+  if (!st.combos || typeof st.combos !== 'object') st.combos = {};
+  for (const c of combosOf(st.play.jokers)) {
+    if (st.play.shownCombos && st.play.shownCombos.includes(c.id)) continue;
+    st.play.shownCombos = [...(st.play.shownCombos || []), c.id];
+    const fresh = !st.combos[c.id];
+    st.combos[c.id] = 1;
+    ui.sfx.rare();
+    setTimeout(() => ui.banner(`${c.icon} Kombo: ${c.name}!`, `${c.desc}${fresh ? ` · Kombo ${Object.keys(st.combos).length} von ${COMBOS.length} gefunden` : ''}`), 400);
+  }
+}
+function pickMotto(k) {
+  const p = st.play, m = p.mottoOffer && mottoById[p.mottoOffer[k]];
+  if (!m) return;
+  p.motto = m.id; p.mottoOffer = null;
+  if (m.id === 'party') p.drafts++;
+  ui.sfx.unlock();
+  ui.toast(`${m.icon} Motto: ${m.name} · ${m.plus}`, 'good', 5000);
+  nextOffer(); recompute(); ui.refreshMenu(); doSave();
+  if (p.offer) { playUi.refresh(); renderJoker(); } else toggleJoker(false);
+}
 function renderJoker() {
   const cost = rerollCost();
-  playUi.renderMenu({ p: st.play, slots: jokerSlots(), ctx: textCtx, reroll: { cost, ok: st.money >= cost }, skip: skipPay(), money: fmtMoney, rule: FLOOR_RULES[FLOOR] });
+  playUi.renderMenu({ p: st.play, slots: jokerSlots(), ctx: textCtx, reroll: { cost, ok: st.money >= cost }, skip: skipPay(), money: fmtMoney, rule: FLOOR_RULES[FLOOR], combos: st.combos || {} });
 }
 playUi.initPlayUi({
+  motto: (k) => pickMotto(k),
   close: () => toggleJoker(false),
   redraw: () => renderJoker(),
   pick: (k, replace) => {
@@ -2236,6 +2279,7 @@ playUi.initPlayUi({
     ui.toast(`${j.icon} ${j.name}${how === 'up' ? ` steigt auf Stufe ${own.l}` : ' ist jetzt dein Joker'}`, 'good', 3500);
     if (p.jokers.length >= 5) achEvent(st, 'joker5');
     if (own.l >= 5) achEvent(st, 'jokermax');
+    checkCombos();
     afterDraft();
   },
   reroll: rerollDraft,
@@ -2262,10 +2306,25 @@ const EVENT_TEXT = {
   gold: ['✨ Goldenes Regal!', 'Irgendwo leuchtet ein Regal. Folge dem Pfeil: goldene Packs sind ein Vielfaches wert!'],
   rain: ['🌧️ Kartenregen!', 'Wertvolle Karten liegen im Gang. Lauf drüber und sammle sie ein, alle zusammen geben einen Bonus!'],
   luck: ['🍀 Glücksstunde!', 'Für kurze Zeit doppeltes Glück bei allem, was du selbst aufreißt.'],
+  wheel: ['🎡 Glücksrad!', 'Irgendwo in der Halle steht ein Glücksrad. Die erste Drehung ist gratis!'],
+  amok: ['🚨 Roboter dreht durch!', 'Ein Regal-Roboter rast durch die Halle und wirft mit Karten. Renn hinterher und erwisch ihn dreimal!'],
   gift: ['🎁 Arti hat was gefunden!', 'Die Ladenkatze trägt ein Geschenk herum. Finde und streichle sie!'],
 };
+const eventPay = (secs) => Math.round(worth(st.play, secs, floorPay()) * S.eventPay);
+const WHEEL_TURNS = 4;
+/** Erste Drehung gratis, danach wird es jedes Mal teurer. */
+const wheelCost = () => { const n = events.cur ? events.cur.turns : 0; return n ? worth(st.play, 60, floorPay()) * 2 ** (n - 1) : 0; };
+function spinWheel() {
+  const ev = events.cur;
+  if (!ev || ev.type !== 'wheel' || ev.spin > 0 || ev.turns >= WHEEL_TURNS) return;
+  const cost = wheelCost();
+  if (st.money < cost) { ui.sfx.nope(); ui.toast(`Noch eine Drehung kostet ${fmtMoney(cost)}`); return; }
+  if (events.spinWheel()) { st.money -= cost; ui.sfx.event(); }
+}
+function startTurbo() { st.play.turbo = TURBO_SECS; recompute(); }
 const events = createEvents({
   scene, nav, cat: amb.cat, hits: world.hits, player,
+  floor: FLOOR, burst: (pos, n, hex, speed) => burst(pos, n, hex, speed),
   st: () => st, S: () => S, shelfUsable: (i) => !scrapSet.has(i), colliders: () => colliders,
   onStart: (type) => { ui.sfx.event(); ui.banner(...EVENT_TEXT[type]); if (type === 'gold') achEvent(st, 'golds'); },
   onLuck: (secs) => { st.play.luck = secs; },
@@ -2274,17 +2333,51 @@ const events = createEvents({
     if (type === 'gold' && done) ui.toast('✨ Das goldene Regal ist geplündert!', 'good');
   },
   onRainCard: (got, all, pos) => {
-    const v = worth(st.play, 4, floorPay());
+    const v = eventPay(4);
     st.money += v; charge(0.02);
     ui.sfx.pick(got);
     ui.floatText(`+${fmtMoney(v)}`, window.innerWidth / 2, window.innerHeight / 2 - 50, 'money');
     burst(pos, 6, 0xffcf40, 2);
   },
   onRainDone: () => {
-    const v = worth(st.play, 45, floorPay());
+    const v = eventPay(45);
     st.money += v; charge(0.2); achEvent(st, 'rain');
     ui.sfx.quest();
     ui.toast(`🌧️ Alle Karten eingesammelt! Bonus: +${fmtMoney(v)}`, 'good', 4000);
+  },
+  onTick: () => { if (gate('wheeltick', 0.05)) ui.sfx.card(); },
+  onWheel: (id) => {
+    const p = st.play, pay = (secs) => { const v = eventPay(secs); st.money += v; return fmtMoney(v); };
+    const again = () => (events.cur && events.cur.turns < WHEEL_TURNS ? ` · Nochmal drehen für ${fmtMoney(wheelCost())}?` : '');
+    let head = '', text = '';
+    if (id === 'cash') { head = '💵 Kleiner Gewinn'; text = `+${pay(60)}`; }
+    else if (id === 'big') { head = '💰 Großer Gewinn!'; text = `+${pay(180)}`; }
+    else if (id === 'jackpot') { head = '👑 JACKPOT!!!'; text = `+${pay(600)}`; achEvent(st, 'wheeljack'); ui.sfx.boom(); kick(0.04, 1, 1); for (let i = 0; i < 50; i++) burstCard(new THREE.Vector3(events.cur.x, 1.8, events.cur.z), 0xffd23f); }
+    else if (id === 'mad') { if (p.mad > 0) p.mad += 8; else p.charge = 1; head = '⚡ Voll geladen!'; text = p.mad > 0 ? 'MADNESS geht 8 Sekunden länger' : 'MADNESS ist bereit: V drücken!'; }
+    else if (id === 'joker') { p.drafts++; head = '🃏 Joker-Draft!'; text = 'Drück C und wähl eine Karte'; }
+    else if (id === 'turbo') { startTurbo(); head = '🤖 Helfer-Turbo!'; text = `Alle Helfer ${TURBO_SECS} Sekunden lang doppelt so schnell`; }
+    else if (id === 'luck') { p.luck = Math.max(p.luck, 45); head = '🍀 Glücksstunde!'; text = '45 Sekunden doppeltes Glück beim Aufreißen'; }
+    else { head = '💩 Niete'; text = 'Das Rad lacht dich aus'; }
+    if (id === 'none') ui.sfx.nope(); else ui.sfx.quest();
+    ui.banner(head, text + again());
+    if (events.cur && events.cur.turns >= WHEEL_TURNS) setTimeout(() => { if (events.cur && events.cur.type === 'wheel') events.end(true); }, 1500);
+    else if (events.cur) events.cur.left = Math.max(events.cur.left, 20);
+    doSave();
+  },
+  onAmokHit: (left, pos) => {
+    ui.sfx.bossHit(true); kick(0.012, 0.25, 0.3);
+    for (let i = 0; i < 14; i++) burstCard(pos, COLORS[i % COLORS.length].hex);
+    ui.floatText(left === 1 ? 'Noch einmal!' : `Noch ${left}-mal!`, window.innerWidth / 2, window.innerHeight / 2 - 60, 'crit');
+  },
+  onAmokDone: (pos) => {
+    const v = eventPay(90);
+    st.money += v; charge(0.3); achEvent(st, 'amok');
+    for (let i = 0; i < 40; i++) burstCard(pos, COLORS[i % COLORS.length].hex);
+    burst(pos, 30, 0xffe066, 4, true);
+    ui.sfx.quest(); kick(0.03, 0.8, 0.7);
+    const helpers = agents.length > 0;
+    if (helpers) startTurbo();
+    ui.banner('🔧 Eingefangen!', `+${fmtMoney(v)}${helpers ? `, und vor Schreck arbeiten alle Helfer ${TURBO_SECS} Sekunden doppelt so schnell` : ''}`);
   },
   onGift: () => {
     const p = st.play, r = Math.random();
@@ -2292,20 +2385,26 @@ const events = createEvents({
     ui.sfx.quest();
     if (r < 0.12) { p.drafts++; ui.banner('🎁 Ein Joker-Draft!', 'Arti hat Geschmack. Drück C und such dir eine Karte aus.'); }
     else if (r < 0.4 && !(p.mad > 0)) { p.charge = 1; ui.sfx.madReady(); ui.banner('🎁 Katzenminze!', 'MADNESS ist voll geladen. Drück V!'); }
-    else { const v = worth(p, 100, floorPay()); st.money += v; ui.banner('🎁 Ein Bündel Scheine!', `Woher hat sie das bloß? +${fmtMoney(v)}`); }
+    else { const v = eventPay(100); st.money += v; ui.banner('🎁 Ein Bündel Scheine!', `Woher hat sie das bloß? +${fmtMoney(v)}`); }
   },
-  onBossHit: (weak, share, pos) => {
+  onBossHit: (weak, share, pos, x = {}) => {
     ui.sfx.bossHit(weak);
+    if (x.gold && gate('bossgold', 0.13)) { const v = eventPay(weak ? 1.5 : 0.6); st.money += v; ui.floatText(`+${fmtMoney(v)}`, window.innerWidth / 2 + (Math.random() - 0.5) * 160, window.innerHeight / 2 - 60, 'money'); }
+    if (x.armor != null) {
+      if (weak) { ui.floatText(x.armor ? `🛡️ noch ${x.armor}` : '🛡️ PANZER WEG!', window.innerWidth / 2, window.innerHeight / 2 - 60, 'crit'); burst(pos, 8, 0xc4ccd8, 3); }
+      return;
+    }
     if (navigator.vibrate && TOUCH) navigator.vibrate(weak ? 25 : 10);
     if (weak) { ui.floatText('×3', window.innerWidth / 2 + (Math.random() - 0.5) * 80, window.innerHeight / 2 - 40, 'crit'); kick(0.008, 0.15, 0.12); }
     burst(pos, weak ? 5 : 2, weak ? 0xff5df0 : 0xfbf7ee, 2.4);
     if (gate('bossRip', 0.5)) dropWrapper(player.pos.x, player.pos.z, null);
   },
-  onBossDone: (secs, pos) => {
+  onBossDone: (secs, pos, kind) => {
+    achEvent(st, `bossk${kind}`);
     const p = st.play, fast = secs < 16;
     p.boss = Math.max(0, p.boss - 1); p.bossDrafts++;
     if (!(p.mad > 0)) p.charge = 1;
-    const v = worth(p, fast ? 240 : 150, floorPay());
+    const v = eventPay(fast ? 240 : 150);
     st.money += v;
     achEvent(st, 'boss'); if (fast) achEvent(st, 'bossfast');
     ui.sfx.boom();
@@ -2325,8 +2424,9 @@ function playTick(dt) {
   if (!started) return;
   const ripping = st.inProgress.length > 0 || performance.now() - ripAt < 700;
   // Laden: selbst aufreißen füllt die Leiste in gut einer Minute, Helfer tröpfeln
-  charge(dt * (ripping ? 0.014 : tally.helperRate > 0 ? 0.0015 : 0));
+  charge(dt * (ripping ? 0.014 : 0) + (tally.helperRate > 0 ? dt * S.helperMad : 0));
   if (p.mad > 0) { p.mad -= dt; audio.excite(1); if (p.mad <= 0) endMad(); }
+  if (p.turbo > 0) { p.turbo = Math.max(0, p.turbo - dt); if (!p.turbo) { recompute(); ui.toast('🤖 Helfer-Turbo vorbei'); } }
   if (p.luck > 0) p.luck = Math.max(0, p.luck - dt);
   if (p.petted > 0) p.petted = Math.max(0, p.petted - dt);
   playUi.setLuck(p.luck > 0);
@@ -2343,7 +2443,8 @@ function playTick(dt) {
     const m = claimMarks(p, FLOOR, 1 - leftHere / FLOOR_PACKS);
     if (m.drafts) { p.drafts += m.drafts; ui.sfx.card(); ui.toast('🃏 Etagen-Fortschritt: Joker-Draft bereit [C]', 'good', 4000); }
     if (m.bosses) { p.boss += m.bosses; }
-    if (p.boss > 0 && !events.boss) { events.spawnBoss(); ui.sfx.event(); ui.banner('📦 RIESEN-BOOSTER!', 'Vorne in der Halle schwebt ein gigantisches Pack. Geh hin und reiß es auf!'); }
+    if (p.boss > 0 && !events.boss) { const k = BOSS_KINDS[FLOOR] || BOSS_KINDS[0]; events.spawnBoss(); ui.sfx.event(); ui.banner(`📦 ${k.name}!`, k.text); }
+    if (FLOOR > (p.mottoFloor || 0)) { p.mottoFloor = FLOOR; p.mottoOffer = rollMottos(p); ui.sfx.card(); ui.toast('📜 Neue Etage, neues Motto: Drück C und wähl eine Spielregel', 'good', 6000); }
   }
   if (!events.cur) {
     p.nextEvent -= dt * S.eventRate;
@@ -2360,11 +2461,14 @@ function tracker() {
     if (ev.type === 'gold') { const d = to(ev.x, ev.z); return { icon: '✨', title: 'Goldenes Regal', sub: `${d.m} m · noch ${fmtInt(ev.n)} Packs · ${secs}`, angle: d.angle, share, cls: '#ffd23f' }; }
     if (ev.type === 'gift') { const d = to(amb.cat.position.x, amb.cat.position.z); return { icon: '🎁', title: 'Artis Geschenk', sub: `Streicheln! ${d.m} m · ${secs}`, angle: d.angle, share, cls: '#ffc2e2' }; }
     if (ev.type === 'luck') return { icon: '🍀', title: 'Glücksstunde', sub: `Doppeltes Glück beim Aufreißen · ${secs}`, angle: null, share, cls: '#b8f5bf' };
+    if (ev.type === 'wheel') { const d = to(ev.x, ev.z); return { icon: '🎡', title: 'Glücksrad', sub: ev.spin > 0 ? 'Es dreht sich …' : `${ev.turns ? 'Nochmal drehen?' : 'Eine Drehung gratis!'} ${d.m} m · ${secs}`, angle: d.angle, share, cls: '#e8d1ff' }; }
+    if (ev.type === 'amok') { const d = to(ev.x, ev.z); return { icon: '🚨', title: 'Roboter dreht durch', sub: `Noch ${ev.hp}-mal erwischen · ${d.m} m · ${secs}`, angle: d.angle, share, cls: '#ffc0b0' }; }
     let best = null;
     for (const c of ev.cards) if (c.on) { const d = to(c.x, c.z); if (!best || d.m < best.m) best = d; }
     return { icon: '🌧️', title: 'Kartenregen', sub: `${ev.got}/${ev.all} eingesammelt · ${secs}`, angle: best && best.angle, share, cls: '#ffe9a3' };
   }
-  if (events.boss) { const b = events.boss, d = to(b.x, b.z); return { icon: '📦', title: 'Riesen-Booster', sub: d.m > 4 ? `${d.m} m · reiß ihn auf!` : 'Draufhalten, Ring treffen!', angle: d.angle, share: b.share, cls: '#e2b8ff' }; }
+  if (p.turbo > 0 && !events.boss) return { icon: '🤖', title: 'Helfer-Turbo', sub: `Alle Helfer doppelt so schnell · ${Math.ceil(p.turbo)} s`, angle: null, share: p.turbo / TURBO_SECS, cls: '#ffd9a0' };
+  if (events.boss) { const b = events.boss, d = to(b.x, b.z); return { icon: '📦', title: b.name, sub: d.m > 5 ? `${d.m} m · reiß ihn auf!` : b.armor ? `${b.tip} (noch ${b.armor})` : b.kind === 2 ? 'Panzer ist ab, draufhalten!' : b.tip, angle: d.angle, share: b.share, cls: '#e2b8ff' }; }
   const nearest = (ok) => {
     let best = -1, bd = 1e9;
     st.shelves.forEach((n, i) => { if (!n || scrapSet.has(i) || !ok(i)) return; const f = world.shelves[i].front, d = Math.hypot(f.x - player.pos.x, f.z - player.pos.z); if (d < bd) { bd = d; best = i; } });
@@ -2765,6 +2869,25 @@ function cycleAssign(a) {
   ui.sfx.buy();
 }
 
+/** Zahlen der Helfer-Kette fürs Menü (chain.js): was schafft wer, wo klemmt es. */
+function chainNow() {
+  const of = (t) => st.stations.filter((s) => s.type === t);
+  const col = of('collector'), tab = of('table'), gr = of('grading');
+  // Weg der Roboter: das nächste volle Regal je Sammelstation, dazu etwas Umweg
+  let dist = 0;
+  for (const c of col) {
+    let d = Infinity;
+    world.shelves.forEach((s, i) => { if (st.shelves[i]) d = Math.min(d, Math.abs(s.front.x - c.x) + Math.abs(s.front.z - c.z)); });
+    dist += (d === Infinity ? 0 : d) + 3;
+  }
+  const crew = (kind) => agents.filter((a) => a.kind === kind).length;
+  return chainInfo(S, {
+    robots: crew('robot'), openers: crew('opener'), graders: crew('grader'),
+    tables: tab.length, gradings: gr.length, collectors: col.length, mergers: of('merger').length,
+    fedTables: tab.filter((s) => belts.inBelts(s.id).length).length,
+    looseTables: tab.filter((s) => !belts.outBelts(s.id).length).length, looseGradings: gr.filter((s) => !belts.outBelts(s.id).length).length,
+  }, col.length ? dist / col.length : 20);
+}
 /** Für den Personal-Tab im Menü. */
 function crewInfo() {
   const order = ['robot', 'opener', 'grader'];
@@ -2931,7 +3054,7 @@ function think(a, dt) {
       if (a.phase === 'toShelf') {
         const n = st.shelves[a.shelf];
         if (!n) { a.phase = 'idle'; return dt; }
-        const take = Math.min(n, Math.max(1, Math.round(NPC.robotLoad * S.npcCap)));
+        const take = Math.min(n, robotLoad(S));
         a.look = shelfPackTiles(world.shelves[a.shelf], n, n - take, 6);
         st.shelves[a.shelf] -= take; a.carry = take;
         if (!quiet) setCarry(a, 'packs', take);
@@ -3566,7 +3689,7 @@ function frame(now) {
       document.getElementById('crosshair').classList.toggle('on', !!t);
       // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
       const holding = (mouseDown && (locked || dragMode || TOUCH)) || S.autoHold;
-      const repeatable = !!t && ['shelf', 'grading', 'boss'].includes(t.kind);
+      const repeatable = !!t && ['shelf', 'grading', 'boss', 'amok'].includes(t.kind);
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {
         holdTimer -= dt;

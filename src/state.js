@@ -64,20 +64,21 @@ export function cardName(card) {
 // ---------- Upgrades ----------
 // Daten und Formeln liegen in upgrades.js.
 export { CATEGORIES, UPGRADES, upgradeCost, derive } from './upgrades.js';
-import { gradeMult, COST_SCALE } from './upgrades.js';
+import { gradeMult, COST_SCALE, collectorsFor, mergersFor, setFurniture } from './upgrades.js';
 
 // ---------- Einrichtung (frei platzierbar) ----------
 // Gekaufte Stationen landen im Lager und werden im Bau-Modus [B] aufgestellt.
 export const FURNITURE = [
   { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 1.8, max: 11, caps: [5, 7, 9, 11, 11],
-    desc: 'Platz für 2 Öffner, eigener Packstapel und eigene Ablage' },
-  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.2, max: 4, caps: [1, 2, 3, 4, 4],
+    desc: 'Platz für 2 Öffner, eigener Packstapel und eigene Ablage. Je 3 Tische brauchst du 1 Sammelstation, je Tisch 1 Grading-Station.' },
+  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.2, max: 3, caps: [1, 2, 3, 3, 3], link: (n) => collectorsFor(1 + n('m_table')) - 1,
     desc: 'Weiterer Abladeplatz für Regal-Roboter, bis zu 3 Förderbänder zu den Tischen' },
   { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 1.8, max: 11, caps: [5, 7, 9, 11, 11],
     desc: 'Platz für 2 Graderinnen, eigener Stapel fertiger Karten' },
-  { id: 'm_merger', type: 'merger', name: 'Merger', base: 400, factor: 2, max: 8, caps: [2, 4, 6, 8, 8],
+  { id: 'm_merger', type: 'merger', name: 'Merger', base: 400, factor: 2, max: 3, caps: [0, 1, 2, 3, 3], link: (n) => mergersFor(1 + n('m_grading')),
     desc: 'Führt bis zu 3 Förderbänder zu einem zusammen (z. B. vor dem Fallrohr). Ein Band trägt nur so viel, wie sein Band-Typ schafft.' },
 ];
+setFurniture(FURNITURE);
 
 // ---------- Booster öffnen / Graden ----------
 
@@ -253,7 +254,7 @@ export function newState() {
     v: 4,
     money: 0,
     floor: 0, // Etage, auf der man steht (siehe floors.js)
-    econ2: 1, reached: 0, // höchste freigeschaltete Etage
+    econ2: 1, econ3: 1, reached: 0, // höchste freigeschaltete Etage
     shelves: fullShelves(0), // Regale der aktuellen Etage (dasselbe Array wie floorShelves[floor])
     floorShelves: {}, // Etage -> Regale (nur besuchte/freigeschaltete Etagen)
     won: false, // „Gras anfassen“ gekauft
@@ -284,6 +285,7 @@ export function newState() {
     booster: {}, // Etage -> gewählte Booster-Sorte { col, grade } (boosters.js)
     perm: newPerm(), // Erfahrung und Dauerhafte Upgrades (shift.js), bleiben beim Schichtende
     play: newPlay(), // MADNESS, Joker, Chef-Aufträge (play.js), beginnt mit jeder Schicht neu
+    combos: {}, // gefundene Joker-Kombos (jokers.js COMBOS), bleiben für immer
     miles: {}, // erreichte Meilensteine (milestones.js): ID → Zeitpunkt, bleiben für immer
   };
 }
@@ -394,6 +396,12 @@ function migrate(data) {
       if (Array.isArray(arr) && FLOORS[f].packs !== old[f]) st.floorShelves[f] = arr.map((n) => Math.round((n * FLOORS[f].packs) / old[f]));
     }
     st.econ2 = 1;
+  }
+  // Spielerlebnis 2 (2026-12-22): obere Etagen haben mehr Packs; der Fortschritt in Prozent bleibt gleich
+  if (!data.econ3) {
+    const old = { 1: 2e7, 2: 2.5e8, 3: 1.3e9, 4: 1.1e10 };
+    for (const f of [1, 2, 3, 4]) if (Array.isArray(st.floorShelves[f])) st.floorShelves[f] = st.floorShelves[f].map((n) => Math.round((n * FLOORS[f].packs) / old[f]));
+    st.econ3 = 1;
   }
   ensureCollection(st);
   ensurePerm(st);

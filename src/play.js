@@ -1,5 +1,5 @@
 // Spielspaß-Schicht über der Grundschleife: MADNESS-Leiste, Chef-Aufträge, Joker-Drafts, Riesen-Booster und die Regeln
-// der Etagen. Nur Zahlen und Regeln (läuft auch in Node, siehe scripts/test-play.mjs), Anzeige in playui.js,
+// der Etagen. Nur Zahlen und Regeln (läuft auch in Node, siehe scripts/balance-sim.mjs), Anzeige in playui.js,
 // 3D und Ereignisse im Laden in events.js. Alles liegt in st.play und beginnt mit jeder Schicht neu.
 import { MAX_LEVEL, jokerById } from './jokers.js';
 
@@ -17,7 +17,29 @@ export const FLOOR_RULES = [
   { icon: '👻', name: 'Geisterstunde', desc: 'Zwischen den verstaubten Kisten spukt es: Special Arts doppelt so oft', apply: (s) => { s.special = Math.min(0.5, s.special * 2); } },
 ];
 
+// ---------- Mottos ----------
+/** Zu Beginn jeder Schicht (ab der zweiten) und beim ersten Betreten jeder neuen Etage: 1 aus 3, gilt bis zum nächsten Motto. */
+export const MOTTOS = [
+  { id: 'hand', icon: '✊', name: 'Handmade', plus: 'Alles von Hand ×1,8', minus: 'Helfer nur halb so schnell', apply: (s) => { for (const k of ['grab', 'vacuumRate', 'parallel', 'handCap', 'vacuumCap', 'carry', 'mechCap', 'gradePerClick']) if (s[k]) s[k] = Math.max(1, Math.round(s[k] * 1.8)); s.npcSpeed *= 0.5; } },
+  { id: 'robo', icon: '🤖', name: 'Roboter-Revolution', plus: 'Helfer ×1,7 so schnell', minus: 'Deine Hände 40 % langsamer', apply: (s) => { for (const k of ['grab', 'vacuumRate', 'parallel', 'mechCap', 'gradePerClick']) if (s[k]) s[k] = Math.max(1, Math.round(s[k] * 0.6)); s.npcSpeed *= 1.7; } },
+  { id: 'foil', icon: '🪩', name: 'Foil-Festival', plus: 'Foils ×2 so oft und ×2 wert', minus: 'Alle Karten 15 % weniger wert', apply: (s) => { s.foil = Math.min(0.9, s.foil * 2); s.foilMult *= 2; s.valueMult *= 0.85; } },
+  { id: 'chaos', icon: '🎪', name: 'Chaos-Tag', plus: 'Ereignisse doppelt so oft und ×1,5 bezahlt', minus: 'Aufträge zahlen nur die Hälfte', apply: (s) => { s.eventRate *= 2; s.eventPay *= 1.5; s.questMult *= 0.5; } },
+  { id: 'spar', icon: '🏷️', name: 'Räumungsverkauf', plus: 'Upgrades und Einrichtung 30 % billiger', minus: 'Alle Karten 10 % weniger wert', apply: (s) => { s.costMult *= 0.7; s.valueMult *= 0.9; } },
+  { id: 'rausch', icon: '⚡', name: 'Vollgas-Schicht', plus: 'MADNESS lädt ×1,7 so schnell und macht Karten noch wertvoller', minus: 'Außerhalb von MADNESS Karten 15 % weniger wert', apply: (s) => { s.madFill *= 1.7; s.valueMult *= 0.85; s.madValue *= 1.45; } },
+  { id: 'party', icon: '🃏', name: 'Joker-Party', plus: 'Ein Joker-Platz mehr und sofort ein Draft', minus: 'Ereignisse nur halb so oft', apply: (s) => { s.slotBonus += 1; s.eventRate *= 0.5; } },
+  { id: 'chef', icon: '👔', name: 'Chef im Haus', plus: 'Aufträge zahlen ×2,5', minus: 'MADNESS lädt 30 % langsamer', apply: (s) => { s.questMult *= 2.5; s.madFill *= 0.7; } },
+];
+export const mottoById = Object.fromEntries(MOTTOS.map((m) => [m.id, m]));
+export function applyMotto(s, p) { const m = mottoById[p.motto]; if (m) m.apply(s); return s; }
+/** Drei Mottos zur Wahl, das laufende ist nicht dabei. */
+export function rollMottos(p, rnd = Math.random) {
+  const pool = MOTTOS.map((m) => m.id).filter((id) => id !== p.motto), out = [];
+  while (out.length < 3) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+  return out;
+}
+
 export const newPlay = () => ({
+  motto: null, mottoOffer: null, mottoFloor: 0, turbo: 0,
   jokers: [], drafts: 0, bossDrafts: 0, offer: null, rerolls: 0,
   quests: [], qDone: 0, qId: 0, tut: 0,
   charge: 0, mad: 0, madExt: 0, luck: 0, petted: 0,
@@ -31,11 +53,13 @@ export function ensurePlay(st) {
   p.jokers = p.jokers.filter((e) => e && jokerById[e.id]).map((e) => ({ id: e.id, l: Math.max(1, Math.min(MAX_LEVEL, e.l | 0)) }));
   if (p.offer && !(Array.isArray(p.offer.ids) && p.offer.ids.length && p.offer.ids.every((id) => jokerById[id]))) p.offer = null;
   p.quests = p.quests.filter((q) => q && q.goal > 0 && (q.tut ? TUTORIAL[q.step] : QUESTS[q.type]));
+  if (p.motto && !mottoById[p.motto]) p.motto = null;
+  if (p.mottoOffer && !(Array.isArray(p.mottoOffer) && p.mottoOffer.length && p.mottoOffer.every((id) => mottoById[id]))) p.mottoOffer = null;
   if (!p.claimed || typeof p.claimed !== 'object') p.claimed = {};
   return p;
 }
 /** Neue Schicht: alles auf Anfang, die Einführung kommt nicht noch einmal. Dafür liegt schon ein Joker-Draft bereit. */
-export const shiftPlay = (old) => ({ ...newPlay(), tut: (old && old.tut) || 0, drafts: 1 });
+export const shiftPlay = (old) => ({ ...newPlay(), tut: (old && old.tut) || 0, drafts: 1, mottoOffer: rollMottos({}) });
 
 // ---------- Fortschritt einer Etage: Drafts und Riesen-Booster ----------
 /** Neu erreichte Marken der Etage f. Rückgabe: { drafts, bosses }, schon Abgeholtes zählt nicht noch einmal. */
@@ -65,7 +89,9 @@ export function extendMad(p) {
   p.mad += MAD.extend; p.madExt += MAD.extend;
   return true;
 }
+export const TURBO_SECS = 60;
 export function applyMad(s, p) {
+  if (p.turbo > 0) { s.npcSpeed *= 2; s.beltCap *= 2; s.beltSpeed *= 1.5; } // Helfer-Turbo (Glücksrad, eingefangener Roboter)
   if (!(p.mad > 0)) return s;
   s.openTime = Math.max(0.02, s.openTime / MAD.speed);
   if (s.mechTime) s.mechTime = Math.max(0.05, s.mechTime / MAD.speed);

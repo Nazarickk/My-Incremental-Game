@@ -1,6 +1,6 @@
 # TCG Madness
 
-> **Fassung „Spielerlebnis“:** mit Jokern (C), MADNESS (V), Chef-Aufträgen und Ereignissen. Details: [docs/spielerlebnis.md](docs/spielerlebnis.md)
+> **Fassung „Spielerlebnis“:** mit Jokern und Kombos (C), Mottos, MADNESS (V), Chef-Aufträgen und Ereignissen. Details: [docs/spielerlebnis.md](docs/spielerlebnis.md)
 
 Incremental Game in First-Person: Du stehst in einem Kartenladen voller Booster-Packs und machst ihn leer, Pack für Pack. Design: [docs/design.md](docs/design.md).
 

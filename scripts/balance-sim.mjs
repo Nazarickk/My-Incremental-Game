@@ -85,7 +85,13 @@ function gradeAvg(S) {
 
 // ---------- Joker, MADNESS, Aufträge, Ereignisse (Mittelwerte statt einzelner Momente) ----------
 const fun = { p: PL.newPlay(), quests: 0, rnd: seeded(+(process.env.SEED || 5)), got: 0 };
-const slots = () => JO.slotsOf(g.reached, SH.perkStats(g.perm).jokerSlots);
+const slots = () => JO.slotsOf(g.reached, SH.perkStats(g.perm).jokerSlots) + (fun.p.motto === 'party' ? 1 : 0);
+/** Motto wählen: das mit dem höchsten Einkommen. */
+function pickMotto() {
+  const ids = PL.rollMottos(fun.p, fun.rnd); let best = ids[0], br = -1;
+  for (const id of ids) { fun.p.motto = id; const v = rateOf(g.levels); if (v > br) { br = v; best = id; } }
+  fun.p.motto = best; log(`Motto ${best}`); if (best === 'party') draft(false);
+}
 const EVENT_TIME = 0.12; // Anteil der Zeit für Drafts, Wege zu Ereignissen und Riesen-Booster
 const QUEST_EVERY = 100; // ein Auftrag alle … Sekunden
 /** Dauerhafter Mittelwert von MADNESS: Laden dauert ~105 s Spielzeit (Aufreißen 1,4 %/s, dazu Treffer und Laufwege). */
@@ -110,7 +116,7 @@ function funTick(dt, income) {
   fun.quests += dt / QUEST_EVERY;
   const S = stats(g.levels);
   while (fun.quests >= 1) { fun.quests--; fun.p.qDone++; g.money += 75 * income * S.questMult; if (fun.p.qDone % PL.QUESTS_PER_DRAFT === 0) draft(false); }
-  g.money += income * dt * 0.35; // Kartenregen, Geschenke, Riesen-Booster (~120 s Einnahmen alle ~6 Minuten)
+  g.money += income * dt * 0.35 * S.eventPay * Math.min(2, S.eventRate); // Kartenregen, Geschenke, Riesen-Booster (~120 s Einnahmen alle ~6 Minuten)
   const m = PL.claimMarks(fun.p, g.reached, floorDone(g.reached));
   for (let i = 0; i < m.drafts; i++) draft(false);
   for (let i = 0; i < m.bosses; i++) draft(true);
@@ -191,9 +197,11 @@ function stats(levels, quality = curQ) {
     if (!FUN) return s;
     JO.playBase(s);
     if (PL.FLOOR_RULES[g.reached]) PL.FLOOR_RULES[g.reached].apply(s);
-    return JO.applyJokers(s, fun.p.jokers);
+    PL.applyMotto(s, fun.p);
+    return JO.applyJokers(s, fun.p.jokers, slots());
   });
   const S = UP.derive(levels);
+  if (FUN) UP.setCostMult(S.costMult);
   const q = BO.GRADES[quality];
   S.boosterValue = q.value;
   if (q.id) { S.mythic = Math.min(0.6, S.mythic + q.mythic); S.foil = Math.min(0.9, S.foil + q.foil); S.special = Math.min(0.5, S.special * q.special); S.bonusHit *= q.hit; }
@@ -273,7 +281,7 @@ function autoRate(S, levels, f) {
   if (!S.robots || !S.openers || !tables) return { packs: 0, graded: 0, bottleneck: '-' };
   const N = S.npcCap, sp = S.npcSpeed;
   const dh = distAt(f, floorDone(f)) + 8;
-  const R = S.robots * (NPC.robotLoad * N) / ((2 * dh) / (2.6 * S.robotSpeed * sp) + 1.0 / sp);
+  const R = S.robots * UP.robotLoad(S) / ((2 * dh) / (2.6 * S.robotSpeed * sp) + 1.0 / sp);
   const fed = Math.min(tables, 3 * collectors, Math.ceil(S.openers / NPC.seats));
   const O = Math.min(S.openers, NPC.seats * fed) * N * sp * S.openerSpeed / NPC.openWork;
   const cap = S.beltCap / 15; // Packs/s je Band
@@ -413,7 +421,7 @@ function maybePrestige() {
   }
   g.levels = SH.startLevels(g.levels, g.perm, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
   g.money = 0;
-  if (FUN) { log(`Joker: ${fun.p.jokers.map((e) => e.id + e.l).join(' ')}`); fun.p = PL.shiftPlay(fun.p); fun.p.tut = 9; draft(false); }
+  if (FUN) { log(`Joker: ${fun.p.jokers.map((e) => e.id + e.l).join(' ')}`); fun.p = PL.shiftPlay(fun.p); fun.p.tut = 9; fun.p.mottoOffer = null; pickMotto(); draft(false); }
   // Schichtende setzt die Stockwerke zurück (Marius 19.12.): zurück ins EG, alle Regale wieder voll
   g.reached = 0; g.left = FLOORS.map((F) => F.packs); floorAt.length = 0; floorAt.push(g.t);
   g.shifts.push([g.t, gain, g.perm.xp]);
@@ -450,6 +458,7 @@ while (g.t < HOURS * 3600) {
   // Etagen
   if (g.reached < 4 && floorDone(g.reached) >= r.S.unlockShare) {
     g.reached++; floorAt.push(g.t);
+    if (FUN) pickMotto();
     log(`>>> ${FLOORS[g.reached].name} freigeschaltet (Geld ${fmt(g.money)} $, verdient ${fmt(g.earned)} $)`);
     { const S=r.S; log(`    Schacht×${S.valueMult.toFixed(1)} C×${S.commonMult} U×${S.uncommonMult} R×${S.rareOnly.toFixed(1)} M×${S.mythicMult} Börse×${S.rareMult.toFixed(1)} Album×${albumMult(g.levels).toFixed(1)} Bulk×${UP.bulkMult(r.P*15,S).toFixed(1)} EV ${r.ev.toFixed(0)}$ Rucksack ${fmt(S.bagCap)} Karten, Mech ${fmt(S.mechCap)}/${S.mechTime.toFixed(2)}s, Öffner ${S.openers} Roboter ${S.robots} Saug ${fmt(S.cleanRate)} L${g.levels.saugflotte||0}`); }
   }

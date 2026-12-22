@@ -38,7 +38,15 @@ export const JOKERS = [
     stat: (s, l, v) => { s.madFill *= 1 + v; } },
   { id: 'liebling', r: 'C', icon: '🍎', name: 'Liebling vom Chef', val: (l) => 1.25 + 0.35 * l, desc: (v) => `Chef-Aufträge zahlen ${x(v)}`,
     stat: (s, l, v) => { s.questMult *= v; } },
+  { id: 'taktgeber', r: 'C', icon: '🥁', name: 'Taktgeber', val: (l) => 0.0025 * (l + 1), desc: (v) => `Solange Helfer öffnen, laden sie MADNESS auf: +${pct(v * 60)} pro Minute`,
+    stat: (s, l, v) => { s.helperMad += v; } },
+  { id: 'regenmacher', r: 'C', icon: '🎪', name: 'Partyplaner', val: (l) => 1.1 + 0.2 * l, desc: (v) => `Ereignisse kommen ${x(v)} so oft und zahlen ${x(v)}`,
+    stat: (s, l, v) => { s.eventRate *= v; s.eventPay *= v; } },
   // ---- Uncommon ----
+  { id: 'schwarm', r: 'U', icon: '🤖', name: 'Roboter-Schwarm', val: (l) => 0.02 + 0.01 * l, desc: (v) => `Alle Helfer ${pct(v)} schneller je Regal-Roboter`,
+    stat: (s, l, v) => { s.npcSpeed *= 1 + v * (s.robots || 0); } },
+  { id: 'ueberstunden', r: 'U', icon: '🌙', name: 'Überstunden', val: (l) => 1.2 + 0.2 * l, desc: (v) => `Karten, die über Förderbänder in den Schacht laufen, sind ${x(v)} wert`,
+    cash: (c, l, v) => (c.byPlayer ? 1 : v) },
   { id: 'serientaeter', r: 'U', icon: '🔥', name: 'Serientäter', val: (l) => 0.2 + 0.2 * l, desc: (v) => `Jeder Riss in Folge macht deine Karten 1 % wertvoller, bis +${pct(v)}`,
     open: (c, l, v) => 1 + Math.min(v, 0.01 * c.rips) },
   { id: 'alles', r: 'U', icon: '🎲', name: 'Alles oder Nichts', val: (l) => 2 + 0.3 * l, desc: (v) => `Jeder eigene Einwurf: halbe-halbe ${x(v)} oder nur ×0,5`, luck: true,
@@ -64,6 +72,10 @@ export const JOKERS = [
     stat: (s, l, v) => { s.bonusPack += v; } },
   { id: 'wahnsinn', r: 'R', icon: '🌀', name: 'Purer Wahnsinn', val: (l) => 1.2 + 0.2 * l, desc: (v) => `Während MADNESS sind Karten noch einmal ${x(v)} wert`,
     stat: (s, l, v) => { s.madValue *= v; } },
+  { id: 'einzelgaenger', r: 'R', icon: '🐺', name: 'Einzelgänger', val: (l) => 1.2 + 0.1 * l, desc: (v) => `Je leerem Joker-Platz sind alle Karten ${x(v)} wert`,
+    stat: (s, l, v) => { s.valueMult *= v ** (s.freeSlots || 0); } },
+  { id: 'kartenhai', r: 'R', icon: '🦈', name: 'Kartenhai', val: (l) => l, desc: (v) => `Drafts zeigen 4 Karten, und du darfst je Draft ${v}-mal gratis neu würfeln`,
+    stat: (s, l, v) => { s.draftCards = 4; s.freeRolls = Math.max(s.freeRolls, v); } },
   // ---- Mythic ----
   { id: 'goetterfunke', r: 'M', icon: '⚡', name: 'Götterfunke', val: (l) => 0.004 + 0.004 * l, desc: (v, l) => `+${(v * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} % Götterpacks, Special Arts ${x(1 + 0.5 * l)} so oft`,
     stat: (s, l, v) => { s.godPack += v; s.special *= 1 + 0.5 * l; } },
@@ -72,6 +84,26 @@ export const JOKERS = [
 export const jokerById = Object.fromEntries(JOKERS.map((j) => [j.id, j]));
 export const RARITY_LABEL = { C: 'Common', U: 'Uncommon', R: 'Rare', M: 'Mythic' };
 export const jokerText = (j, l) => j.desc(j.val(l), l);
+
+// ---------- Kombos: zwei bestimmte Joker zusammen ----------
+/** Liegen beide Joker, kommt ein zusätzlicher Effekt dazu (gleiche Arten wie bei Jokern). Gefundene Kombos merkt sich st.combos. */
+export const COMBOS = [
+  { id: 'glitzer', of: ['folie', 'massenware'], icon: '🌈', name: 'Glitzerflut', desc: 'Commons und Uncommons ×1,5, Foil-Chance +10 %', stat: (s) => { s.commonMult *= 1.5; s.uncommonMult *= 1.5; s.foil = Math.min(0.9, s.foil + 0.1); } },
+  { id: 'dauerfeuer', of: ['wahnsinn', 'adrenalin'], icon: '🧨', name: 'Dauerfeuer', desc: 'MADNESS lädt 40 % schneller und dauert 3 Sekunden länger', stat: (s) => { s.madFill *= 1.4; s.madLen += 3; } },
+  { id: 'transport', of: ['vollladung', 'schwerlast'], icon: '🚚', name: 'Schwertransport', desc: 'Volle Rucksäcke sind noch einmal ×1,4 wert', cash: (c) => (c.byPlayer && c.fill >= 0.8 ? 1.4 : 1) },
+  { id: 'fingerfertig', of: ['serientaeter', 'handarbeiter'], icon: '🎹', name: 'Fingerfertig', desc: 'Alles von Hand ×1,4', stat: (s) => manual(s, 1.4) },
+  { id: 'schatz', of: ['goldnase', 'rennschuhe'], icon: '🗺️', name: 'Schatzjäger', desc: 'Goldene Regale ×1,5 so oft, goldene Packs ×1,5', stat: (s) => { s.goldRate *= 1.5; s.goldMult *= 1.5; } },
+  { id: 'hasard', of: ['alles', 'goetterfunke'], icon: '🎰', name: 'Hasardeur', desc: '+1 % Götterpacks, und alle Karten ×1,15', stat: (s) => { s.godPack += 0.01; s.valueMult *= 1.15; } },
+  { id: 'betriebskatze', of: ['katzenfreund', 'liebling'], icon: '😻', name: 'Betriebskatze', desc: 'Aufträge zahlen ×1,5, Arti bringt noch öfter Geschenke', stat: (s) => { s.questMult *= 1.5; s.giftRate *= 1.5; } },
+  { id: 'fabrik', of: ['schichtleiter', 'schwarm'], icon: '🏭', name: 'Vollautomatik', desc: 'Helfer ×1,4 so schnell', stat: (s) => { s.npcSpeed *= 1.4; } },
+  { id: 'trophaee', of: ['jagdfieber', 'perfekt'], icon: '🏆', name: 'Trophäenjäger', desc: 'Mythics sind noch einmal ×1,6 wert', stat: (s) => { s.mythicMult *= 1.6; } },
+  { id: 'kehraus', of: ['aufraeumer', 'regalraeumer'], icon: '🧽', name: 'Kehraus', desc: 'Karten bis zu +40 % wert, je leerer die Etage ist', cash: (c) => 1 + 0.4 * c.done },
+  { id: 'akkord', of: ['taktgeber', 'ueberstunden'], icon: '⏰', name: 'Akkordarbeit', desc: 'Karten über Förderbänder noch einmal ×1,4 wert', cash: (c) => (c.byPlayer ? 1 : 1.4) },
+  { id: 'volksfest', of: ['regenmacher', 'koffein'], icon: '🎡', name: 'Volksfest', desc: 'Ereignisse zahlen ×1,5 und kommen ×1,3 so oft', stat: (s) => { s.eventPay *= 1.5; s.eventRate *= 1.3; } },
+];
+export const combosOf = (jokers) => { const have = new Set((jokers || []).map((e) => e.id)); return COMBOS.filter((c) => c.of.every((id) => have.has(id))); };
+/** Kombos, die Joker `id` mit den vorhandenen Jokern neu ergäbe. */
+export const comboWith = (jokers, id) => (jokers.some((e) => e.id === id) ? [] : COMBOS.filter((c) => c.of.includes(id) && jokers.some((e) => c.of.includes(e.id))));
 
 /** Wirksame Joker in Reihenfolge: Blaupause wird durch eine Kopie ihres linken Nachbarn ersetzt. */
 export function active(jokers) {
@@ -83,14 +115,16 @@ export function active(jokers) {
     const left = jokers[i - 1], lj = left && jokerById[left.id];
     if (lj && !lj.copy) out.push({ j: lj, l: Math.min(e.l, left.l), copy: true });
   });
+  for (const c of combosOf(jokers)) out.push({ j: { val: () => 1, ...c }, l: 1, combo: true });
   return out;
 }
 
 /** Grundwerte für alles, was Joker und Etagen-Regeln ändern können. */
 export function playBase(s) {
-  return Object.assign(s, { madLen: 15, madFill: 1, madValue: 1.5, questMult: 1, goldRate: 1, goldMult: 4, giftRate: 1, eventRate: 1, foilMult: 1, shelfMad: 0 });
+  return Object.assign(s, { madLen: 15, madFill: 1, madValue: 1.5, questMult: 1, goldRate: 1, goldMult: 4, giftRate: 1, eventRate: 1, foilMult: 1, shelfMad: 0, helperMad: 0.0015, eventPay: 1, draftCards: 3, freeRolls: 0, slotBonus: 0, costMult: 1 });
 }
-export function applyJokers(s, jokers) {
+export function applyJokers(s, jokers, slots = 0) {
+  s.freeSlots = Math.max(0, slots - jokers.length);
   for (const { j, l } of active(jokers)) if (j.stat) j.stat(s, l, j.val(l));
   return s;
 }
@@ -113,8 +147,8 @@ export const slotsOf = (reached, perk = 0) => BASE_SLOTS + (reached >= 1 ? 1 : 0
 
 const WEIGHT = { C: 10, U: 6, R: 3, M: 1.2 };
 const WEIGHT_BOSS = { C: 3, U: 6, R: 5, M: 3 };
-/** Drei verschiedene Joker zur Wahl. Volle Reihe: vorhandene Joker kommen öfter, damit man sie steigern kann. */
-export function rollOffer(jokers, { boss = false, slots = 3, grading = false, rnd = Math.random } = {}) {
+/** `n` verschiedene Joker zur Wahl (normal 3). Volle Reihe: vorhandene Joker kommen öfter, damit man sie steigern kann. */
+export function rollOffer(jokers, { boss = false, slots = 3, grading = false, n = 3, rnd = Math.random } = {}) {
   const w = boss ? WEIGHT_BOSS : WEIGHT;
   const full = jokers.length >= slots;
   const pool = JOKERS.map((j) => {
@@ -123,7 +157,7 @@ export function rollOffer(jokers, { boss = false, slots = 3, grading = false, rn
     return { id: j.id, w: w[j.r] * (own ? (full ? 3.5 : 1.5) : 1) };
   }).filter(Boolean);
   const out = [];
-  while (out.length < 3 && pool.length) {
+  while (out.length < n && pool.length) {
     let r = rnd() * pool.reduce((a, p) => a + p.w, 0), i = 0;
     while (i < pool.length - 1 && (r -= pool[i].w) > 0) i++;
     out.push(pool.splice(i, 1)[0].id);

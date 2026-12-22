@@ -1,5 +1,6 @@
 import { touchText } from './touch.js';
 // HUD, Upgrade-Menü, Karten-Enthüllung, schwebende Zahlen und Töne.
+import { SLOW_TIP } from './chain.js';
 import { FURNITURE, fmtMoney, fmtInt, cardName } from './state.js';
 import { UPGRADES, CATEGORIES, upgradeCost, derive, bulkCost, isUnlocked, reqText, nextMilestone, maxOf, fullMax, nextCapText, unlockCtx } from './upgrades.js';
 import { MILESTONES, mileOfUpgrade, mileProgress, milesDone } from './milestones.js';
@@ -483,6 +484,21 @@ function renderSound() {
   }
 }
 
+// ---------- Helfer-Kette (Reiter „Einrichtung“ und „Personal“) ----------
+const CHAIN_ROWS = [['robots', '🤖 Roboter bringen'], ['openers', '📦 Öffner schaffen'], ['graders', '🔍 Graderinnen schaffen'], ['belts', '🛤️ Bänder tragen']];
+/** Kasten oben im Reiter: wird in place aktualisiert, damit die Knöpfe darunter stehen bleiben. */
+function chainBox(list) {
+  const c = hooks.chain && hooks.chain();
+  let el = $('chain');
+  if (!c || !c.slow) { if (el) el.remove(); return; }
+  if (!el || el.parentNode !== list) { if (el) el.remove(); el = document.createElement('div'); el.id = 'chain'; el.className = 'up note'; list.prepend(el); }
+  const top = Math.max(c.robots, c.openers, c.graders, 1e-9);
+  const rate = (v) => (v < 10 ? v.toFixed(1).replace('.', ',') : fmtInt(v));
+  const html = `<b>🔗 Deine Kette</b>${CHAIN_ROWS.map(([k, name]) => `<div class="ch${c.slow === k ? ' slow' : ''}"><span>${name}</span><i><u style="width:${Math.max(3, Math.min(100, (100 * c[k]) / top)).toFixed(0)}%"></u></i><em>${rate(c[k])} Packs/s</em></div>`).join('')}
+    <div class="up-desc">🐌 Engpass: ${SLOW_TIP[c.slow]} hilft am meisten.${c.hints.map((h) => `<br>⚠️ ${h}`).join('')}</div>`;
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+}
+
 // ---------- Reiter „Einrichtung“ ----------
 function renderFurniture(st) {
   const list = $('upgrades');
@@ -513,6 +529,7 @@ function renderFurniture(st) {
       list.appendChild(el);
     }
   }
+  chainBox(list);
   for (const el of list.querySelectorAll('.up[data-fid]')) {
     const f = FURNITURE.find((x) => x.id === el.dataset.fid);
     const lvl = st.levels[f.id] || 0;
@@ -532,10 +549,11 @@ function renderCrew(st) {
   const list = $('upgrades');
   const crew = hooks.crew ? hooks.crew() : [];
   const key = `personal|${JSON.stringify(crew)}`;
-  if (key === lastKey) return;
+  if (key === lastKey) { chainBox(list); return; }
   lastKey = key;
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
   list.innerHTML = '';
+  chainBox(list);
   if (!crew.length) {
     const el = document.createElement('div');
     el.className = 'up note';

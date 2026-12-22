@@ -65,6 +65,11 @@ export const ACHIEVEMENTS = [
   { id: 'jokermax', g: 'mad', t: 2, icon: '🌟', name: 'Fünf Sterne', desc: 'Einen Joker auf Stufe 5 gebracht', goal: 1, of: cnt('jokermax') },
   { id: 'boss1', g: 'mad', icon: '💥', name: 'Riesenappetit', desc: 'Einen Riesen-Booster aufgerissen', goal: 1, of: cnt('boss') },
   { id: 'bossfast', g: 'mad', t: 2, icon: '⏱️', name: 'Blitz-Riss', desc: 'Einen Riesen-Booster in unter 16 Sekunden aufgerissen', goal: 1, of: cnt('bossfast') },
+  { id: 'bosskinds', g: 'mad', t: 3, icon: '🎁', name: 'Boosterjäger', desc: 'Alle fünf Arten von Riesen-Boostern aufgerissen', goal: 5, of: (st) => [0, 1, 2, 3, 4].filter((k) => cnt(`bossk${k}`)(st) > 0).length },
+  { id: 'combo1', g: 'mad', icon: '🔗', name: 'Passt zusammen', desc: 'Eine Joker-Kombo gefunden', goal: 1, of: (st) => Object.keys(st.combos || {}).length },
+  { id: 'combo8', g: 'mad', t: 3, icon: '🧪', name: 'Kombo-Forscher', desc: '8 verschiedene Joker-Kombos gefunden', goal: 8, of: (st) => Object.keys(st.combos || {}).length },
+  { id: 'jackwheel', g: 'mad', t: 2, icon: '🎡', name: 'Hauptgewinn', desc: 'Den Jackpot am Glücksrad gedreht', goal: 1, of: cnt('wheeljack') },
+  { id: 'robo3', g: 'mad', icon: '🚨', name: 'Roboterflüsterer', desc: '3 durchgeknallte Roboter eingefangen', goal: 3, of: cnt('amok') },
   { id: 'gold250', g: 'mad', icon: '✨', name: 'Goldgräber', desc: '250 goldene Packs geöffnet', goal: 250, of: cnt('gold') },
   { id: 'rain5', g: 'mad', t: 2, icon: '🌧️', name: 'Nichts liegen lassen', desc: '5-mal jede Karte eines Kartenregens eingesammelt', goal: 5, of: cnt('rain') },
   // Geld

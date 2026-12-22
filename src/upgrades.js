@@ -175,11 +175,11 @@ export const UPGRADES = [
 
   // ---------- Helfer ----------
   // Schon im Erdgeschoss, aber gedeckelt (caps je Etage). Ab dem 1. Stock wächst die Grenze.
-  { id: 'roboter', cat: 'auto', name: 'Regal-Roboter', base: 100, factor: 1.9, max: 12, caps: [4, 6, 8, 10, 12], req: { opened: 1500 },
+  { id: 'roboter', cat: 'auto', name: 'Regal-Roboter', base: 100, factor: 1.9, max: 8, caps: [4, 6, 8, 8, 8], link: (n) => 2 * collectorsFor(1 + n('m_table')), req: { opened: 1500 },
     desc: (s) => `${s.robots} Roboter bringen Packs zur Sammelstation`, next: (s, n) => `→ ${n.robots}` },
-  { id: 'oeffner', cat: 'auto', name: 'NPC-Öffner', base: 150, factor: 1.7, max: 24, caps: [12, 16, 20, 24, 24], req: { opened: 1500 },
+  { id: 'oeffner', cat: 'auto', name: 'NPC-Öffner', base: 150, factor: 1.7, max: 24, caps: [12, 16, 20, 24, 24], link: (n) => 2 * (1 + n('m_table')), req: { opened: 1500 },
     desc: (s) => `${s.openers} Helfer öffnen am Tisch`, next: (s, n) => `→ ${n.openers}` },
-  { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 250, factor: 1.7, max: 24, caps: [12, 16, 20, 24, 24], req: { up: ['gradingtisch', 1], opened: 1500 },
+  { id: 'grader', cat: 'auto', name: 'NPC-Graderin', base: 250, factor: 1.7, max: 24, caps: [12, 16, 20, 24, 24], link: (n) => 2 * (1 + n('m_grading')), req: { up: ['gradingtisch', 1], opened: 1500 },
     desc: (s) => `${s.graders} Graderinnen bewerten die Karten ihrer Station`, next: (s, n) => `→ ${n.graders}` },
   { id: 'bandmotor', cat: 'auto', name: 'Förderband-Motor', base: 400, factor: 2.2, max: 15, caps: [3, 6, 9, 12, 15], req: { opened: 2000 },
     desc: (s) => `Förderbänder laufen ${s.beltSpeed.toFixed(1).replace('.', ',')} m/s`, next: (s, n) => `→ ${n.beltSpeed.toFixed(1).replace('.', ',')} m/s` },
@@ -298,12 +298,26 @@ export function setFloorProgress(p) { progNow = Math.max(0, Math.min(1, +p || 0)
 /** Fortschritts-Stufe 0…10 (je 10 % bis PROG_END), ändert sich selten: main.js rechnet dann neu. */
 export const progStep = (p = progNow) => Math.floor(Math.min(1, p / PROG_END) * 10 + 1e-9);
 function capWith(u, step) {
+  if (u.link) return Math.min(fullMax(u), u.link((id) => capWith(linkable(id), step)));
   const c = capAt(u, reachedNow);
   if (!u.caps || reachedNow > gearFloor || (u.capFrom || 0) > reachedNow) return c;
   const last = reachedNow >= u.caps.length - 1;
   const nxt = last ? fullMax(u) : capAt(u, reachedNow + 1);
   return Math.min(fullMax(u), c + Math.round((nxt - c) * (last ? 1 : PROG_SHARE) * step / 10));
 }
+// ---------- Die Helfer-Kette passt zusammen ----------
+// Man kann nie mehr kaufen, als die Kette braucht (Marius 2026-12-22: vorher gab es oben 12 Roboter, 5 Sammelstationen und
+// 8 Merger, nötig waren 8, 4 und 3). Maß ist die Zahl der Öffnungstische, alles andere richtet sich mit `link` danach:
+//   1 Sammelstation je 3 Tische (sie hat 3 Ausgänge) · 2 Roboter je Sammelstation · 2 Öffner je Tisch
+//   1 Grading-Station je Tisch mit 2 Graderinnen · Merger nur für Stationen, die an den 6 Anschlüssen keinen Platz haben
+export const CHUTE_LINES = 6;
+export const collectorsFor = (tables) => Math.ceil(tables / 3);
+/** Ein Merger macht aus 3 Bändern eins, spart also 2 Anschlüsse. */
+export const mergersFor = (gradings) => Math.max(0, Math.ceil((gradings - CHUTE_LINES) / 2));
+let furniture = {};
+/** Einrichtung (state.js) bekannt machen, damit sich Grenzen auf sie beziehen können. */
+export function setFurniture(list) { furniture = Object.fromEntries(list.map((f) => [f.id, f])); }
+const linkable = (id) => furniture[id] || byId[id] || { max: 0 };
 /** Aktuelles Maximum (gilt für Upgrades und Einrichtung). */
 export const maxOf = (u) => capWith(u, progStep());
 /** Zu welcher Etage gehört Stufe lvl (0 = Erdgeschoss-Stufe)? */
@@ -347,17 +361,24 @@ export const BULK_MAX = 1500;
 // (Marius 2026-12-22: Automatisierung fällt nach oben stärker ins Gewicht, Dachboden nur mit Helfern etwa 2 h). Dafür wachsen Mk II und Helfer-KI flacher (×1,05 je Stufe), sonst wäre der Durchlauf zu kurz.
 export const HELPER_GEAR = [1, 1.4, 1.6, 1.8, 2];
 /** Takt der Helfer (Marius 2026-12-18: aufeinander abgestimmt, 2 Helfer je Station). Sekunden je Arbeitsgang,
- *  Roboter-Ladung in Packs je npcCap. 2 Öffner = 1 Tisch = 2 Graderinnen; ein Roboter versorgt etwa zwei Öffner.
+ *  Roboter-Ladung in Packs je npcCap und höchster Etage: Die Hallen werden länger. So, dass alle Roboter bis zu den hintersten
+ *  Regalen gebraucht werden und dabei knapp mithalten. 2 Öffner = 1 Tisch = 2 Graderinnen.
  *  gradeReserve: Bei gleicher Ausbaustufe schaffen die Graderinnen so viel mehr, als die Öffner liefern (Marius 2026-12-22).
  *  minCycle: schnellere Arbeitsgänge werden zu einem von dieser Dauer (Sekunden) zusammengefasst. */
-export const NPC = { openWork: 4, gradeWork: 4, robotLoad: 90, seats: 2, gradeReserve: 1.15, minCycle: 0.25 };
+export const NPC = { openWork: 4, gradeWork: 4, robotLoad: [50, 60, 60, 85, 95], seats: 2, gradeReserve: 1.15, minCycle: 0.25 };
 /** Karten, die eine Graderin pro Arbeitsgang bewertet: alles, was ein Öffner im selben Takt aufreißt (samt Bonus-Packs), plus Reserve. */
 export const gradeLoad = (s) => 15 * (1 + (s.bonusPack || 0)) * NPC.gradeReserve * s.npcCap;
 /** Wie viele Arbeitsgänge ein Helfer zusammenfasst, wenn einer nur `work / rate` Sekunden dauert. */
 export const batchCycles = (work, rate) => Math.max(1, Math.ceil((NPC.minCycle * rate) / work));
 
+/** Packs, die ein Roboter pro Fahrt bringt. */
+export const robotLoad = (s) => Math.max(1, Math.round(NPC.robotLoad[Math.min(gearFloor, NPC.robotLoad.length - 1)] * s.npcCap));
+
+let costMult = 1;
+/** Motto „Räumungsverkauf“: alles billiger. */
+export function setCostMult(m) { costMult = m > 0 ? m : 1; }
 export function upgradeCost(u, lvl) {
-  return Math.ceil(u.base * COST_SCALE * Math.pow(u.factor || 1, lvl) * FLOOR_PRICE ** tierOf(u, lvl));
+  return Math.ceil(u.base * COST_SCALE * costMult * Math.pow(u.factor || 1, lvl) * FLOOR_PRICE ** tierOf(u, lvl));
 }
 
 /** Kosten und Anzahl für bis zu `want` Stufen (Infinity = so viele wie bezahlbar). */

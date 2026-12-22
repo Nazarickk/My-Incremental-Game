@@ -6,7 +6,7 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
-import { NPC, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
+import { NPC, robotLoad, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
@@ -2574,7 +2574,7 @@ function think(a, dt) {
       if (a.phase === 'toShelf') {
         const n = st.shelves[a.shelf];
         if (!n) { a.phase = 'idle'; return dt; }
-        const take = Math.min(n, Math.max(1, Math.round(NPC.robotLoad * S.npcCap)));
+        const take = Math.min(n, robotLoad(S));
         a.look = shelfPackTiles(world.shelves[a.shelf], n, n - take, 6);
         st.shelves[a.shelf] -= take; a.carry = take;
         if (!quiet) setCarry(a, 'packs', take);

@@ -1562,7 +1562,7 @@ function buy(u, want = 1, auto = false) {
   ensureStations();
   syncAgents();
   ui.sfx.buy();
-  if (!auto) quest('buy', n);
+  quest('buy', n);
   if (u.key) { ui.sfx.unlock(); ui.banner(u.name, u.desc(S)); }
   else if (auto) autoToast(u, lvl, lvl + n);
   else ui.toast(`${u.name} gekauft (Stufe ${lvl + n})`, 'good');
@@ -1830,7 +1830,7 @@ function promptFor(t) {
       return `Klick: ${fmtInt(n)} Karten einwerfen für ${fmtMoney(v)}${hasLuck(st.play.jokers) ? ' (🎲 mal Glück!)' : ''}${keep}`;
     }
     case 'boss':
-      return `Riesen-Booster: gedrückt halten zum Aufreißen, auf den leuchtenden Ring zielen (3-fach) · noch ${Math.ceil((events.boss ? events.boss.share : 0) * 100)} %`;
+      return `Halten: aufreißen · Ring = 3-fach · ${Math.ceil((events.boss ? events.boss.share : 0) * 100)} %`;
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
     case 'cat':

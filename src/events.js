@@ -62,8 +62,8 @@ export function createEvents(g) {
   frame.visible = false; root.add(frame);
 
   // ---------- Kartenregen ----------
-  const rain = quiet(new THREE.InstancedMesh(new THREE.PlaneGeometry(0.4, 0.56), new THREE.MeshBasicMaterial({ map: cardTexture(), side: THREE.DoubleSide }), RAIN_N));
-  const spots = quiet(new THREE.InstancedMesh(new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2), glow(0xffc933, spotTex, { opacity: 0.55 }), RAIN_N));
+  const rain = quiet(new THREE.InstancedMesh(new THREE.PlaneGeometry(0.62, 0.87), new THREE.MeshBasicMaterial({ map: cardTexture(), side: THREE.DoubleSide }), RAIN_N));
+  const spots = quiet(new THREE.InstancedMesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), glow(0xffc933, spotTex, { opacity: 0.85 }), RAIN_N));
   rain.visible = spots.visible = false; root.add(rain, spots);
 
   // ---------- Geschenk über Arti ----------
@@ -191,7 +191,7 @@ export function createEvents(g) {
         let left = 0;
         ev.cards.forEach((c, i) => {
           if (c.on) {
-            c.y = Math.max(0.85, c.y - dt * 6);
+            c.y = Math.max(0.95, c.y - dt * 6);
             const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
             if (d < 2.4 && c.y < 1.5) { c.x += (dx / d) * dt * 5; c.z += (dz / d) * dt * 5; } // die letzten Schritte kommt die Karte entgegen
             if (d < 0.9 && c.y < 1.6) { c.on = false; ev.got++; g.onRainCard(ev.got, ev.all, new THREE.Vector3(c.x, 1, c.z)); } else left++;
@@ -204,7 +204,8 @@ export function createEvents(g) {
         if (!left) { g.onRainDone(); end(true); }
       } else if (ev.type === 'gold') {
         frame.material.opacity = 0.26 + Math.sin(t * 5) * 0.1;
-        beam.material.opacity = 0.42 + Math.sin(t * 3) * 0.12;
+        // aus der Nähe reicht der goldene Schein, die Säule würde nur blenden
+        beam.material.opacity = (0.5 + Math.sin(t * 3) * 0.12) * Math.max(0, Math.min(1, (Math.hypot(ev.x - p.x, ev.z - p.z) - 3) / 6));
         if (ev.n <= 0 || !g.st().shelves[ev.shelf]) end(ev.n <= 0);
       } else if (ev.type === 'gift') {
         const c = g.cat.position;
@@ -223,7 +224,7 @@ export function createEvents(g) {
       const grow = Math.min(1, bs.t * 2);
       boss.position.set(bs.x + (Math.random() - 0.5) * j, 1.55 + Math.sin(t * 1.6) * 0.07, bs.z + (Math.random() - 0.5) * j);
       boss.rotation.set(0, Math.atan2(p.x - bs.x, p.z - bs.z), Math.sin(t * 22) * 0.03 * bs.shake + Math.sin(t) * 0.02);
-      boss.scale.setScalar(Math.max(0.01, grow) * (1 + bs.shake * 0.04));
+      boss.scale.setScalar(Math.max(0.01, grow) * (1 + bs.shake * 0.04 + hurt * 0.12));
       pack.scale.z = BOSS_SCALE * (1 + hurt * 0.9 + Math.sin(t * (4 + hurt * 16)) * 0.05 * (1 + hurt)); // bläht sich auf, kurz bevor er platzt
       halo.material.opacity = 0.35 + hurt * 0.55;
       weak.position.x = ring.position.x = bs.wx; weak.position.y = ring.position.y = bs.wy;

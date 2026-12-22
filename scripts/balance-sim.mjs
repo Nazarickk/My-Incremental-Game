@@ -4,6 +4,7 @@
 // roi = kauft nach bestem Preis-Leistungs-Verhältnis, cheap = wie Auto-Kauf (immer das Billigste),
 // help = Helfer und Stationen zuerst, sobald bezahlbar, sonst wie Auto-Kauf; helpsave = spart sogar auf den nächsten Helfer.
 // AUTO=1: sobald Roboter, Öffner und Graderin laufen (frühestens nach AT Sekunden), arbeitet nur noch die Automatisierung.
+// FUN=0: ohne Joker, MADNESS, Aufträge und Ereignisse (zum Vergleich mit dem Hauptspiel).
 // x2 = Schichtende, sobald es mindestens 20 Erfahrung bzw. so viel wie die bisherige bringt (PMIN, PFAC), nicht mehr auf dem Dachboden (PSTOP).
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
@@ -15,6 +16,9 @@ const MS = await import(`${REPO}/src/mtgsets.js`);
 const { CARDS } = await import(`${REPO}/src/cards.js`);
 const INV = await import(`${REPO}/src/inventory.js`);
 const BO = await import(`${REPO}/src/boosters.js`);
+const JO = await import(`${REPO}/src/jokers.js`);
+const PL = await import(`${REPO}/src/play.js`);
+const FUN = process.env.FUN !== '0';
 
 const STRAT = process.argv[2] || 'roi'; // 'roi' | 'cheap' (Auto-Kauf)
 const PRESTIGE = process.argv[3] || 'none'; // 'none' | 'x2' (Schichtende, wenn sich die Erfahrung verdoppelt)
@@ -47,7 +51,7 @@ const distAt = (f, q) => DIST[f][Math.min(DIST[f].length - 1, Math.floor(q * DIS
 // ---------- Erwartungswert eines Packs je Seltenheit ----------
 const evCache = new Map();
 function evParts(f, S) {
-  const key = [f, S.mythic, S.foil, S.special, S.extraRare, S.bonusHit, S.godPack, S.boosterValue].map((v) => (+v).toFixed(5)).join('|');
+  const key = [f, S.foilMult || 1, S.mythic, S.foil, S.special, S.extraRare, S.bonusHit, S.godPack, S.boosterValue].map((v) => (+v).toFixed(5)).join('|');
   let e = evCache.get(key);
   if (e) return e;
   const sets = MS.setsOfFloor(f);
@@ -77,6 +81,39 @@ function gradeAvg(S) {
   g = withSeed(7, () => { let m = 0; for (let i = 0; i < 20000; i++) m += STATE.gradeCard({ v: 1 }, S).value; return m / 20000; });
   gradeCache.set(key, g);
   return g;
+}
+
+// ---------- Joker, MADNESS, Aufträge, Ereignisse (Mittelwerte statt einzelner Momente) ----------
+const fun = { p: PL.newPlay(), quests: 0, rnd: seeded(+(process.env.SEED || 5)), got: 0 };
+const slots = () => JO.slotsOf(g.reached, SH.perkStats(g.perm).jokerSlots);
+const EVENT_TIME = 0.12; // Anteil der Zeit für Drafts, Wege zu Ereignissen und Riesen-Booster
+const QUEST_EVERY = 100; // ein Auftrag alle … Sekunden
+/** Dauerhafter Mittelwert von MADNESS: Laden dauert ~105 s Spielzeit (Aufreißen 1,4 %/s, dazu Treffer und Laufwege). */
+function avgMad(S) {
+  const share = S.madLen / (S.madLen + 105 / S.madFill), m = (k) => 1 + share * (k - 1);
+  S.openTime /= m(PL.MAD.speed); if (S.mechTime) S.mechTime /= m(PL.MAD.speed);
+  S.holdInterval /= m(2); S.grabInterval /= m(2); S.vacuumRate *= m(2);
+  S.npcSpeed *= m(2); S.beltCap *= m(2); S.walkMult *= m(1.35); S.valueMult *= m(S.madValue);
+}
+const funCash = (byPlayer) => (FUN ? [0.2, 0.8].reduce((a, roll) => a + JO.cashFactor(fun.p.jokers, { fill: 1, byPlayer, done: floorDone(g.reached), petted: true, roll }), 0) / 2 : 1);
+const funOpen = () => (FUN ? JO.openFactor(fun.p.jokers, { rips: 40 }) : 1);
+function draft(boss) {
+  const ids = JO.rollOffer(fun.p.jokers, { boss, slots: slots(), grading: !!g.levels.gradingtisch, rnd: fun.rnd });
+  if (!ids.length) return;
+  // nimmt den Joker, der das Einkommen am meisten hebt; volle Reihe: nur Stufen steigern
+  let best = null, br = -1;
+  for (const id of ids) { const j = fun.p.jokers.map((e) => ({ ...e })); if (!JO.takeJoker(j, id, slots())) continue; const old = fun.p.jokers; fun.p.jokers = j; const v = rateOf(g.levels); fun.p.jokers = old; if (v > br) { br = v; best = j; } }
+  if (best) { fun.p.jokers = best; fun.got++; }
+}
+function funTick(dt, income) {
+  if (!FUN) return;
+  fun.quests += dt / QUEST_EVERY;
+  const S = stats(g.levels);
+  while (fun.quests >= 1) { fun.quests--; fun.p.qDone++; g.money += 75 * income * S.questMult; if (fun.p.qDone % PL.QUESTS_PER_DRAFT === 0) draft(false); }
+  g.money += income * dt * 0.35; // Kartenregen, Geschenke, Riesen-Booster (~120 s Einnahmen alle ~6 Minuten)
+  const m = PL.claimMarks(fun.p, g.reached, floorDone(g.reached));
+  for (let i = 0; i < m.drafts; i++) draft(false);
+  for (let i = 0; i < m.bosses; i++) draft(true);
 }
 
 // ---------- Album: Wahrscheinlichkeit je Karte pro Pack, daraus Bonus und komplette Sets ----------
@@ -149,12 +186,19 @@ function stats(levels, quality = curQ) {
   UP.setReached(lead, g.reached);
   UP.setEmptyFloors(emptyFloors());
   if (UP.setFloorProgress) UP.setFloorProgress(floorDone(g.reached));
-  UP.setBoost((s) => SH.applyPerks(s, g.perm));
+  UP.setBoost((s) => {
+    SH.applyPerks(s, g.perm);
+    if (!FUN) return s;
+    JO.playBase(s);
+    if (PL.FLOOR_RULES[g.reached]) PL.FLOOR_RULES[g.reached].apply(s);
+    return JO.applyJokers(s, fun.p.jokers);
+  });
   const S = UP.derive(levels);
   const q = BO.GRADES[quality];
   S.boosterValue = q.value;
   if (q.id) { S.mythic = Math.min(0.6, S.mythic + q.mythic); S.foil = Math.min(0.9, S.foil + q.foil); S.special = Math.min(0.5, S.special * q.special); S.bonusHit *= q.hit; }
   S.openTime *= q.time; if (S.mechTime) S.mechTime *= q.time; S.openerSpeed /= q.time;
+  if (FUN) avgMad(S);
   return S;
 }
 
@@ -195,18 +239,18 @@ function trip(levels, quality = curQ) {
   const reachBonus = levels.sauger ? 1.25 * (levels.saugrohr || 0) : 0;
   const d = Math.max(4, distAt(f, floorDone(f)) - reachBonus);
   const walk = (2 * d) / (RUN * S.walkMult) + Math.min(shelves, 50) * 1.2 + 3;
-  let tTrip = best + walk;
+  let tTrip = (best + walk) * (FUN ? 1 + EVENT_TIME : 1);
   if (g.auto) { // nur Helfer und Bänder, nichts von Hand
     const A = autoRate(S, levels, f), ev = packEV(f, S), dt = 5;
     const hp = Math.min(A.packs * dt, Math.max(0, left));
     const gm = S.grading ? gradeAvg(S) : 1;
-    return { S, P: 0, tTrip: dt, value: 0, helpPacks: hp, helpValue: (left > 0 ? A.packs * dt : 0) * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gm - 1)), how: 'Auto', graded: true, ev, mult: 1, d, work: 0, walk: 0, Gh: 0, Oh: 0, Gv: 0, Om: 0 };
+    return { S, P: 0, tTrip: dt, value: 0, helpPacks: hp, helpValue: (left > 0 ? A.packs * dt : 0) * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gm - 1)) * funCash(false), how: 'Auto', graded: true, ev, mult: 1, d, work: 0, walk: 0, Gh: 0, Oh: 0, Gv: 0, Om: 0 };
   }
   // Wert
   const ev = packEV(f, S);
   const cards = P * perPack;
   let mult = S.valueMult * albumMult(levels) * UP.bulkMult(cards, S);
-  let value = P * (1 + S.bonusPack) * ev * mult;
+  let value = P * (1 + S.bonusPack) * ev * mult * funCash(true) * funOpen();
   let graded = false;
   if (S.grading) {
     const gm = gradeAvg(S);
@@ -217,7 +261,7 @@ function trip(levels, quality = curQ) {
   const A = autoRate(S, levels, f);
   let helpPacks = Math.min(A.packs * tTrip, Math.max(0, left - P));
   const gmA = S.grading ? gradeAvg(S) : 1;
-  const helpValue = helpPacks * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gmA - 1));
+  const helpValue = helpPacks * (1 + S.bonusPack) * ev * S.valueMult * albumMult(levels) * (1 + A.graded * (gmA - 1)) * funCash(false);
   return { S, P, tTrip, value, helpPacks, helpValue, how, graded, ev, mult, d, work: best, walk, Gh, Oh, Gv: levels.sauger ? S.vacuumRate * HUMAN : 0, Om: levels.arm ? (Math.min(S.mechCap, S.handCap) / S.mechTime + Oh) * HUMAN : 0 };
 }
 function autoRate(S, levels, f) {
@@ -369,6 +413,7 @@ function maybePrestige() {
   }
   g.levels = SH.startLevels(g.levels, g.perm, (id) => id.startsWith('m_') || ['gradingtisch', 'saugroboter', 'saugflotte'].includes(id) || (UP.byId[id] && UP.byId[id].cat === 'auto'));
   g.money = 0;
+  if (FUN) { log(`Joker: ${fun.p.jokers.map((e) => e.id + e.l).join(' ')}`); fun.p = PL.shiftPlay(fun.p); fun.p.tut = 9; draft(false); }
   // Schichtende setzt die Stockwerke zurück (Marius 19.12.): zurück ins EG, alle Regale wieder voll
   g.reached = 0; g.left = FLOORS.map((F) => F.packs); floorAt.length = 0; floorAt.push(g.t);
   g.shifts.push([g.t, gain, g.perm.xp]);
@@ -400,6 +445,7 @@ while (g.t < HOURS * 3600) {
     break;
   }
   updateAlbum();
+  funTick(r.tTrip, v / r.tTrip);
   checkMiles();
   // Etagen
   if (g.reached < 4 && floorDone(g.reached) >= r.S.unlockShare) {
@@ -407,7 +453,7 @@ while (g.t < HOURS * 3600) {
     log(`>>> ${FLOORS[g.reached].name} freigeschaltet (Geld ${fmt(g.money)} $, verdient ${fmt(g.earned)} $)`);
     { const S=r.S; log(`    Schacht×${S.valueMult.toFixed(1)} C×${S.commonMult} U×${S.uncommonMult} R×${S.rareOnly.toFixed(1)} M×${S.mythicMult} Börse×${S.rareMult.toFixed(1)} Album×${albumMult(g.levels).toFixed(1)} Bulk×${UP.bulkMult(r.P*15,S).toFixed(1)} EV ${r.ev.toFixed(0)}$ Rucksack ${fmt(S.bagCap)} Karten, Mech ${fmt(S.mechCap)}/${S.mechTime.toFixed(2)}s, Öffner ${S.openers} Roboter ${S.robots} Saug ${fmt(S.cleanRate)} L${g.levels.saugflotte||0}`); }
   }
-  if (g.reached === 4 && g.left.every((x) => x <= 0)) { log('LADEN LEER – Gras anfassen'); break; }
+  if (g.reached === 4 && g.left.every((x) => x <= 0)) { log(`Joker: ${fun.p.jokers.map((e) => e.id + e.l).join(' ')} (${fun.got} Drafts)`); log('LADEN LEER – Gras anfassen'); break; }
   buyLoop();
   if (process.env.AUTO === '1' && !g.auto && g.t >= +(process.env.AT || 0) && autoRate(stats(g.levels), g.levels, g.reached).packs > 0 && g.levels.grader) { g.auto = true; log(`>>> ab jetzt nur Automatisierung, ${Math.round(g.opened)} Packs geöffnet, Helfer ${autoRate(stats(g.levels), g.levels, g.reached).packs.toFixed(1)}/s, Etage ${g.reached}`); }
   maybePrestige();

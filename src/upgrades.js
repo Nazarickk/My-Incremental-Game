@@ -327,7 +327,7 @@ export function nextCapText(u) {
 
 // Kartenpreise (state.js RARITY) bringen im Schnitt ~10,40 $ pro Pack statt früher ~6,30 $.
 // Damit das Tempo gleich bleibt, sind alle Kosten (Upgrades und Einrichtung) um diesen Faktor teurer.
-export const COST_SCALE = 2.5;
+export const COST_SCALE = 5;
 
 // Tempo beim Aufnehmen per Hand im Verhältnis zum übrigen Gedrückthalten (Graden, Aufreißen).
 export const GRAB_PACE = 0.85;

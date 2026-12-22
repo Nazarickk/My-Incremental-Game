@@ -461,9 +461,9 @@
   body.touch.building #play { display: none !important; }
   /* MADNESS und Glücksstunde: farbiger Schleier am Bildrand */
   #madfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
-  body.mad #madfx { opacity: 1; box-shadow: inset 0 0 120px 30px rgba(255,40,160,.6), inset 0 0 40px 8px rgba(255,190,0,.75); animation: madhue 1.1s linear infinite; }
+  body.mad #madfx { opacity: 1; background: radial-gradient(ellipse at center, transparent 52%, rgba(255,30,150,.34) 82%, rgba(122,60,255,.62) 100%); animation: madpulse .55s ease-in-out infinite alternate; }
   body.luck:not(.mad) #madfx { opacity: .8; box-shadow: inset 0 0 110px 20px rgba(60,220,110,.55); }
-  @keyframes madhue { 50% { filter: hue-rotate(70deg); } 100% { filter: hue-rotate(0deg); } }
+  @keyframes madpulse { from { opacity: .7; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { body.mad #madfx, #pl-mad.ready, #pl-jokers .draft { animation: none; } }
   .float.gold { color: #ffcf40; font-size: calc(30px * var(--ui, 1)); }
   .float.crit { color: #ff5df0; font-size: calc(26px * var(--ui, 1)); }
@@ -490,7 +490,9 @@
   .jk-qs > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 0; font-weight: 800; } #joker .jk-qs button { background: #fff; padding: 3px 10px; border-width: 2px; }
   .jk-all { display: flex; flex-wrap: wrap; gap: 6px; } .jk-all span { border: 2px solid var(--ink); border-radius: 8px; padding: 2px 8px; font-size: 13px; font-weight: 800; }
   body.ui-compact #joker .panel { padding: 10px 12px; } body.ui-compact .jk-ico { font-size: 34px; } body.ui-compact .jk-offer { gap: 8px; } body.ui-compact .jk p { font-size: 12.5px; } body.ui-compact .jk > b { font-size: 15px; }
-  body.ui-narrow .jk-offer { grid-template-columns: 1fr; }
+  @media (orientation: portrait) { body.ui-narrow .jk-offer { grid-template-columns: 1fr; } }
+  /* Handy quer: wenig Höhe, darum drei schmale Karten ohne Überschrift */
+  @media (max-height: 430px) { #joker h2, #joker .jk-head small { display: none; } #joker .jk-head { margin: 2px 0 5px; } .jk-offer .jk { padding: 5px 7px 7px; } .jk-offer .jk-ico { font-size: 26px; } .jk-offer .jk p { margin: 2px 0 5px; line-height: 1.2; } .jk-act { margin-top: 8px; } #joker footer { margin-top: 4px; } }
 </style>
 </head>
 <body>
@@ -525,7 +527,7 @@
 <div id="start" class="overlay show">
   <div class="panel">
     <h1>TCG Madness</h1>
-    <p>Dein erster Tag im Kartenladen. Fünf Etagen, jede größer als die darunter, voll mit Booster-Packs: <b>500.000</b> im Erdgeschoss, <b>5 Millionen</b> im 1. Stock, bis zu <b>5 Milliarden</b> auf dem Dachboden. Deine Aufgabe: alles aufmachen.</p>
+    <p>Dein erster Tag im Kartenladen. Fünf Etagen, jede größer als die darunter, voll mit Booster-Packs: <b>500.000</b> im Erdgeschoss, <b>20 Millionen</b> im 1. Stock, bis zu <b>11 Milliarden</b> auf dem Dachboden. Deine Aufgabe: alles aufmachen.</p>
     <div class="steps"><div>1 · Regal</div><div>2 · In der Hand öffnen</div><div>3 · Grading</div><div>4 · Schacht = Geld</div></div>
     <p>Hol Packs aus dem Regal, reiß sie mit Rechtsklick in der Hand auf und wirf die Karten in den Schacht. Mit dem Geld kaufst du Upgrades: im Erdgeschoss vor allem Handarbeit (Staubsauger, mechanische Hand, Grading-Tisch) und nur ein paar Helfer. Jede Etage erlaubt mehr Helfer und Tische und bringt neue Handarbeit-Upgrades. Bei 98 % geht die Treppe zur nächsten Etage auf. Sind alle Etagen leer, hast du gewonnen.</p>
     <p><b>Neu in dieser Fassung:</b> Joker-Karten machen jede Schicht anders, schnelles Aufreißen lädt die MADNESS-Leiste, der Chef verteilt Aufträge, und in der Halle passiert ständig etwas: Goldene Regale, Kartenregen, Geschenke von Arti und Riesen-Booster.</p>

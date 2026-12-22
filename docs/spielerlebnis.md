@@ -19,7 +19,7 @@ Ziel: mehr Abwechslung, Entscheidungen und kleine Höhepunkte in der Grundschlei
 Joker-Drafts gibt es außerdem bei 15, 50 und 85 % jeder Etage. Anzeige und Joker-Menü (C): `playui.js`.
 
 ## Helfer-Kette: Kaufgrenzen passen zusammen
-Man kann nie mehr kaufen, als die Kette braucht. Maß ist die Zahl der Öffnungstische (`link` in `upgrades.js` und `state.js`): 1 Sammelstation je 3 Tische, 2 Roboter je Sammelstation, 1 Grading-Station je Tisch, 2 Helfer je Tisch und Grading-Station, Merger nur für Grading-Stationen, die an den 6 Anschlüssen keinen Platz haben. Voll ausgebaut: 12 Tische, 12 Grading-Stationen, 4 Sammelstationen, 8 Roboter, 3 Merger (vorher 5, 12 und 8). Die Roboter-Ladung ist je Etage so gewählt, dass bis zu den hintersten Regalen alle gebraucht werden. Der Kasten „Deine Kette“ (`chain.js`) in den Reitern Einrichtung und Personal zeigt den Engpass und was fehlt.
+Man kann nie mehr kaufen, als die Kette braucht. Maß ist die Zahl der Öffnungstische (`link` in `upgrades.js` und `state.js`): 1 Sammelstation je 3 Tische, 2 Roboter je Sammelstation, 1 Grading-Station je Tisch, 2 Helfer je Tisch und Grading-Station, 1 Merger je 3 Grading-Stationen. Voll ausgebaut: 12 Tische, 12 Grading-Stationen, 4 Sammelstationen, 8 Roboter, 4 Merger (vorher 5, 12 und 8). Die Roboter-Ladung ist je Etage so gewählt, dass bis zu den hintersten Regalen alle gebraucht werden. Der Kasten „Deine Kette“ (`chain.js`) in den Reitern Einrichtung und Personal zeigt den Engpass und was fehlt.
 
 ## Balance
 Ohne Ausgleich halbierte das Neue die Spieldauer (4:02 h auf 2:06 bis 2:35 h). Darum kosten Upgrades doppelt so viel (`COST_SCALE` 5), und die oberen Etagen haben mehr Packs (25 Mio., 350 Mio., 2 Mrd., 16 Mrd.).

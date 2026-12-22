@@ -75,8 +75,8 @@ export const FURNITURE = [
     desc: 'Weiterer Abladeplatz für Regal-Roboter, bis zu 3 Förderbänder zu den Tischen' },
   { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 1.8, max: 11, caps: [5, 7, 9, 11, 11],
     desc: 'Platz für 2 Graderinnen, eigener Stapel fertiger Karten' },
-  { id: 'm_merger', type: 'merger', name: 'Merger', base: 400, factor: 2, max: 3, caps: [0, 1, 2, 3, 3], link: (n) => mergersFor(1 + n('m_grading')),
-    desc: 'Führt bis zu 3 Förderbänder zu einem zusammen (z. B. vor dem Fallrohr). Ein Band trägt nur so viel, wie sein Band-Typ schafft.' },
+  { id: 'm_merger', type: 'merger', name: 'Merger', base: 400, factor: 2, max: 4, caps: [2, 3, 4, 4, 4], link: (n) => mergersFor(1 + n('m_grading')),
+    desc: 'Je 3 Grading-Stationen brauchst du einen. Führt bis zu 3 Förderbänder zu einem zusammen (z. B. vor dem Fallrohr). Ein Band trägt nur so viel, wie sein Band-Typ schafft.' },
 ];
 setFurniture(FURNITURE);
 

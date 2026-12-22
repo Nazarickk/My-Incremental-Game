@@ -307,13 +307,13 @@ function capWith(u, step) {
 }
 // ---------- Die Helfer-Kette passt zusammen ----------
 // Man kann nie mehr kaufen, als die Kette braucht (Marius 2026-12-22: vorher gab es oben 12 Roboter, 5 Sammelstationen und
-// 8 Merger, nötig waren 8, 4 und 3). Maß ist die Zahl der Öffnungstische, alles andere richtet sich mit `link` danach:
+// 8 Merger, nötig waren 8, 4 und 4). Maß ist die Zahl der Öffnungstische, alles andere richtet sich mit `link` danach:
 //   1 Sammelstation je 3 Tische (sie hat 3 Ausgänge) · 2 Roboter je Sammelstation · 2 Öffner je Tisch
-//   1 Grading-Station je Tisch mit 2 Graderinnen · Merger nur für Stationen, die an den 6 Anschlüssen keinen Platz haben
+//   1 Grading-Station je Tisch mit 2 Graderinnen · 1 Merger je 3 Grading-Stationen (3 Bänder rein, 1 zum Fallrohr)
 export const CHUTE_LINES = 6;
 export const collectorsFor = (tables) => Math.ceil(tables / 3);
-/** Ein Merger macht aus 3 Bändern eins, spart also 2 Anschlüsse. */
-export const mergersFor = (gradings) => Math.max(0, Math.ceil((gradings - CHUTE_LINES) / 2));
+/** Jede Dreiergruppe Grading-Stationen bekommt ihren Merger, so wie jede Dreiergruppe Tische ihre Sammelstation (Marius 2026-12-22). */
+export const mergersFor = (gradings) => Math.ceil(gradings / 3);
 let furniture = {};
 /** Einrichtung (state.js) bekannt machen, damit sich Grenzen auf sie beziehen können. */
 export function setFurniture(list) { furniture = Object.fromEntries(list.map((f) => [f.id, f])); }

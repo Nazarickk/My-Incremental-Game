@@ -4,8 +4,9 @@
 // Die aktuelle Etage steht deshalb schon beim Laden der Module fest (FLOOR).
 
 // Zwei Spielstände nebeneinander (Marius 18.12.): normal und Deckbau (mode.js). Welcher gerade läuft, steht in SLOT_KEY.
-export const SLOT_KEY = 'tcgm-slot';
-const SAVE_KEYS = { normal: 'packrush-demo-v1', deck: 'packrush-demo-v1-deck' };
+export const SLOT_KEY = 'tcgm-madness-slot';
+// Eigene Schlüssel für die Fassung mit Jokern und MADNESS: Sie läuft neben dem Hauptspiel, ohne dessen Spielstand anzufassen.
+const SAVE_KEYS = { normal: 'tcgm-madness-v1', deck: 'tcgm-madness-v1-deck' };
 function readSlot() {
   try { return localStorage.getItem(SLOT_KEY) === 'deck' ? 'deck' : 'normal'; } catch (e) { return 'normal'; }
 }
@@ -22,7 +23,7 @@ export function switchSlot(slot) {
   try { window.name = ''; } catch (e) { /* egal */ }
   location.reload();
 }
-const HANDOFF = 'tcgm-floor:'; // Spielstand über window.name, falls localStorage fehlt
+const HANDOFF = 'tcgm-madness-floor:'; // Spielstand über window.name, falls localStorage fehlt
 
 /**
  * cols = Regalspalten je Block (links und rechts vom Mittelgang), doubles = Doppelreihen.

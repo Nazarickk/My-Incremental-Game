@@ -38,6 +38,16 @@ export const sfx = {
   coin: () => { tone(988, 0.08, 'square', 0.04); tone(1319, 0.18, 'square', 0.04, 0.07); },
   rare: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.06, i * 0.07)),
   mythic: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.25, 'square', 0.045, i * 0.06)),
+  // MADNESS: Leiste voll, ausgelöst, vorbei
+  madReady: () => [659, 880, 1175].forEach((f, i) => tone(f, 0.14, 'square', 0.04, i * 0.08)),
+  madStart: () => { noise(0.7, 0.12, 'bandpass', 500, { q: 0.8, sweep: 6000 }); [220, 330, 440, 660, 880, 1320].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.035, i * 0.05, f * 0.5)); },
+  madEnd: () => { tone(660, 0.5, 'triangle', 0.05, 0, -440); },
+  quest: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.16, 'triangle', 0.055, i * 0.06)),
+  event: () => [523, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.15, 'triangle', 0.06, i * 0.09)),
+  pick: (i = 0) => tone(700 + i * 70, 0.12, 'square', 0.035, 0, 300),
+  card: () => { noise(0.08, 0.08, 'bandpass', 2600, { q: 1.5, sweep: 1500 }); tone(880, 0.12, 'triangle', 0.05, 0.03, 200); },
+  bossHit: (weak) => { noise(0.09, 0.13, 'bandpass', weak ? 3600 : 1700, { q: 0.8, sweep: -900 }); tone(weak ? 420 : 170, 0.09, 'square', 0.045, 0, weak ? 260 : -70); },
+  boom: () => { noise(0.9, 0.2, 'lowpass', 900, { sweep: -700 }); tone(90, 0.7, 'sine', 0.18, 0, -55); [784, 988, 1175, 1568, 2093].forEach((f, i) => tone(f, 0.35, 'triangle', 0.06, 0.15 + i * 0.07)); },
   // Kasse: Tastenklick, Schublade, „Ka-Tsching“
   buy: () => {
     noise(0.03, 0.08, 'bandpass', 2500, { q: 3 });
@@ -74,6 +84,7 @@ export function updateHud(st, s, info) {
   const h = st.hands;
   let hand = 'Hände frei';
   if (h.kind === 'packs') hand = `${fmtInt(h.n)} / ${fmtInt(s.carry)} Packs in der Hand`;
+  if (h.kind === 'packs' && h.gold) hand += ` · ✨ ${fmtInt(h.gold)} goldene`;
   if (h.kind === 'graded') hand = `${fmtInt(h.n)} gegradete Karten (${fmtMoney(h.value * s.valueMult)})`;
   if (st.inProgress.length) hand += ` · reiße ${fmtInt(st.inProgress.reduce((a, e) => a + e.n, 0))} auf`;
   // Rucksack: belegte Plätze (ohne fürs Album zurückgehaltene Karten) von S.bagCap

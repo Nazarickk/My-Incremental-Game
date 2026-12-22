@@ -110,6 +110,9 @@ body.touch .overlay { z-index: 3; }
 #tc-use.down { background: #ffd23f !important; }
 #tc-rip { right: calc(var(--u) * 1.95); bottom: calc(var(--u) * .15); border-radius: 50% !important; background: rgba(255,93,143,.88) !important; }
 #tc-belt { right: calc(var(--u) * .4); bottom: calc(var(--u) * 1.95); border-radius: 50% !important; }
+#tc-mad { right: calc(var(--u) * 1.62); bottom: calc(var(--u) * 1.45); border-radius: 50% !important; background: rgba(170,120,255,.9) !important; display: none !important; }
+body.madready #tc-mad { display: flex !important; animation: plready .5s infinite alternate; }
+body.building #tc-mad { display: none !important; }
 #tc-build { position: absolute; right: calc(var(--sr) + var(--u) * 3.3); bottom: var(--sb); display: none; flex-wrap: nowrap; gap: var(--gap);
   overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding-top: 4px;
   max-width: calc(100vw - var(--sl) - var(--sr) - var(--u) * 6.5); }
@@ -160,10 +163,12 @@ body.touch .overlay * { touch-action: pan-x pan-y; }
 
 const HELP = 'Joystick unten links: laufen (ganz außen = rennen) · Rechts wischen: umsehen · Kurz tippen oder ✋: benutzen (halten wiederholt) · Tippen ins Leere: hopsen<br>'
   + '💥 Packs in der Hand aufreißen (halten: weiter) · 🛤 Förderband legen · Werkzeugleiste unten antippen<br>'
+  + '⚡ (erscheint, wenn die Leiste voll ist): MADNESS · 🃏 links antippen: Joker wählen<br>'
   + '⬆️ Upgrades · 🎒 Inventar · 📖 Album · 🔨 Bau-Modus · ☰ Erfolge, Schichtende, Ton, Grafik, Vollbild, PC-Steuerung, Hauptmenü'/*#cheats*/ + ', Cheats'/*#/cheats*/;
 
 // Prompt- und Toast-Texte: Tasten-Hinweise in Knopf-Hinweise übersetzen
 const WORDS = [
+  [/V drücken|Drück V\b/g, '⚡ antippen'], [/Drück C\b/g, 'Tipp auf 🃏'], [/: C$/g, ': 🃏'], [/\s?\[C\]/g, ' 🃏'],
   [/Rucksack \[I\]/g, 'Rucksack'], [/ · Erfolge: J\b/g, ''], [/Dauerhafte Upgrades: P\b/g, 'Dauerhafte Upgrades: ☰'],
   [/Umschalt \+ Entf:/g, '🗑 lang halten:'], [/\bR drehen/g, '↻ drehen'], [/\(G: selbst wählen\)/g, '(☰ → Grafik)'],
   [/R \/ Rechtsklick/g, '💥'], [/Rechtsklick \/ R/g, '💥'], [/Rechtsklick abbrechen/g, '✖ abbrechen'], [/Rechtsklick/g, '💥'],
@@ -231,7 +236,7 @@ function build(api) {
       <button class="tb" data-key="KeyB" id="tc-b">🔨</button><button class="tb" id="tc-menu">☰</button>
     </div>
     <div id="tc-more">
-      <button class="tb" data-key="KeyJ">🏅<small>Erfolge</small></button><button class="tb" data-key="KeyP">🌙<small>Schichtende</small></button>
+      <button class="tb" data-key="KeyC">🃏<small>Joker</small></button><button class="tb" data-key="KeyJ">🏅<small>Erfolge</small></button><button class="tb" data-key="KeyP">🌙<small>Schichtende</small></button>
       <button class="tb" data-key="Tab">❓<small>Hilfe</small></button><button class="tb" data-key="KeyM">🔊<small>Ton</small></button>
       <button class="tb" data-key="KeyG">🖥️<small>Grafik</small></button><button class="tb" id="tc-fs">⛶<small>Vollbild</small></button>
       <button class="tb" id="tc-pc">🖱️<small>PC-Steuerung</small></button><button class="tb" data-key="KeyH">🏠<small>Hauptmenü</small></button>
@@ -245,6 +250,7 @@ function build(api) {
     </div>
     <div id="tc-act">
       <button class="tb" id="tc-belt" data-key="KeyF">🛤</button>
+      <button class="tb" id="tc-mad" data-key="KeyV">⚡</button>
       <button class="tb" id="tc-rip" data-key="KeyR" data-hold="1">💥</button>
       <button class="tb" id="tc-use">✋</button>
     </div>`;

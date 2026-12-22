@@ -423,6 +423,74 @@
   body.ui-narrow #prompt, body.ui-narrow #toast, body.ui-narrow #build { white-space: normal; text-align: center; }
   body.ui-narrow #hands { white-space: normal; text-align: center; max-width: calc(var(--uw, 100vw) - 20px); }
   body.ui-narrow #build { max-width: calc(var(--uw, 100vw) - 20px); }
+  /* ── Spielspaß-Schicht (src/playui.js): Ereignis, MADNESS, Joker, Chef-Aufträge ── */
+  #play { position: absolute; left: 16px; top: 124px; width: 262px; display: flex; flex-direction: column; gap: 7px; zoom: var(--ui, 1); font-weight: 800; }
+  #play > div { border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); background: rgba(255,247,230,.94); }
+  #pl-event { position: relative; align-items: center; gap: 8px; padding: 5px 8px 8px; overflow: hidden; }
+  #pl-arrow { flex: 0 0 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 17px; line-height: 1; }
+  #pl-ev-text b { display: block; font-size: 15px; }
+  #pl-ev-text small { display: block; font-size: 11.5px; opacity: .85; line-height: 1.25; }
+  #pl-ev-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--ink); }
+  #pl-mad { position: relative; overflow: hidden; height: 27px; background: #2b2140 !important; color: #fff; font-size: 13px; }
+  #pl-mad i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #7a3cff, #ff3d9a); }
+  #pl-mad span { position: relative; display: block; text-align: center; line-height: 21px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+  #pl-mad.ready { animation: plready .6s infinite alternate; }
+  #pl-mad.ready i, #pl-mad.on i { background: linear-gradient(90deg, #ffb400, #ff3d9a, #7a3cff, #ffb400); background-size: 200% 100%; animation: plflow .8s linear infinite; }
+  @keyframes plready { to { transform: scale(1.05); box-shadow: 0 0 18px #ff3d9a, 0 3px 0 var(--ink); } }
+  @keyframes plflow { to { background-position: -200% 0; } }
+  #pl-jokers { flex-wrap: wrap; align-items: center; gap: 5px; padding: 5px 6px; }
+  #pl-jokers .row { display: flex; gap: 4px; }
+  #pl-jokers .row i { position: relative; width: 31px; height: 37px; border: 2px solid var(--ink); border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 18px; background: #fff; }
+  #pl-jokers .row i.empty { opacity: .35; }
+  #pl-jokers .row u { position: absolute; right: -5px; bottom: -5px; min-width: 15px; height: 15px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 10px; line-height: 15px; text-align: center; text-decoration: none; }
+  .rC { background: #f1eee6 !important; } .rU { background: #cfe9ff !important; } .rR { background: #ffe38a !important; } .rM { background: #ffb08a !important; }
+  #pl-jokers .draft { flex: 1 1 100%; background: var(--pink); color: #fff; border: 2px solid var(--ink); border-radius: 8px; padding: 3px 8px; font-size: 14px; text-align: center; animation: plready .7s infinite alternate; }
+  #pl-quests { padding: 2px 0; font-size: 12.5px; }
+  #pl-quests .q { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px 6px; line-height: 1.25; }
+  #pl-quests .q + .q { border-top: 1px solid rgba(43,33,64,.2); }
+  #pl-quests .q.tut { font-size: 14px; background: #fff3a8; border-radius: 8px; }
+  #pl-quests em { font-style: normal; opacity: .75; white-space: nowrap; }
+  #pl-quests b { position: absolute; left: 0; bottom: 0; height: 3px; background: #35b86b; }
+  #pl-quests.flash { animation: plflash .9s; }
+  @keyframes plflash { 0%, 40% { background: #a8ffbf; transform: scale(1.04); } }
+  body.ui-compact #play { left: 10px; width: 206px; gap: 5px; }
+  body.ui-compact #pl-ev-text small { font-size: 11px; }
+  body.ui-compact #pl-quests .q:nth-child(n+2) { display: none; }
+  body.ui-compact #pl-jokers .row i { width: 25px; height: 29px; font-size: 15px; }
+  body.touch #pl-mad, body.touch #pl-jokers { pointer-events: auto; touch-action: none; }
+  body.touch.building #play { display: none !important; }
+  /* MADNESS und Glücksstunde: farbiger Schleier am Bildrand */
+  #madfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
+  body.mad #madfx { opacity: 1; box-shadow: inset 0 0 120px 30px rgba(255,40,160,.6), inset 0 0 40px 8px rgba(255,190,0,.75); animation: madhue 1.1s linear infinite; }
+  body.luck:not(.mad) #madfx { opacity: .8; box-shadow: inset 0 0 110px 20px rgba(60,220,110,.55); }
+  @keyframes madhue { 50% { filter: hue-rotate(70deg); } 100% { filter: hue-rotate(0deg); } }
+  @media (prefers-reduced-motion: reduce) { body.mad #madfx, #pl-mad.ready, #pl-jokers .draft { animation: none; } }
+  .float.gold { color: #ffcf40; font-size: calc(30px * var(--ui, 1)); }
+  .float.crit { color: #ff5df0; font-size: calc(26px * var(--ui, 1)); }
+
+  #joker .panel { width: min(880px, calc(var(--uw, 100vw) * .95)); max-height: calc(var(--uh, 100vh) * .92); display: flex; flex-direction: column; padding: 16px 20px; background: linear-gradient(160deg, #fff3d6, #ffd9ec); }
+  #joker h2 { margin: 0; font-size: 28px; }
+  #joker-body { overflow: auto; min-height: 0; padding: 2px 6px 6px; }
+  #joker footer { display: flex; justify-content: flex-end; margin-top: 10px; }
+  #joker button { font: inherit; font-weight: 800; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #ffe066; cursor: pointer; }
+  #joker button:disabled { opacity: .45; cursor: default; }
+  .jk-head { margin: 12px 0 6px; } .jk-head h3 { margin: 0; font-size: 19px; } .jk-head small { font-weight: 700; opacity: .8; }
+  .jk-offer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .jk-own { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .jk { border: 4px solid var(--ink); border-radius: 16px; padding: 8px 10px 10px; box-shadow: 0 5px 0 var(--ink); display: flex; flex-direction: column; align-items: center; text-align: center; animation: jkin .3s backwards; }
+  .jk:nth-child(2) { animation-delay: .07s; } .jk:nth-child(3) { animation-delay: .14s; }
+  @keyframes jkin { from { transform: translateY(24px) rotate(-4deg); opacity: 0; } }
+  .jk.sel { outline: 5px solid var(--pink); }
+  .jk-top { width: 100%; display: flex; justify-content: space-between; font-size: 12px; font-weight: 900; } .jk-top s { opacity: .22; text-decoration: none; }
+  .jk-ico { font-size: 54px; line-height: 1.25; }
+  .jk > b { font-size: 19px; } .jk p { margin: 5px 0 9px; font-size: 14px; font-weight: 700; line-height: 1.3; flex: 1; }
+  .jk.small .jk-ico { font-size: 28px; } .jk.small > b { font-size: 15px; } .jk.small p { font-size: 12px; } .jk.small { border-width: 3px; padding: 6px 8px; box-shadow: 0 3px 0 var(--ink); animation: none; }
+  .jk-mv { display: flex; gap: 6px; } #joker .jk-mv button { padding: 2px 10px; background: #fff; border-width: 2px; }
+  .jk-act { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; } #joker .jk-act button { background: #fff; }
+  .jk-qs > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 0; font-weight: 800; } #joker .jk-qs button { background: #fff; padding: 3px 10px; border-width: 2px; }
+  .jk-all { display: flex; flex-wrap: wrap; gap: 6px; } .jk-all span { border: 2px solid var(--ink); border-radius: 8px; padding: 2px 8px; font-size: 13px; font-weight: 800; }
+  body.ui-compact #joker .panel { padding: 10px 12px; } body.ui-compact .jk-ico { font-size: 34px; } body.ui-compact .jk-offer { gap: 8px; } body.ui-compact .jk p { font-size: 12.5px; } body.ui-compact .jk > b { font-size: 15px; }
+  body.ui-narrow .jk-offer { grid-template-columns: 1fr; }
 </style>
 </head>
 <body>
@@ -442,10 +510,17 @@
   <div id="hands" class="panel">Hände frei</div>
   <div id="hotbar"></div>
   <div id="build" class="panel"></div>
-  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Leertaste springen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>R / Rechtsklick: Packs in der Hand aufreißen (R halten: weiter aufreißen)<br>Mausrad / 1–3: Werkzeug wählen (Hand, Staubsauger, mechanische Hand)<br>U: Upgrades · P: Schichtende · J: Erfolge · B: Bau-Modus (Entf: abbauen, leere Regale verschrotten) · F: Förderband legen · I: Inventar (Rucksack) · K: Sammelalbum · L: Commander-Deckbau · G: Grafik · M: Ton an/aus · H: Hauptmenü (Spielstand wählen)<br>Tab: Hilfe aus · <!--#cheats-->Einfg / S-Abf: Dev-Cheats · <!--#/cheats-->Entf (2×): Spielstand zurücksetzen</div>
+  <div id="help" class="panel hidden">WASD laufen · Shift rennen · Leertaste springen · Maus umsehen<br>Klick / E benutzen (gedrückt halten geht auch)<br>R / Rechtsklick: Packs in der Hand aufreißen (R halten: weiter aufreißen)<br><b>V: MADNESS auslösen (Leiste voll) · C: Joker und Chef-Aufträge</b><br>Mausrad / 1–3: Werkzeug wählen (Hand, Staubsauger, mechanische Hand)<br>U: Upgrades · P: Schichtende · J: Erfolge · B: Bau-Modus (Entf: abbauen, leere Regale verschrotten) · F: Förderband legen · I: Inventar (Rucksack) · K: Sammelalbum · L: Commander-Deckbau · G: Grafik · M: Ton an/aus · H: Hauptmenü (Spielstand wählen)<br>Tab: Hilfe aus · <!--#cheats-->Einfg / S-Abf: Dev-Cheats · <!--#/cheats-->Entf (2×): Spielstand zurücksetzen</div>
   <div id="help-hint" class="panel">Tab: Hilfe</div>
+  <div id="play" style="display:none">
+    <div id="pl-event" style="display:none"><span id="pl-arrow">⬆</span><span id="pl-ev-text"></span><i id="pl-ev-bar"></i></div>
+    <div id="pl-mad"><i id="pl-mad-fill"></i><span id="pl-mad-text"></span></div>
+    <div id="pl-jokers"></div>
+    <div id="pl-quests"></div>
+  </div>
   <div id="reveal"></div>
 </div>
+<div id="madfx"></div>
 
 <div id="start" class="overlay show">
   <div class="panel">
@@ -453,6 +528,7 @@
     <p>Dein erster Tag im Kartenladen. Fünf Etagen, jede größer als die darunter, voll mit Booster-Packs: <b>500.000</b> im Erdgeschoss, <b>5 Millionen</b> im 1. Stock, bis zu <b>5 Milliarden</b> auf dem Dachboden. Deine Aufgabe: alles aufmachen.</p>
     <div class="steps"><div>1 · Regal</div><div>2 · In der Hand öffnen</div><div>3 · Grading</div><div>4 · Schacht = Geld</div></div>
     <p>Hol Packs aus dem Regal, reiß sie mit Rechtsklick in der Hand auf und wirf die Karten in den Schacht. Mit dem Geld kaufst du Upgrades: im Erdgeschoss vor allem Handarbeit (Staubsauger, mechanische Hand, Grading-Tisch) und nur ein paar Helfer. Jede Etage erlaubt mehr Helfer und Tische und bringt neue Handarbeit-Upgrades. Bei 98 % geht die Treppe zur nächsten Etage auf. Sind alle Etagen leer, hast du gewonnen.</p>
+    <p><b>Neu in dieser Fassung:</b> Joker-Karten machen jede Schicht anders, schnelles Aufreißen lädt die MADNESS-Leiste, der Chef verteilt Aufträge, und in der Halle passiert ständig etwas: Goldene Regale, Kartenregen, Geschenke von Arti und Riesen-Booster.</p>
     <div id="start-mode" class="smode">
       <b>Spielstand</b>
       <div class="opts">
@@ -491,6 +567,13 @@
     <div id="shift-tabs"><button data-page="end">🌙 Schicht beenden<i></i></button><button data-page="perks">⭐ Dauerhafte Upgrades<i></i></button></div>
     <div id="shift-body"></div>
     <footer><button id="shift-close">Weiter (P)</button></footer>
+  </div>
+</div>
+<div id="joker" class="overlay">
+  <div class="panel">
+    <h2>🃏 Joker und Aufträge</h2>
+    <div id="joker-body"></div>
+    <footer><button id="joker-close">Weiter (C)</button></footer>
   </div>
 </div>
 <div id="ach" class="overlay">

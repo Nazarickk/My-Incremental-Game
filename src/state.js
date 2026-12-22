@@ -1,5 +1,6 @@
 // Spielzustand, Upgrades, Kartenwerte und Speicherstand.
 import { CARDS, POOL, SET_POOLS, MSETS, drawFrom, drawIndex, colorIndex, CARDSET_ID } from './cards.js';
+import { newPlay, ensurePlay } from './play.js';
 import { FLOOR_SETS } from './mtgsets.js';
 
 /** Kartenset der Karten-IDs im Spielstand (echte Magic-Sets). */
@@ -133,7 +134,7 @@ function makeCard(r, s, foil = false, set = packSetOf(s)) {
   const ci = colorIndex(def);
   const card = { id, r, c: ci < COLORS.length ? ci : (Math.random() * COLORS.length) | 0, foil, v: cardPrice(id, r, k) };
   if (k) card.k = k;
-  if (foil) card.v *= 3;
+  if (foil) card.v *= 3 * (s.foilMult || 1);
   card.v *= s.floorValue || 1; // teurere Booster auf höheren Etagen
   card.v *= s.boosterValue || 1; // Premium / Sammler-Edition (boosters.js)
   // Meilenstein-Upgrades je Seltenheit (Common-, Uncommon-, Rare-Kenner, Mythic-Jäger)
@@ -282,6 +283,7 @@ export function newState() {
     cardSet: CARD_SET, // welches Kartenset die Karten-IDs meinen
     booster: {}, // Etage -> gewählte Booster-Sorte { col, grade } (boosters.js)
     perm: newPerm(), // Erfahrung und Dauerhafte Upgrades (shift.js), bleiben beim Schichtende
+    play: newPlay(), // MADNESS, Joker, Chef-Aufträge (play.js), beginnt mit jeder Schicht neu
     miles: {}, // erreichte Meilensteine (milestones.js): ID → Zeitpunkt, bleiben für immer
   };
 }
@@ -395,6 +397,7 @@ function migrate(data) {
   }
   ensureCollection(st);
   ensurePerm(st);
+  ensurePlay(st);
   st.cardSet = fromSet;
   switchCardSet(st);
   return st;

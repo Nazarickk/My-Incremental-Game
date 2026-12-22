@@ -31,6 +31,7 @@ const cnt = (k) => (st) => (st.ach && st.ach.c[k]) || 0;
  */
 export const GROUPS = [
   { id: 'open', name: 'Öffnen' },
+  { id: 'mad', name: 'MADNESS und Joker' },
   { id: 'money', name: 'Geld' },
   { id: 'grade', name: 'Graden' },
   { id: 'shop', name: 'Laden und Helfer' },
@@ -55,6 +56,17 @@ export const ACHIEVEMENTS = [
   { id: 'god', g: 'open', icon: '✨', name: 'Götterpack', desc: 'Ein Pack, in dem jede Karte Rare oder besser ist', goal: 1, of: cnt('god') },
   { id: 'fish', g: 'open', icon: '🐟', name: 'Dicker Fisch', desc: 'Eine einzelne Karte im Wert von 100 $ gezogen', goal: 100, of: (st) => st.stats.bestPull || 0, money: true },
   { id: 'whale', g: 'open', t: 2, icon: '🐋', name: 'Wal gesichtet', desc: 'Eine einzelne Karte im Wert von 10.000 $ gezogen', goal: 1e4, of: (st) => st.stats.bestPull || 0, money: true },
+  // MADNESS, Joker, Aufträge und Ereignisse
+  { id: 'mad1', g: 'mad', icon: '⚡', name: 'Völlig verrückt', desc: 'MADNESS ausgelöst', goal: 1, of: cnt('mad') },
+  { id: 'mad50', g: 'mad', t: 2, icon: '🌀', name: 'Dauerzustand', desc: '50-mal MADNESS ausgelöst', goal: 50, of: cnt('mad') },
+  { id: 'quest10', g: 'mad', icon: '📋', name: 'Musterschüler', desc: '10 Chef-Aufträge erledigt', goal: 10, of: cnt('quest') },
+  { id: 'quest100', g: 'mad', t: 3, icon: '👔', name: 'Mitarbeiter des Monats', desc: '100 Chef-Aufträge erledigt', goal: 100, of: cnt('quest') },
+  { id: 'joker5', g: 'mad', t: 2, icon: '🃏', name: 'Volles Haus', desc: 'Fünf Joker gleichzeitig', goal: 1, of: cnt('joker5') },
+  { id: 'jokermax', g: 'mad', t: 2, icon: '🌟', name: 'Fünf Sterne', desc: 'Einen Joker auf Stufe 5 gebracht', goal: 1, of: cnt('jokermax') },
+  { id: 'boss1', g: 'mad', icon: '💥', name: 'Riesenappetit', desc: 'Einen Riesen-Booster aufgerissen', goal: 1, of: cnt('boss') },
+  { id: 'bossfast', g: 'mad', t: 2, icon: '⏱️', name: 'Blitz-Riss', desc: 'Einen Riesen-Booster in unter 16 Sekunden aufgerissen', goal: 1, of: cnt('bossfast') },
+  { id: 'gold250', g: 'mad', icon: '✨', name: 'Goldgräber', desc: '250 goldene Packs geöffnet', goal: 250, of: cnt('gold') },
+  { id: 'rain5', g: 'mad', t: 2, icon: '🌧️', name: 'Nichts liegen lassen', desc: '5-mal jede Karte eines Kartenregens eingesammelt', goal: 5, of: cnt('rain') },
   // Geld
   { id: 'cash1k', g: 'money', icon: '💵', name: 'Taschengeld', desc: '1.000 $ auf einmal auf dem Konto', goal: 1e3, of: (st) => st.money, money: true },
   { id: 'cash1m', g: 'money', t: 2, icon: '💎', name: 'Millionär', desc: '1 Million $ auf einmal auf dem Konto', goal: 1e6, of: (st) => st.money, money: true },

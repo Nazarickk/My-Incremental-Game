@@ -73,6 +73,8 @@ export const PERKS = [
   { id: 'gedaechtnis', name: 'Gutes Gedächtnis', icon: '🧠', base: 8, factor: 2, max: 5,
     desc: (p) => (p.keep ? `Deine Werkzeuge und ${pct(p.keep)} der übrigen Upgrade-Stufen bleiben beim Schichtende` : 'Staubsauger, mechanische Hand, Automatik-Hand und ein Teil der Upgrade-Stufen bleiben beim Schichtende'),
     next: (p) => `→ ${pct(p.keep + KEEP)}` },
+  { id: 'jokerplatz', name: 'Weites Hemd', icon: '🃏', base: 12, factor: 2.5, max: 2,
+    desc: (p) => (p.jokerSlots ? `${p.jokerSlots} ${p.jokerSlots > 1 ? 'Joker-Plätze' : 'Joker-Platz'} mehr in jeder Schicht` : 'In jeder Schicht ein Joker-Platz mehr'), next: (p) => `→ +${p.jokerSlots + 1}` },
   { id: 'auffassung', name: 'Schnelle Auffassung', icon: '📈', base: 5, factor: 2, max: 10,
     desc: (p) => `${x(p.xpMult, 1)} Erfahrung beim Schichtende`, next: (p) => `→ ${x(p.xpMult + 0.2, 1)}` },
 ];
@@ -91,6 +93,7 @@ export function perkStats(perm) {
     speed: RT ** L('routine'),
     keep: KEEP * L('gedaechtnis'),
     handover: L('uebergabe') > 0,
+    jokerSlots: L('jokerplatz'),
     xpMult: 1 + 0.2 * L('auffassung'),
   };
 }

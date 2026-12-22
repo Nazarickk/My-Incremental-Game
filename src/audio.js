@@ -430,6 +430,9 @@ export function setFloorMusic(i) {
   if (fileOn) fileMusic();
   if (sendIn) sendIn.userData.delayTime.value = (60 / style.bpm) * 0.75;
 }
+let tempo = 1;
+/** Musik schneller spielen (MADNESS). Nur die laufend erzeugte Musik; die fertige Schleife am Handy bleibt, wie sie ist. */
+export function setTempo(v) { tempo = v; }
 /** 0..1: Serien und Treffer machen die Musik dichter. Fällt von selbst wieder ab. */
 export function excite(v) { intensityTarget = Math.max(intensityTarget, Math.min(1, v)); }
 /** Musik kurz leiser, damit eine Fanfare durchkommt. */
@@ -461,7 +464,7 @@ function schedule() {
   const dt = Math.min(0.5, Math.max(0, now - lastSched)); lastSched = now;
   intensityTarget = Math.max(0, intensityTarget - dt * 0.06); // nach ~15 s wieder ruhig
   intensity += (intensityTarget - intensity) * Math.min(1, dt * 0.8);
-  const sixteenth = 60 / style.bpm / 4;
+  const sixteenth = 60 / (style.bpm * tempo) / 4;
   // Vorlauf: auch bei ruckelnden Bildern (schwache Rechner) keine Lücken
   while (nextT < now + 0.4) {
     playStep(step, nextT, sixteenth);

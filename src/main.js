@@ -9,6 +9,10 @@ import {
 import { NPC, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
 import { applyPerks, xpGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
 import * as shiftUi from './shiftui.js';
+import { active as activeJokers, applyJokers, playBase, openFactor, cashFactor, hasLuck, rollOffer, takeJoker, slotsOf, jokerById } from './jokers.js';
+import { MAD, FLOOR_RULES, TUTORIAL, applyMad, chargeMad, startMad, extendMad, claimMarks, measure, worth, fillQuests, questEvent, settleQuest, rollQuest, shiftPlay, questText } from './play.js';
+import * as playUi from './playui.js';
+import { createEvents } from './events.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
 import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
 import { ROOM, STATION_TYPES, PLAYER_START, CHUTE_DROP, BREAK_AREA, ENTRANCE, AUTO_SPOTS, toWorld, stationRect, placementProblem, shelfZoneMask, SHELF_ZONE_FRONT, maskFree, SHELF_PLACES, SHELF_ROWS, DOOR } from './layout.js';
@@ -219,7 +223,12 @@ setBumps(gfx.bump);
 let st = ensureCollection(load() || freshState());
 let S;
 // Erfahrung und Dauerhafte Upgrades (Schichtende) wirken auf alle Spielwerte, auch in der Menü-Vorschau
-setBoost((s) => applyPerks(s, st.perm));
+// Danach die Regel dieser Etage und die Joker der laufenden Schicht (play.js, jokers.js)
+setBoost((s) => {
+  playBase(applyPerks(s, st.perm));
+  if (FLOOR_RULES[FLOOR]) FLOOR_RULES[FLOOR].apply(s);
+  return applyJokers(s, st.play.jokers);
+});
 applyPackLook(); // Booster-Sorte dieser Etage auf die Packungen
 /** Erwarteter Kartenwert eines Packs auf dieser Etage (für den Saugroboter auf den unteren Etagen). */
 let packValue = 0;
@@ -239,6 +248,7 @@ const recompute = () => {
   applyTool();
   applyBooster(S, boosterOf(st, FLOOR)); // gewählte Booster-Sorte dieser Etage: Farbe, Qualität, Öffnungsdauer
   S.valueMult *= albumMult(st); // Album-Bonus wirkt auf den Schacht-Erlös
+  applyMad(S, st.play);
   let v = 0;
   for (let i = 0; i < 200; i++) for (const c of openPack(S)) v += c.v;
   packValue = v / 200;
@@ -757,6 +767,7 @@ function goHome() {
   if (albumOpen) toggleAlbum(false);
   if (achOpen) toggleAch(false);
   if (shiftOpen) toggleShift(false);
+  if (jokerOpen) toggleJoker(false);
   /*#cheats*/if (cheatOpen) toggleCheat(false);/*#/cheats*/
   if (menuOpen) toggleMenu(false);
   if (build.active) build.exit();
@@ -831,6 +842,15 @@ window.addEventListener('keydown', (e) => {
   }
   /*#/cheats*/
   if (cheatOpen) return;
+  // Joker und Aufträge [C]: 1–3 wählt, R würfelt neu
+  if (jokerOpen) {
+    if (e.code === 'KeyC' || e.code === 'Escape') { e.preventDefault(); toggleJoker(false); }
+    else if (/^(Digit|Numpad)[1-3]$/.test(e.code) && !e.repeat) playUi.choose(+e.code.slice(-1) - 1, st.play, jokerSlots());
+    else if (e.code === 'KeyR' && !e.repeat) rerollDraft();
+    return;
+  }
+  if (e.code === 'KeyC' && !e.repeat && started && !menuOpen && !build.active) { e.preventDefault(); toggleJoker(true); return; }
+  if (e.code === 'KeyV' && !e.repeat && started && !menuOpen) { e.preventDefault(); goMad(); return; }
   // Erfolge [J]
   if (achOpen) {
     if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); toggleAch(false); }
@@ -937,6 +957,7 @@ function toggleCheat(force) {
   if (st.shiftPending && !resetting) return; // Schichtende läuft: erst Dauerhafte Upgrades, dann neue Schicht
   if (albumOpen) toggleAlbum(false);
   if (shiftOpen) toggleShift(false);
+  if (jokerOpen) toggleJoker(false);
   if (menuOpen && !cheatOpen) toggleMenu(false);
   cheatOpen = force ?? !cheatOpen;
   menuOpen = cheatOpen;
@@ -1034,6 +1055,19 @@ const CHEATS = [
       setsWasDone = setProgress(st).sets; recompute();
     }],
     ['Album leeren', () => { st.binder = {}; setsWasDone = 0; recompute(); }],
+  ]],
+  ['Joker, MADNESS und Ereignisse', [
+    ['MADNESS voll laden', () => { st.play.charge = 1; }],
+    ['Joker-Draft', () => { skipTutorial(); st.play.drafts++; }],
+    ['Seltener Draft', () => { skipTutorial(); st.play.bossDrafts++; }],
+    ['Alle Aufträge erfüllen', () => { for (const q of [...st.play.quests]) { q.have = q.goal; payQuest(q); } }],
+    ['Joker wegwerfen', () => { st.play.jokers = []; recompute(); }],
+    ['Einführung überspringen', () => skipTutorial()],
+    ['Goldenes Regal', () => events.start('gold')],
+    ['Kartenregen', () => events.start('rain')],
+    ['Glücksstunde', () => events.start('luck')],
+    ['Artis Geschenk', () => events.start('gift')],
+    ['Riesen-Booster', () => { st.play.boss++; events.spawnBoss(); }],
   ]],
   ['Upgrades & Zeit', [
     ['Alle Upgrades max', () => {
@@ -1210,7 +1244,7 @@ document.getElementById('album-to-decks').onclick = () => toggleAlbum('deck');
 
 function toggleMenu(force) {
   if (st.shiftPending && !resetting) return; // Schichtende läuft: erst Dauerhafte Upgrades, dann neue Schicht
-  if (albumOpen || cheatOpen || shiftOpen || achOpen) return;
+  if (albumOpen || cheatOpen || shiftOpen || achOpen || jokerOpen) return;
   menuOpen = force ?? !menuOpen;
   document.getElementById('menu').classList.toggle('show', menuOpen);
   if (menuOpen) {
@@ -1226,7 +1260,7 @@ function resetGame() {
   wipe();
   if (FLOOR !== 0) { resetting = true; location.reload(); return; } // neuer Spielstand beginnt im Erdgeschoss
   for (const b of [...st.belts]) belts.remove(b.id, false);
-  openQueue.length = 0; st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
+  openQueue.length = 0; events.end(false); st = freshState(); build.exit(); vacuumAcc = 0; resetAgents(); recompute(); applyRemoved(); syncScrapped(); rebuildViews();
   leftHere = floorLeft(st, FLOOR);
   ui.refreshMenu(); toggleMenu(false); ui.toast(isDeckMode() ? 'Neuer Deckbau-Spielstand!' : 'Neuer Arbeitstag!');
 }
@@ -1380,6 +1414,7 @@ function startShift() {
     money: 0, levels, hands: fresh.hands, pocket: fresh.pocket, inProgress: [],
     streak: 0, dry: 0, tool: 'hand',
     floor: 0, reached: 0, floorShelves: { 0: shelves }, shelves, scrapped: {},
+    play: shiftPlay(st.play),
     shiftNews: { gain, shifts: p.shifts, xp: p.xp, keepAuto },
   });
   if (keepAuto) {
@@ -1413,7 +1448,7 @@ function shiftNewsBanner() {
   delete st.shiftNews;
   doSave();
   setTimeout(() => ui.banner(`Schicht ${fmtInt(n.shifts + 1)} beginnt!`,
-    `+${fmtInt(n.gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P`), 900);
+    `+${fmtInt(n.gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P. Ein Joker-Draft liegt schon bereit: C`), 900);
 }
 shiftUi.initShiftMenu({
   endShift,
@@ -1527,6 +1562,7 @@ function buy(u, want = 1, auto = false) {
   ensureStations();
   syncAgents();
   ui.sfx.buy();
+  if (!auto) quest('buy', n);
   if (u.key) { ui.sfx.unlock(); ui.banner(u.name, u.desc(S)); }
   else if (auto) autoToast(u, lvl, lvl + n);
   else ui.toast(`${u.name} gekauft (Stufe ${lvl + n})`, 'good');
@@ -1643,7 +1679,7 @@ function movePlayer(dt) {
   const side = sp > 0.1 ? (player.vel.x * Math.cos(player.yaw) - player.vel.y * Math.sin(player.yaw)) / 7 : 0;
   player.roll += (-side * 0.035 - player.roll) * Math.min(1, dt * 6);
   // Beim Rennen etwas weiteres Blickfeld
-  const wantFov = 72 + (sp > 5.2 ? 6 : 0) - shake.punch * 8;
+  const wantFov = 72 + (sp > 5.2 ? 6 : 0) + (st.play.mad > 0 ? 9 : 0) - shake.punch * 8;
   player.fov += (wantFov - player.fov) * Math.min(1, dt * 5);
   shake.punch = Math.max(0, shake.punch - dt * 1.6);
   if (Math.abs(camera.fov - player.fov) > 0.01) { camera.fov = player.fov; camera.updateProjectionMatrix(); }
@@ -1679,7 +1715,7 @@ function movePlayer(dt) {
 const ray = new THREE.Raycaster();
 ray.far = 3.4;
 const center = new THREE.Vector2(0, 0);
-let target = null;
+let target = null, targetPoint = null;
 
 const CAT_NAME = 'Arti';
 const camDir = new THREE.Vector3();
@@ -1687,6 +1723,7 @@ function look() {
   ray.setFromCamera(center, camera);
   const hit = ray.intersectObjects(hitList, false)[0];
   target = hit ? hit.object.userData : null;
+  targetPoint = hit ? hit.point : null;
   // Arti ist klein und läuft herum: Steht sie nah genug und ungefähr vor dir, zählt sie als Ziel, auch wenn
   // das Fadenkreuz knapp danebenliegt (wichtig am Handy, wo genaues Zielen schwer ist)
   if (amb.cat && (!target || target.kind !== 'cat')) {
@@ -1748,6 +1785,7 @@ function promptFor(t) {
       if (!n) return 'Regal leer';
       if (h.kind && h.kind !== 'packs') return 'Hände voll – erst Karten wegbringen';
       if (h.n >= S.carry) return `${S.vacuum ? 'Sauger' : 'Hand'} voll (${fmtInt(S.carry)}) · ${!S.vacuum && S.ownVacuum && S.vacuumCap > h.n ? 'Mausrad: Staubsauger · ' : ''}${ripHint()}`;
+      if (events.cur && events.cur.type === 'gold' && events.cur.shelf === t.idx) return `✨ GOLDENES REGAL: noch ${fmtInt(events.cur.n)} goldene Packs (${S.goldMult.toLocaleString('de-DE', { maximumFractionDigits: 1 })}-facher Wert)`;
       if (S.vacuum) return `Gedrückt halten: saugen (${fmtInt(S.vacuumRate)}/s) · ${fmtInt(n)} im Regal`;
       if (S.mech) return `Mechanische Hand nimmt nichts auf · Mausrad: Hand oder Staubsauger${h.n ? ' · ' + ripHint() : ''}`;
       return `Klick: ${fmtInt(Math.min(S.grab, n, S.carry - h.n))} Pack(s) nehmen · ${fmtInt(n)} im Regal${S.ownVacuum ? ' · Mausrad: Staubsauger' : ''}`;
@@ -1788,12 +1826,15 @@ function promptFor(t) {
       const n = (h.kind === 'graded' ? h.n : 0) + rel.n;
       const keep = rel.held ? ` (${fmtInt(rel.held)} bleiben fürs Album)` : '';
       if (!n) return rel.held ? `Fallrohr-Schacht · ${fmtInt(rel.held)} Karten hältst du fürs Album zurück [I]` : 'Fallrohr-Schacht – hier werden Karten zu Geld';
-      const v = (graded + rel.v) * S.valueMult * bulkMult(n, S);
-      return `Klick: ${fmtInt(n)} Karten einwerfen für ${fmtMoney(v)}${keep}`;
+      const v = (graded + rel.v) * S.valueMult * bulkMult(n, S) * cashFactor(st.play.jokers, cashCtx(n, true));
+      return `Klick: ${fmtInt(n)} Karten einwerfen für ${fmtMoney(v)}${hasLuck(st.play.jokers) ? ' (🎲 mal Glück!)' : ''}${keep}`;
     }
+    case 'boss':
+      return `Riesen-Booster: gedrückt halten zum Aufreißen, auf den leuchtenden Ring zielen (3-fach) · noch ${Math.ceil((events.boss ? events.boss.share : 0) * 100)} %`;
     case 'terminal':
       return 'Klick: Upgrade-Menü öffnen';
     case 'cat':
+      if (events.cur && events.cur.type === 'gift') return `Klick: ${CAT_NAME} streicheln und das Geschenk auspacken 🎁`;
       return amb.catState === 'sleep' ? `${CAT_NAME}, die Ladenkatze (schläft) · Klick: streicheln` : amb.catState === 'pet' ? `${CAT_NAME} schnurrt … · Klick: weiter streicheln` : `${CAT_NAME}, die Ladenkatze · Klick: streicheln`;
     case 'door':
       if (st.reached > FLOOR || FLOOR > 0) return 'Klick: Treppenhaus – Etage wählen';
@@ -1828,7 +1869,7 @@ function ripInHand(fromHold = false) {
     room -= n;
     const set = heldSet(h);
     h.n -= n; dropLook(h, n);
-    st.inProgress.push({ t: S.mechTime, n, mech: true, set });
+    st.inProgress.push({ t: S.mechTime, n, mech: true, set, ...goldOf(h, n) });
     ripped = true;
   }
   let slots = S.parallel - st.inProgress.filter((e) => !e.mech).length;
@@ -1837,7 +1878,7 @@ function ripInHand(fromHold = false) {
     room -= n;
     const set = heldSet(h);
     h.n -= n; dropLook(h, n);
-    st.inProgress.push({ t: S.openTime, n, set });
+    st.inProgress.push({ t: S.openTime, n, set, ...goldOf(h, n) });
     ripped = true;
   }
   if (!ripped) return false;
@@ -1845,6 +1886,14 @@ function ripInHand(fromHold = false) {
   if (!h.n) clearHands();
   if (!quiet) ui.sfx.rip(comboN);
   return true;
+}
+
+/** Goldene Packs (Goldenes Regal) liegen oben auf dem Stapel und werden zuerst aufgerissen. */
+function goldOf(h, n) {
+  const k = Math.min(n, h.gold || 0);
+  if (!k) return null;
+  h.gold -= k;
+  return { gold: k };
 }
 
 // Aussehen der Packs in der Hand: h.look = [[Material-Index, Anzahl], …] in der Reihenfolge, in der sie
@@ -1909,6 +1958,10 @@ function takeFromShelf(idx, want) {
   if (h.kind !== 'packs') h.look = [];
   h.kind = 'packs'; h.n += take;
   addLook(h, shelfPackTiles(world.shelves[idx], n, n - take), take);
+  const gold = events.takeGold(idx, take);
+  if (gold) h.gold = (h.gold || 0) + gold;
+  quest('grab', take);
+  if (st.shelves[idx] === 0) { quest('shelf', 1); if (S.shelfMad) charge(S.shelfMad); }
   return take;
 }
 
@@ -1919,6 +1972,8 @@ function interact(fromHold = false) {
   if (!t) return false;
   const s = t.sid != null ? stationById(t.sid) : null;
   switch (t.kind) {
+    case 'boss':
+      return events.hitBoss(targetPoint);
     case 'shelf': {
       if (S.vacuum) return false; // Sauger läuft kontinuierlich, siehe vacuumTick
       if (S.mech) { if (!fromHold) mechNoGrab(); return false; } // mechanische Hand öffnet nur
@@ -1966,6 +2021,7 @@ function interact(fromHold = false) {
       if (s.queue.n) {
         const batch = takePile(s.queue, S.gradePerClick);
         const res = gradeBatch(s, batch);
+        quest('grade', batch.n);
         ui.sfx.stamp();
         views.get(s.id).stamp.userData.hit = 0.25;
         const [x, y] = screenOf(views.get(s.id).group, 1.5);
@@ -1996,6 +2052,9 @@ function interact(fromHold = false) {
       return false;
     case 'cat':
       if (fromHold) return false;
+      quest('cat', 1);
+      if (activeJokers(st.play.jokers).some((a) => a.j.id === 'katzenfreund')) { if (st.play.petted <= 0) ui.toast('🐈 Arti ist glücklich: 60 Sekunden lang sind Karten mehr wert', 'good'); st.play.petted = 60; }
+      events.takeGift();
       // Streicheln: Arti schnurrt (läuft weiter, solange man nachstreichelt) und es steigen nur Herzen auf
       amb.petCat();
       ui.sfx.purr();
@@ -2039,6 +2098,295 @@ function gradeBatch(station, batch) {
   return g;
 }
 
+// ---------- Spielspaß-Schicht: MADNESS, Joker, Chef-Aufträge, Ereignisse (play.js, jokers.js, events.js, playui.js) ----------
+let ripN = 0, ripAt = -1e9; // Risse in Folge (Serientäter, Auftrag „Serie“)
+const tally = { earned: 0, packs: 0, helped: 0, t: 0, helperRate: 0 }; // seit der letzten Messung
+const jokerSlots = () => slotsOf(st.reached, perkStats(st.perm).jokerSlots);
+const cashCtx = (n, byPlayer) => ({ fill: n / Math.max(1, S.bagCap), byPlayer, done: 1 - leftHere / FLOOR_PACKS, petted: st.play.petted > 0 });
+/** Vergleichswert der Etage für Belohnungen am Anfang, wenn noch kaum Einnahmen gemessen sind. */
+const floorPay = () => FLOORS[FLOOR].value;
+
+/** MADNESS laden; meldet, sobald die Leiste voll ist. */
+function charge(v) {
+  if (!chargeMad(st.play, v, S.madFill) || quiet) return;
+  ui.sfx.madReady();
+  ui.toast('⚡ MADNESS ist bereit: V drücken!', 'good', 4000);
+}
+function goMad() {
+  if (!startMad(st.play, S.madLen)) { ui.sfx.nope(); if (!(st.play.mad > 0)) ui.toast(`⚡ MADNESS lädt noch (${Math.floor(st.play.charge * 100)} %): Packs aufreißen und Treffer ziehen lädt sie auf`); return; }
+  recompute();
+  ui.sfx.madStart();
+  playUi.setMad(true);
+  audio.setTempo(1.22); audio.excite(1);
+  kick(0.02, 0.6, 0.8);
+  ui.banner('⚡ MADNESS! ⚡', `Alles ${String(MAD.speed).replace('.', ',')}-mal so schnell, Karten ×${S.madValue.toLocaleString('de-DE', { maximumFractionDigits: 1 })} wert. Reiß auf und wirf ein!`);
+  achEvent(st, 'mad');
+  quest('madness', 1);
+}
+function endMad() {
+  st.play.mad = 0;
+  recompute();
+  playUi.setMad(false); audio.setTempo(1);
+  ui.sfx.madEnd();
+}
+
+// Aufträge
+const setOfShelf = (i) => FLOOR_SETS[i % FLOOR_SETS.length];
+function questCtx() {
+  const mixed = boosterOf(st, FLOOR).set === 'alle';
+  const sets = mixed ? [...new Set(st.shelves.map((n, i) => (n > 0 && !scrapSet.has(i) ? setOfShelf(i) : -1)))].filter((x) => x != null && x >= 0) : [];
+  return { p: st.play, S, floor: FLOOR, reached: st.reached, sets, setName: (i) => (MSETS[i] ? MSETS[i].name : '?'), money: fmtMoney,
+    bagValue: S.bagCap / PACK_CARDS * packValue * S.valueMult / (st.play.mad > 0 ? S.madValue : 1), shelfPacks: shelfCap(FLOOR, 0), openers: S.openers, helperRate: tally.helperRate };
+}
+const textCtx = { setName: (i) => (MSETS[i] ? MSETS[i].name : '?'), money: fmtMoney };
+/** Ereignis an die Aufträge melden; fertige sofort auszahlen. */
+function quest(type, n, x) { for (const q of questEvent(st.play, type, n, x)) payQuest(q); }
+function payQuest(q) {
+  const text = questText(q, textCtx);
+  const r = settleQuest(st.play, q, S, floorPay());
+  st.money += r.pay;
+  fillQuests(questCtx());
+  if (!q.tut) { achEvent(st, 'quest'); st.play.charge = Math.min(1, st.play.mad > 0 ? 0 : st.play.charge + 0.08); }
+  if (quiet) return;
+  ui.sfx.quest();
+  playUi.flashQuests();
+  ui.toast(`✅ ${q.tut ? '' : 'Auftrag erledigt: '}${text.replace(/ \(.*\)$/, '')} · +${fmtMoney(r.pay)}`, 'good', 3200);
+  if (r.draft) setTimeout(() => ui.banner(q.tut ? '🃏 Dein erster Joker!' : '🃏 Joker-Draft!', q.tut ? 'Drück C und wähl 1 aus 3 Karten. Joker ändern die Regeln bis zum Schichtende. Ab jetzt gibt dir der Chef Aufträge, und im Laden passiert ab und zu etwas Besonderes.' : 'Der Chef ist zufrieden. Drück C und wähl 1 aus 3 Jokern.'), 500);
+}
+
+/** Selbst geöffnete Packs: Aufträge, MADNESS, goldene Packs. */
+function openedByHand(n, packSet, opened, all, scale, gold) {
+  tally.packs += n;
+  quest('open', n);
+  if (packSet != null) quest('set', n, { set: packSet });
+  quest('streak', ripN);
+  const m = all.reduce((a, c) => a + (c.r === 'M' ? 1 : 0), 0);
+  if (m) quest('mythic', Math.round(m * scale));
+  if (quiet) return;
+  let top = 0;
+  for (const cards of opened) top = Math.max(top, hype.tierOf(cards, S));
+  if (top >= 2) {
+    if (st.play.mad > 0) extendMad(st.play);
+    else if (gate('madTier' + top, 4)) charge([0, 0, 0.02, 0.05, 0.12, 0.25][top]);
+  }
+  if (gold) { ui.floatText(`✨ GOLD ×${S.goldMult.toLocaleString('de-DE', { maximumFractionDigits: 1 })}`, window.innerWidth / 2, window.innerHeight / 2 - 110, 'gold'); achEvent(st, 'gold', gold); }
+}
+/** Selbst eingeworfen: Aufträge, voller Rucksack lädt MADNESS, Ergebnis von „Alles oder Nichts“ zeigen. */
+function thrown(n, v, c) {
+  quest('cash', 1);
+  quest('haul', v);
+  if (st.play.mad > 0) quest('madhaul', 1);
+  else if (c.fill >= 0.8) charge(0.06);
+  if (quiet || c.roll == null) return;
+  const win = c.roll < 0.5;
+  setTimeout(() => ui.floatText(win ? '🎲 VOLLTREFFER!' : '🎲 Pech: nur die Hälfte', window.innerWidth / 2, window.innerHeight / 2 - 120, win ? 'gold' : 'grade'), 250);
+  if (win) ui.sfx.rare(); else ui.sfx.nope();
+}
+
+// Joker-Menü [C]
+let jokerOpen = false;
+function toggleJoker(force) {
+  if (st.shiftPending && !resetting) return;
+  const want = force ?? !jokerOpen;
+  if (want && (albumOpen || cheatOpen || achOpen || shiftOpen || (menuOpen && !jokerOpen) || build.active)) return;
+  if (want) nextOffer();
+  jokerOpen = want; menuOpen = want;
+  document.getElementById('joker').classList.toggle('show', want);
+  if (want) { playUi.refresh(); renderJoker(); if (locked) document.exitPointerLock(); }
+  else if (started) requestLock();
+}
+/** Nächsten offenen Draft auslegen (Boss-Beute zuerst). Sind alle Joker auf höchster Stufe, gibt es Geld statt Karten. */
+function nextOffer() {
+  const p = st.play;
+  while (!p.offer && (p.drafts > 0 || p.bossDrafts > 0)) {
+    const boss = p.bossDrafts > 0;
+    if (boss) p.bossDrafts--; else p.drafts--;
+    const ids = rollOffer(p.jokers, { boss, slots: jokerSlots(), grading: S.grading });
+    if (ids.length) p.offer = { ids, boss }; else { st.money += skipPay(); ui.toast(`Alle Joker sind ausgereizt: stattdessen +${fmtMoney(skipPay())}`, 'good'); }
+    p.rerolls = 0;
+  }
+}
+const skipPay = () => worth(st.play, 150, floorPay());
+const rerollCost = () => worth(st.play, 45, floorPay()) * 2 ** st.play.rerolls;
+function rerollDraft() {
+  const p = st.play, cost = rerollCost();
+  if (!p.offer || st.money < cost) { ui.sfx.nope(); return; }
+  st.money -= cost; p.rerolls++;
+  p.offer.ids = rollOffer(p.jokers, { boss: p.offer.boss, slots: jokerSlots(), grading: S.grading });
+  ui.sfx.card(); playUi.refresh(); renderJoker();
+}
+function afterDraft() {
+  st.play.offer = null;
+  nextOffer(); recompute(); ui.refreshMenu(); doSave();
+  if (st.play.offer) { playUi.refresh(); renderJoker(); } else toggleJoker(false);
+}
+function renderJoker() {
+  const cost = rerollCost();
+  playUi.renderMenu({ p: st.play, slots: jokerSlots(), ctx: textCtx, reroll: { cost, ok: st.money >= cost }, skip: skipPay(), money: fmtMoney, rule: FLOOR_RULES[FLOOR] });
+}
+playUi.initPlayUi({
+  close: () => toggleJoker(false),
+  redraw: () => renderJoker(),
+  pick: (k, replace) => {
+    const p = st.play, id = p.offer && p.offer.ids[k];
+    const how = id && takeJoker(p.jokers, id, jokerSlots(), replace);
+    if (!how) { ui.sfx.nope(); return; }
+    const j = jokerById[id], own = p.jokers.find((e) => e.id === id);
+    ui.sfx.unlock();
+    ui.toast(`${j.icon} ${j.name}${how === 'up' ? ` steigt auf Stufe ${own.l}` : ' ist jetzt dein Joker'}`, 'good', 3500);
+    if (p.jokers.length >= 5) achEvent(st, 'joker5');
+    if (own.l >= 5) achEvent(st, 'jokermax');
+    afterDraft();
+  },
+  reroll: rerollDraft,
+  skip: () => { st.money += skipPay(); ui.sfx.coin(); afterDraft(); },
+  move: (i, dir) => {
+    const l = st.play.jokers, k = i + dir;
+    if (k < 0 || k >= l.length) return;
+    [l[i], l[k]] = [l[k], l[i]];
+    ui.sfx.card(); recompute(); renderJoker();
+  },
+  swap: (id) => {
+    const p = st.play, i = p.quests.findIndex((q) => q.id === id);
+    if (i < 0 || p.quests[i].tut) return;
+    p.quests[i] = rollQuest(questCtx());
+    ui.sfx.card(); renderJoker();
+  },
+  tapDraft: () => { if (started && !menuOpen) toggleJoker(true); },
+  tapMad: () => { if (started && !menuOpen) goMad(); },
+});
+function skipTutorial() { const p = st.play; if (p.tut < TUTORIAL.length) { p.tut = TUTORIAL.length; p.quests = []; fillQuests(questCtx()); } }
+
+// Ereignisse in der Halle
+const EVENT_TEXT = {
+  gold: ['✨ Goldenes Regal!', 'Irgendwo leuchtet ein Regal. Folge dem Pfeil: goldene Packs sind ein Vielfaches wert!'],
+  rain: ['🌧️ Kartenregen!', 'Wertvolle Karten liegen im Gang. Lauf drüber und sammle sie ein, alle zusammen geben einen Bonus!'],
+  luck: ['🍀 Glücksstunde!', 'Für kurze Zeit doppeltes Glück bei allem, was du selbst aufreißt.'],
+  gift: ['🎁 Arti hat was gefunden!', 'Die Ladenkatze trägt ein Geschenk herum. Finde und streichle sie!'],
+};
+const events = createEvents({
+  scene, nav, cat: amb.cat, hits: world.hits, player,
+  st: () => st, S: () => S, shelfUsable: (i) => !scrapSet.has(i), colliders: () => colliders,
+  onStart: (type) => { ui.sfx.event(); ui.banner(...EVENT_TEXT[type]); if (type === 'gold') achEvent(st, 'golds'); },
+  onLuck: (secs) => { st.play.luck = secs; },
+  onEnd: (type, done) => {
+    st.play.nextEvent = 100 + Math.random() * 70;
+    if (type === 'gold' && done) ui.toast('✨ Das goldene Regal ist geplündert!', 'good');
+  },
+  onRainCard: (got, all, pos) => {
+    const v = worth(st.play, 4, floorPay());
+    st.money += v; charge(0.02);
+    ui.sfx.pick(got);
+    ui.floatText(`+${fmtMoney(v)}`, window.innerWidth / 2, window.innerHeight / 2 - 50, 'money');
+    burst(pos, 6, 0xffcf40, 2);
+  },
+  onRainDone: () => {
+    const v = worth(st.play, 45, floorPay());
+    st.money += v; charge(0.2); achEvent(st, 'rain');
+    ui.sfx.quest();
+    ui.toast(`🌧️ Alle Karten eingesammelt! Bonus: +${fmtMoney(v)}`, 'good', 4000);
+  },
+  onGift: () => {
+    const p = st.play, r = Math.random();
+    burst(new THREE.Vector3(amb.cat.position.x, 0.8, amb.cat.position.z), 24, 0xff7ac8, 2.5);
+    ui.sfx.quest();
+    if (r < 0.12) { p.drafts++; ui.banner('🎁 Ein Joker-Draft!', 'Arti hat Geschmack. Drück C und such dir eine Karte aus.'); }
+    else if (r < 0.4 && !(p.mad > 0)) { p.charge = 1; ui.sfx.madReady(); ui.banner('🎁 Katzenminze!', 'MADNESS ist voll geladen. Drück V!'); }
+    else { const v = worth(p, 100, floorPay()); st.money += v; ui.banner('🎁 Ein Bündel Scheine!', `Woher hat sie das bloß? +${fmtMoney(v)}`); }
+  },
+  onBossHit: (weak, share, pos) => {
+    ui.sfx.bossHit(weak);
+    if (navigator.vibrate && TOUCH) navigator.vibrate(weak ? 25 : 10);
+    if (weak) { ui.floatText('×3', window.innerWidth / 2 + (Math.random() - 0.5) * 80, window.innerHeight / 2 - 40, 'crit'); kick(0.008, 0.15, 0.12); }
+    burst(pos, weak ? 5 : 2, weak ? 0xff5df0 : 0xfbf7ee, 2.4);
+    if (gate('bossRip', 0.5)) dropWrapper(player.pos.x, player.pos.z, null);
+  },
+  onBossDone: (secs, pos) => {
+    const p = st.play, fast = secs < 16;
+    p.boss = Math.max(0, p.boss - 1); p.bossDrafts++;
+    if (!(p.mad > 0)) p.charge = 1;
+    const v = worth(p, fast ? 240 : 150, floorPay());
+    st.money += v;
+    achEvent(st, 'boss'); if (fast) achEvent(st, 'bossfast');
+    ui.sfx.boom();
+    for (let i = 0; i < 60; i++) burstCard(pos, COLORS[i % COLORS.length].hex);
+    burst(pos, 60, 0xffe066, 5, true);
+    kick(0.05, 1.2, 1);
+    forceTier = Math.random() < 0.15 ? 5 : 4; finishOpen(null, 1); forceTier = null;
+    setTimeout(() => ui.banner(fast ? '💥 Blitz-Riss!' : '💥 Riesen-Booster geknackt!', `+${fmtMoney(v)}, MADNESS voll und ein Draft mit selteneren Jokern: C`), 1800);
+    doSave();
+  },
+});
+
+let markTimer = 0;
+/** Läuft jedes Bild mit, solange gespielt wird: Zeiten, Messung, Drafts für Etagen-Fortschritt, nächstes Ereignis. */
+function playTick(dt) {
+  const p = st.play;
+  if (!started) return;
+  const ripping = st.inProgress.length > 0 || performance.now() - ripAt < 700;
+  // Laden: selbst aufreißen füllt die Leiste in gut einer Minute, Helfer tröpfeln
+  charge(dt * (ripping ? 0.014 : tally.helperRate > 0 ? 0.0015 : 0));
+  if (p.mad > 0) { p.mad -= dt; audio.excite(1); if (p.mad <= 0) endMad(); }
+  if (p.luck > 0) p.luck = Math.max(0, p.luck - dt);
+  if (p.petted > 0) p.petted = Math.max(0, p.petted - dt);
+  playUi.setLuck(p.luck > 0);
+  tally.t += dt;
+  if (tally.t >= 1) {
+    measure(p, tally.t, tally.earned, tally.packs);
+    tally.helperRate += (tally.helped / tally.t - tally.helperRate) * (1 - Math.exp(-tally.t / 60));
+    tally.earned = tally.packs = tally.helped = tally.t = 0;
+  }
+  if (menuOpen || p.tut < TUTORIAL.length) return;
+  markTimer -= dt;
+  if (markTimer <= 0) {
+    markTimer = 1;
+    const m = claimMarks(p, FLOOR, 1 - leftHere / FLOOR_PACKS);
+    if (m.drafts) { p.drafts += m.drafts; ui.sfx.card(); ui.toast('🃏 Etagen-Fortschritt: Joker-Draft bereit [C]', 'good', 4000); }
+    if (m.bosses) { p.boss += m.bosses; }
+    if (p.boss > 0 && !events.boss) { events.spawnBoss(); ui.sfx.event(); ui.banner('📦 RIESEN-BOOSTER!', 'Vorne in der Halle schwebt ein gigantisches Pack. Geh hin und reiß es auf!'); }
+  }
+  if (!events.cur) {
+    p.nextEvent -= dt * S.eventRate;
+    if (p.nextEvent <= 0) { p.nextEvent = 20; events.start(); }
+  }
+}
+
+/** Was der Wegweiser oben links zeigt: Ereignis, Riesen-Booster, Einführung oder das Regal für einen Set-Auftrag. */
+function tracker() {
+  const p = st.play, ev = events.cur;
+  const to = (x, z) => ({ angle: Math.atan2(x - player.pos.x, -(z - player.pos.z)) + player.yaw, m: Math.round(Math.hypot(x - player.pos.x, z - player.pos.z)) });
+  if (ev) {
+    const secs = `${Math.ceil(ev.left)} s`, share = ev.left / ev.total;
+    if (ev.type === 'gold') { const d = to(ev.x, ev.z); return { icon: '✨', title: 'Goldenes Regal', sub: `${d.m} m · noch ${fmtInt(ev.n)} Packs · ${secs}`, angle: d.angle, share, cls: '#ffd23f' }; }
+    if (ev.type === 'gift') { const d = to(amb.cat.position.x, amb.cat.position.z); return { icon: '🎁', title: 'Artis Geschenk', sub: `Streicheln! ${d.m} m · ${secs}`, angle: d.angle, share, cls: '#ffc2e2' }; }
+    if (ev.type === 'luck') return { icon: '🍀', title: 'Glücksstunde', sub: `Doppeltes Glück beim Aufreißen · ${secs}`, angle: null, share, cls: '#b8f5bf' };
+    let best = null;
+    for (const c of ev.cards) if (c.on) { const d = to(c.x, c.z); if (!best || d.m < best.m) best = d; }
+    return { icon: '🌧️', title: 'Kartenregen', sub: `${ev.got}/${ev.all} eingesammelt · ${secs}`, angle: best && best.angle, share, cls: '#ffe9a3' };
+  }
+  if (events.boss) { const b = events.boss, d = to(b.x, b.z); return { icon: '📦', title: 'Riesen-Booster', sub: d.m > 4 ? `${d.m} m · reiß ihn auf!` : 'Draufhalten, Ring treffen!', angle: d.angle, share: b.share, cls: '#e2b8ff' }; }
+  const nearest = (ok) => {
+    let best = -1, bd = 1e9;
+    st.shelves.forEach((n, i) => { if (!n || scrapSet.has(i) || !ok(i)) return; const f = world.shelves[i].front, d = Math.hypot(f.x - player.pos.x, f.z - player.pos.z); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const q = p.quests[0];
+  if (q && q.tut) {
+    if (q.type === 'grab') { const i = nearest(() => true); if (i < 0) return null; const f = world.shelves[i].front, d = to(f.x, f.z); return { icon: '📦', title: 'Zum Regal', sub: `${d.m} m`, angle: d.angle, share: 0 }; }
+    if (q.type === 'cash') { const d = to(CHUTE_DROP.x, CHUTE_DROP.z); return { icon: '💰', title: 'Zum Schacht', sub: `${d.m} m`, angle: d.angle, share: 0 }; }
+    return null;
+  }
+  const sq = p.quests.find((y) => y.type === 'set');
+  if (sq && st.hands.kind !== 'graded') {
+    const i = nearest((k) => setOfShelf(k) === sq.set);
+    if (i >= 0) { const f = world.shelves[i].front, d = to(f.x, f.z); return { icon: '🎯', title: MSETS[sq.set].name, sub: `nächstes Regal: ${d.m} m`, angle: d.angle, share: sq.have / sq.goal, cls: '#d6ecff' }; }
+  }
+  return null;
+}
+function playHud() {
+  playUi.renderHud({ p: st.play, S, slots: jokerSlots(), ctx: textCtx, tracker: started ? tracker() : null, hide: !started || helpOn });
+}
+
 let quiet = false; // während Aufholen keine Effekte
 let pipeTimer = 0;
 /** Karten fliegen sichtbar in einem Bogen in die Öffnung des Fallrohrs. */
@@ -2056,9 +2404,13 @@ function throwCards(from, n) {
 }
 
 function cashIn(n, value, byPlayer, viaPipe = false, from = null) {
-  const v = value * S.valueMult * bulkMult(n, S);
+  const c = cashCtx(n, byPlayer);
+  if (byPlayer && !viaPipe && hasLuck(st.play.jokers)) c.roll = Math.random();
+  const v = value * S.valueMult * bulkMult(n, S) * cashFactor(st.play.jokers, c);
   st.money += v;
   st.stats.earned += v;
+  tally.earned += v;
+  if (byPlayer && !viaPipe) thrown(n, v, c);
   if (byPlayer) achEvent(st, 'throw', v, 'max');
   if (quiet) return;
   if (viaPipe) { // Rohrpost: leise, gedrosselt
@@ -2115,8 +2467,11 @@ function gotLand(i, byPlayer) {
     ui.toast(`🏞️ Neues Land-Design: ${l.name} (${MSETS[l.set].code}). Im Deckbau (L) wählbar.`, 'good');
   }
 }
-function finishOpen(table, n = 1, packSet = null, sample = 120) {
+function finishOpen(table, n = 1, packSet = null, sample = 120, gold = 0) {
   const byPlayer = !table;
+  if (byPlayer) { const now = performance.now(); ripN = now - ripAt < 4000 ? ripN + 1 : 1; ripAt = now; }
+  // Joker und goldene Packs machen selbst geöffnete Karten wertvoller
+  const factor = byPlayer ? openFactor(st.play.jokers, { rips: ripN }) * ((n - gold + gold * S.goldMult) / n) : 1;
   // Set des Packs: aus der Hand bekannt (Regal, von dem es kam), bei Öffnern am Tisch zufällig eins der Etage
   const withSet = (o) => (packSet != null && FLOOR_SETS.includes(packSet) ? { ...o, packSet } : o);
   let shown = null;
@@ -2131,8 +2486,8 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
   let pityHit = false;
   const opened = [];
   for (let i = 0; i < Math.min(packs, SAMPLE); i++) {
-    const lucky = st.streak > 0;
-    if (lucky) st.streak--;
+    const lucky = st.streak > 0 || (byPlayer && st.play.luck > 0);
+    if (lucky && st.streak > 0) st.streak--;
     // Glücksdruck: nach pityAt() Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
     const forced = byPlayer && (st.dry || 0) >= pityAt();
     const base = lucky ? luckyStats(S) : S;
@@ -2149,6 +2504,7 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
     }
     if (S.streak && cards.some((c) => c.r === 'M' || (c.r === 'S' && !c.k))) st.streak = S.streak;
     if (cards.god) god = true;
+    if (factor !== 1) for (const c of cards) c.v *= factor;
     if (cards.land != null) gotLand(cards.land, byPlayer);
     all.push(...cards);
     if (byPlayer) opened.push(cards);
@@ -2177,6 +2533,7 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
     into.n += Math.round(all.length * (scale - 1)); into.v += all.reduce((a, c) => a + c.v, 0) * (scale - 1);
   }
   st.stats.opened += n;
+  if (byPlayer) openedByHand(n, packSet, opened, all, scale, gold); else { tally.helped += n; quest('helpers', n); }
   // Erfolge: besondere Momente zählen (nur echt geöffnete Packs, nicht die Hochrechnung)
   if (god) achEvent(st, 'god');
   if (byPlayer) {
@@ -2705,7 +3062,7 @@ function snapshot() {
   // Packs, die gerade in der Hand aufgerissen werden, zurück in die Hand
   const ripping = copy.inProgress.reduce((acc, e) => acc + e.n, 0);
   if (ripping) {
-    if (!copy.hands.kind || copy.hands.kind === 'packs') { copy.hands.kind = 'packs'; copy.hands.n += ripping; }
+    if (!copy.hands.kind || copy.hands.kind === 'packs') { copy.hands.kind = 'packs'; copy.hands.n += ripping; const g = copy.inProgress.reduce((acc, e) => acc + (e.gold || 0), 0); if (g) copy.hands.gold = (copy.hands.gold || 0) + g; }
     else {
       const t = copy.stations.find((s) => s.type === 'table');
       if (t) t.queue += ripping;
@@ -2849,7 +3206,7 @@ function simulate(dt) {
   for (let i = st.inProgress.length - 1; i >= 0; i--) {
     const e = st.inProgress[i];
     e.t -= dt;
-    if (e.t <= 0) { st.inProgress.splice(i, 1); finishOpen(null, e.n, e.set); }
+    if (e.t <= 0) { st.inProgress.splice(i, 1); finishOpen(null, e.n, e.set, 120, e.gold || 0); }
   }
   // Automatik-Hand: reißt Packs in der Hand selbst auf
   if (S.autoOpen && st.hands.kind === 'packs' && !st.inProgress.some((e) => e.mech)) ripInHand(true);
@@ -2901,7 +3258,7 @@ function cleanLowerFloors(dt) {
       arr[i] -= k; cleanAcc -= k;
       st.stats.opened += k;
       const v = k * packValue * (FLOORS[f].value / FLOORS[FLOOR].value) * S.valueMult;
-      st.money += v; st.stats.earned += v;
+      st.money += v; st.stats.earned += v; tally.earned += v;
     }
   }
   cleanAcc = Math.min(cleanAcc, S.cleanRate); // nichts mehr zu tun: nicht ansparen
@@ -2914,7 +3271,7 @@ function unlockFloor(f) {
   ui.refreshMenu();
   if (quiet) return;
   ui.sfx.unlock();
-  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs aus ${floorSetsLabel(f)} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!`);
+  ui.banner(`${FLOORS[f].name} freigeschaltet!`, `${fmtInt(FLOORS[f].packs)} Packs aus ${floorSetsLabel(f)} warten. Die Treppe ist hinten im Laden – oder Upgrade-Menü → Stockwerke. Neue Upgrades sind frei!${FLOOR_RULES[f] ? ` ${FLOOR_RULES[f].icon} ${FLOOR_RULES[f].name}: ${FLOOR_RULES[f].desc}.` : ''}${slotsOf(f) > slotsOf(f - 1) ? ' 🃏 +1 Joker-Platz.' : ''}`);
   doSave();
 }
 const fullShelvesOf = (f) => Array.from({ length: 2 * FLOORS[f].cols * (1 + 2 * FLOORS[f].doubles) }, (_, i) => shelfCap(f, i));
@@ -3008,7 +3365,7 @@ function floorSetsLabel(f) {
 /** Übersicht für den Reiter „Stockwerke“. */
 function floorInfo() {
   return FLOORS.map((fl, f) => ({
-    f, name: fl.name, booster: floorSetsLabel(f), sets: setsOfFloor(f).map((i) => MSETS[i].name.replace(/[<>&"]/g, '')).join(' · '), packs: fl.packs, value: fl.value,
+    f, name: fl.name, booster: floorSetsLabel(f) + (FLOOR_RULES[f] ? ` · ${FLOOR_RULES[f].icon} ${FLOOR_RULES[f].name}: ${FLOOR_RULES[f].desc}` : ''), sets: setsOfFloor(f).map((i) => MSETS[i].name.replace(/[<>&"]/g, '')).join(' · '), packs: fl.packs, value: fl.value,
     open: f <= st.reached, here: f === FLOOR,
     left: f <= st.reached ? (f === FLOOR ? leftHere : floorLeft(st, f)) : fl.packs,
   })).concat([{ grass: !st.won && st.reached === LAST_FLOOR && storeLeft(st) === 0, won: st.won, lead: leadNow ? floorLabel(st.reached + 1) : '' }]);
@@ -3103,6 +3460,8 @@ applyRemoved();
 syncScrapped();
 rebuildViews();
 evictFromShelfZone();
+fillQuests(questCtx());
+playUi.setMad(st.play.mad > 0);
 quiet = true;
 ensureStations();
 syncAgents();
@@ -3141,6 +3500,7 @@ window.addEventListener('beforeunload', () => { if (!resetting) saveNow(); });
 // Regelmäßig speichern, aber in einer ruhigen Lücke zwischen zwei Bildern (Speichern kostet im Spätspiel einige Millisekunden)
 setInterval(() => { if (!resetting) doSave(); }, 8000);
 if (FLOOR > 0 || st.reached > 0) ui.toast(`${FLOORS[FLOOR].name}: ${floorSetsLabel(FLOOR)} · ${fmtInt(leftHere)} Packs`, 'good');
+if (FLOOR_RULES[FLOOR]) setTimeout(() => ui.toast(`${FLOOR_RULES[FLOOR].icon} ${FLOOR_RULES[FLOOR].name}: ${FLOOR_RULES[FLOOR].desc}`, 'good', 6000), 2600);
 shiftNewsBanner();
 if (st.shiftPending) setTimeout(() => { shiftUi.openPage('perks'); toggleShift(true); }, 300); // Schichtende war begonnen, aber noch keine neue Schicht
 
@@ -3186,6 +3546,8 @@ function frame(now) {
   last = now;
   const moving = started ? movePlayer(dt) : (camera.position.set(player.pos.x, 1.6, player.pos.z), camera.rotation.set(player.pitch, player.yaw + Math.sin(now / 4000) * 0.25, 0, 'YXZ'), false);
   simulate(dt);
+  playTick(dt);
+  events.update(dt, !started || menuOpen);
   if (started && !shiftOpen) autoBuyTick(dt);
   if (started) audio.setListener(player.pos.x, player.pos.z, player.yaw);
   particles.update(dt);
@@ -3204,11 +3566,11 @@ function frame(now) {
       document.getElementById('crosshair').classList.toggle('on', !!t);
       // Gedrückt halten (oder Autoklick-Handschuh): wiederholt greifen, aufreißen, graden
       const holding = (mouseDown && (locked || dragMode || TOUCH)) || S.autoHold;
-      const repeatable = !!t && ['shelf', 'grading'].includes(t.kind);
+      const repeatable = !!t && ['shelf', 'grading', 'boss'].includes(t.kind);
       if (holding && t && t.kind === 'shelf' && S.vacuum) vacuumTick(dt, t);
       else if (holding && repeatable) {
         holdTimer -= dt;
-        if (holdTimer <= 0) { holdTimer = t.kind === 'shelf' ? S.grabInterval : S.holdInterval; interact(true); }
+        if (holdTimer <= 0) { holdTimer = t.kind === 'shelf' ? S.grabInterval : t.kind === 'boss' ? 0.14 : S.holdInterval; interact(true); }
       }
       // R gedrückt halten: wiederholt aufreißen (wie früher gedrückter Klick)
       if (keys.has('KeyR') && st.hands.kind === 'packs') {
@@ -3224,8 +3586,8 @@ function frame(now) {
   ray.far = S.reach;
   // HUD-Texte 10-mal pro Sekunde reichen (Geld ändert sich sonst jedes Bild und zwingt den Browser zum Neusetzen)
   hudTimer -= dt;
-  if (hudTimer <= 0) { hudTimer = 0.1; ui.updateHud(st, S, { bag: bagUsed(), left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null }); }
-  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (achOpen) achUi.render(st); else if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
+  if (hudTimer <= 0) { hudTimer = 0.1; ui.updateHud(st, S, { bag: bagUsed(), left: leftHere, floor: FLOOR, done: 1 - leftHere / FLOOR_PACKS, share: S.unlockShare, next: st.reached > FLOOR || st.reached === LAST_FLOOR ? null : nextName(), build: build.active ? build.hud() : null }); playHud(); }
+  if (menuOpen) { menuTimer -= dt; if (menuTimer <= 0) { menuTimer = 0.25; if (achOpen) achUi.render(st); else if (jokerOpen) renderJoker(); else if (shiftOpen) shiftUi.render(st); else ui.renderMenu(st); } }
   shiftHintTick(dt);
   milesTick(dt);
   achTick(dt);
@@ -3248,5 +3610,5 @@ requestAnimationFrame(frame);
 
 // Für Tests in der Konsole
 /*#cheats*/
-window.__tcg = { byId, fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, startShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave: saveNow, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
+window.__tcg = { events, goMad, toggleJoker, playTick, playHud, get tracker() { return tracker(); }, byId, fullAutomation, fastForward, amb, audio, setBooster, sfx: ui.sfx, belts, endShift, startShift, toggleShift, get st() { return st; }, travel, unlockFloor, touchGrass, recompute, get packValue() { return packValue; }, get hiQuality() { return hiQuality; }, get gfxTier() { return gfxTier; }, get gfxAuto() { return gfxAuto; }, setGfx, scene, sun, get S() { return S; }, interact, look, player, toggleMenu, toggleCheat, simulate, build, agents, assign, nav, renderer, doSave: saveNow, ripInHand, toggleAlbum, finishOpen, buy, removeStation, removeDecor, scrapShelves, world, get colliders() { return colliders; } };
 /*#/cheats*/

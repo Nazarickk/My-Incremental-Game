@@ -9,7 +9,6 @@
 // Erfahrung (st.perm.xp) richtet sich nach allem, was du je am Schacht verdient hast (je Zehnerpotenz gleich viel),
 // abzüglich der Erfahrung, die du schon bekommen hast. Jeder Punkt gibt dauerhaft +2 % Kartenwert und
 // Tempo beim Aufreißen (Helfer nur über „Routine“), auch wenn du ihn für Dauerhafte Upgrades ausgibst (st.perm.spent).
-import { FLOORS } from './floors.js';
 
 /** Bonus je Erfahrungspunkt auf Kartenwert und Tempo. */
 export const XP_BONUS = 0.02;
@@ -20,25 +19,47 @@ export const XP_PER_DECADE = 10;
 /** Kennerblick und Routine je Stufe (stärker seit 19.12., weil das Schichtende jetzt auch die Stockwerke zurücksetzt). */
 const KB = 1.08, RT = 1.10;
 
-const n0 = (v) => new Intl.NumberFormat('de-DE').format(Math.round(v));
 const x = (v, d = 2) => `×${v.toFixed(d).replace('.', ',')}`;
 const pct = (v) => `${Math.round(v * 100)} %`;
 
+/** Stand der Liste PERKS: ältere Spielstände werden einmal angepasst (refundOldPerks). */
+const PERK_VERSION = 2;
 // xp = Erfahrung insgesamt, got = davon aus verdientem Geld, spent = ausgegeben
-export const newPerm = () => ({ xp: 0, got: 0, spent: 0, shifts: 0, levels: {} });
+export const newPerm = () => ({ xp: 0, got: 0, spent: 0, shifts: 0, levels: {}, v: PERK_VERSION });
 
 export function ensurePerm(st) {
-  st.perm = Object.assign(newPerm(), st.perm || {});
+  const old = !!st.perm && st.perm.v !== PERK_VERSION;
+  st.perm = Object.assign(newPerm(), st.perm || {}, { v: PERK_VERSION });
   st.perm.levels = st.perm.levels || {};
+  if (old) refundOldPerks(st.perm);
   return st.perm;
 }
 
-/** Startgeld je Stufe „Trinkgeld vom Chef“, passend zur Etage, auf der die Schicht beginnt (seit 19.12. immer das Erdgeschoss). */
-const startMoney = (lvl, reached) => (lvl ? 300 * 6 ** (lvl - 1) * FLOORS[Math.min(reached, FLOORS.length - 1)].value : 0);
-const TOOL_LIST = ['Staubsauger', 'mechanische Hand', 'Automatik-Hand'];
+/**
+ * Aufräumen vom 22.12.: abgeschaffte Upgrades aus alten Spielständen entfernen. Was dafür (und für inzwischen billigere)
+ * bezahlt wurde, ist wieder frei; perm.refund = Betrag für die Meldung in main.js.
+ */
+function refundOldPerks(perm) {
+  let worth = 0;
+  for (const [id, lvl] of Object.entries(perm.levels)) {
+    const p = perkById[id];
+    if (!p) { delete perm.levels[id]; continue; }
+    for (let l = 0; l < lvl; l++) worth += perkCost(p, l);
+  }
+  const back = Math.max(0, perm.spent - worth);
+  perm.spent -= back;
+  if (back) perm.refund = back;
+}
+
+/** Werkzeuge, die mit „Gutes Gedächtnis“ ab Stufe 1 bleiben. */
+const TOOLS = ['sauger', 'arm', 'automatik'];
+/** Anteil der Upgrade-Stufen, den „Gutes Gedächtnis“ je Stufe behält. */
+const KEEP = 0.15;
 
 /**
  * Dauerhafte Upgrades. Kosten in Erfahrung: base × factor^Stufe.
+ * Aufgeräumt am 22.12. (Marius: zu viele unnötige): Trinkgeld, Werkzeugkiste, Stammpersonal und Glückspilz sind weg.
+ * In der Balance-Simulation machte keins davon den Durchlauf schneller.
  * desc(p) beschreibt die aktuelle Wirkung, next(p) die nächste Stufe; p = perkStats(...).
  */
 export const PERKS = [
@@ -46,23 +67,12 @@ export const PERKS = [
     desc: (p) => `Alle Karten ${x(p.value)} wert`, next: (p) => `→ ${x(p.value * KB)}` },
   { id: 'routine', name: 'Routine', icon: '⚡', base: 2, factor: 1.6, max: 25,
     desc: (p) => `Aufreißen, Greifen, Graden und Helfer ${x(p.speed)} schneller`, next: (p) => `→ ${x(p.speed * RT)}` },
-  { id: 'trinkgeld', name: 'Trinkgeld vom Chef', icon: '💵', base: 3, factor: 2.2, max: 8,
-    desc: (p) => (p.money ? `Jede Schicht startet mit ${n0(p.money)} $` : 'Jede Schicht startet mit etwas Geld'),
-    next: (p) => `→ ${n0(p.moneyNext)} $` },
-  { id: 'werkzeugkiste', name: 'Eigene Werkzeugkiste', icon: '🧰', base: 5, factor: 3, max: 3,
-    desc: (p) => (p.tools ? `Du behältst: ${TOOL_LIST.slice(0, p.tools).join(', ')}` : 'Werkzeuge bleiben über das Schichtende erhalten'),
-    next: (p) => `→ + ${TOOL_LIST[p.tools] || ''}` },
-  { id: 'stammpersonal', name: 'Stammpersonal', icon: '👥', base: 4, factor: 2.5, max: 4,
-    desc: (p) => (p.staff ? `Grading-Tisch und je ${p.staff} Regal-Roboter und NPC-Öffner von Anfang an` : 'Helfer sind gleich zu Schichtbeginn da'),
-    next: (p) => `→ je ${p.staff + 1}` },
-  { id: 'gedaechtnis', name: 'Gutes Gedächtnis', icon: '🧠', base: 10, factor: 3, max: 5,
-    desc: (p) => (p.keep ? `${pct(p.keep)} der Upgrade-Stufen bleiben beim Schichtende` : 'Ein Teil der Upgrade-Stufen bleibt beim Schichtende'),
-    next: (p) => `→ ${pct(p.keep + 0.1)}` },
-  { id: 'glueckspilz', name: 'Glückspilz', icon: '🍀', base: 4, factor: 1.8, max: 10,
-    desc: (p) => `Mythic-Chance ${x(p.mythic)}, Special Art ${x(p.special)}`, next: (p) => `→ ${x(p.mythic + 0.05)}, ${x(p.special + 0.1)}` },
-  { id: 'uebergabe', name: 'Schichtübergabe', icon: '🤝', base: 25, factor: 1, max: 1,
+  { id: 'uebergabe', name: 'Schichtübergabe', icon: '🤝', base: 15, factor: 1, max: 1,
     desc: (p) => (p.handover ? 'Alle Stationen (Tische, Grading, Sammler), Förderbänder, Helfer, Roboter und Saugroboter samt Upgrades bleiben beim Schichtende' : 'Die Automatisierung (Tische, Grading, Sammler, Förderbänder, Helfer, Roboter, Saugroboter) bleibt beim Schichtende erhalten'),
     next: () => '' },
+  { id: 'gedaechtnis', name: 'Gutes Gedächtnis', icon: '🧠', base: 8, factor: 2, max: 5,
+    desc: (p) => (p.keep ? `Deine Werkzeuge und ${pct(p.keep)} der übrigen Upgrade-Stufen bleiben beim Schichtende` : 'Staubsauger, mechanische Hand, Automatik-Hand und ein Teil der Upgrade-Stufen bleiben beim Schichtende'),
+    next: (p) => `→ ${pct(p.keep + KEEP)}` },
   { id: 'auffassung', name: 'Schnelle Auffassung', icon: '📈', base: 5, factor: 2, max: 10,
     desc: (p) => `${x(p.xpMult, 1)} Erfahrung beim Schichtende`, next: (p) => `→ ${x(p.xpMult + 0.2, 1)}` },
 ];
@@ -71,7 +81,7 @@ export const perkById = Object.fromEntries(PERKS.map((p) => [p.id, p]));
 export const perkCost = (p, lvl) => Math.ceil(p.base * p.factor ** lvl);
 
 /** Wirkung der Dauerhaften Upgrades und der Erfahrung. */
-export function perkStats(perm, reached = 0) {
+export function perkStats(perm) {
   const L = (id) => (perm && perm.levels[id]) || 0;
   const xp = (perm && perm.xp) || 0;
   return {
@@ -79,14 +89,8 @@ export function perkStats(perm, reached = 0) {
     xpBoost: 1 + XP_BONUS * xp,
     value: KB ** L('kennerblick'),
     speed: RT ** L('routine'),
-    money: startMoney(L('trinkgeld'), reached),
-    moneyNext: startMoney(L('trinkgeld') + 1, reached),
-    tools: L('werkzeugkiste'),
-    staff: L('stammpersonal'),
-    keep: 0.1 * L('gedaechtnis'),
+    keep: KEEP * L('gedaechtnis'),
     handover: L('uebergabe') > 0,
-    mythic: 1 + 0.05 * L('glueckspilz'),
-    special: 1 + 0.1 * L('glueckspilz'),
     xpMult: 1 + 0.2 * L('auffassung'),
   };
 }
@@ -105,8 +109,6 @@ export function applyPerks(s, perm) {
   s.holdInterval = hold;
   s.gradePerClick *= p.speed;
   s.npcSpeed *= p.speed; // Helfer profitieren nur von „Routine“, nicht von der Erfahrung selbst
-  s.mythic = Math.min(0.3, s.mythic * p.mythic);
-  s.special *= p.special;
   s.perk = p;
   return s;
 }
@@ -135,25 +137,18 @@ export function buyPerk(perm, id) {
 }
 
 /**
- * Upgrade-Stufen und Startgeld für die neue Schicht.
- * `old` = gekaufte Stufen der alten Schicht. Gutes Gedächtnis behält einen Teil, Werkzeugkiste die Werkzeuge,
- * Stammpersonal die ersten Helfer, Schichtübergabe alle Stufen, für die `isAuto(id)` gilt.
- * `capOf(id, lvl)` begrenzt auf die Etagen-Grenze.
+ * Upgrade-Stufen für die neue Schicht. `old` = gekaufte Stufen der alten Schicht.
+ * Gutes Gedächtnis behält die Werkzeuge und einen Teil der Stufen, Schichtübergabe alle Stufen, für die `isAuto(id)` gilt.
  */
-export function startLevels(old, perm, reached, capOf, isAuto = () => false) {
-  const p = perkStats(perm, reached);
+export function startLevels(old, perm, isAuto = () => false) {
+  const p = perkStats(perm);
   const levels = {};
   if (p.handover) for (const [id, lvl] of Object.entries(old)) if (isAuto(id) && lvl > 0) levels[id] = lvl;
   if (p.keep) for (const [id, lvl] of Object.entries(old)) {
     if (id.startsWith('m_')) continue; // Einrichtung: Stationen werden ja abgebaut
-    const k = Math.floor(lvl * p.keep);
+    const k = TOOLS.includes(id) ? lvl : Math.floor(lvl * p.keep);
     if (k > (levels[id] || 0)) levels[id] = k;
   }
-  const atLeast = (id, n) => { levels[id] = capOf(id, Math.max(levels[id] || 0, n)); };
-  if (p.tools >= 1) atLeast('sauger', 1);
-  if (p.tools >= 2) atLeast('arm', 1);
-  if (p.tools >= 3) atLeast('automatik', 1);
-  if (p.staff) { atLeast('gradingtisch', 1); atLeast('roboter', p.staff); atLeast('oeffner', p.staff); }
   for (const id of Object.keys(levels)) if (!levels[id]) delete levels[id];
-  return { levels, money: p.money };
+  return levels;
 }

@@ -113,7 +113,7 @@ Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt k
 Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Seit 19.12.2026 (Marius) ist das ein halber Werksreset: Geld, Upgrades und die Stockwerke werden zurückgesetzt, man startet wieder im Erdgeschoss und alle Regale sind wieder voll. So lassen sich auch alte Sammlungen weiter füllen. Das Ziel „Gras anfassen“ schafft man also in einer einzigen Schicht; die Erfahrung macht jede neue Schicht schneller. Eingebaut in `src/shift.js` (Logik) und `src/shiftui.js` (Menü), geöffnet mit **P** oder im Upgrade-Menü über „🌙 Schichtende“.
 
 - **Kleines Extra-Menü** mit zwei Punkten: „Schicht beenden“ und „Dauerhafte Upgrades“.
-- **Zwei Schritte** (Marius 19.12.): „Schicht beenden“ schreibt die Erfahrung gut und zeigt sofort die Dauerhaften Upgrades. Erst „🌅 Neue Schicht beginnen“ setzt zurück, so wirken frisch gekaufte Upgrades (Startgeld, Werkzeugkiste, Stammpersonal, Schichtübergabe) schon in der neuen Schicht. Dazwischen lässt sich das Menü nicht schließen; der Zustand steht als `st.shiftPending` im Spielstand und übersteht Neuladen.
+- **Zwei Schritte** (Marius 19.12.): „Schicht beenden“ schreibt die Erfahrung gut und zeigt sofort die Dauerhaften Upgrades. Erst „🌅 Neue Schicht beginnen“ setzt zurück, so wirken frisch gekaufte Upgrades (Schichtübergabe, Gutes Gedächtnis) schon in der neuen Schicht. Dazwischen lässt sich das Menü nicht schließen; der Zustand steht als `st.shiftPending` im Spielstand und übersteht Neuladen.
 - **Belohnung:** Erfahrung insgesamt = 10 Punkte je Zehnerpotenz des insgesamt verdienten Geldes ab 100.000 $ (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70), abzüglich der Erfahrung, die man schon bekommen hat. (Bis Dezember 2026 war es die Wurzel-Formel, die viel zu große Boni brachte.)
 - **Erfahrung** gibt je Punkt dauerhaft +2 % auf Kartenwert und Tempo (Aufreißen, mechanische Hand; Helfer nur über „Routine“), auch nachdem man sie ausgegeben hat.
 - **Zurückgesetzt beim Schichtende:** alle Stockwerke (zurück ins Erdgeschoss, alle Regale wieder voll, verschrottete Regale stehen wieder, höhere Etagen wieder gesperrt), Geld, gekaufte Upgrades und Einrichtung, Stationen, Förderbänder, Helfer, Karten in Hand, Tasche und an Stationen. Das Spiel lädt dafür einmal neu (wie beim Etagenwechsel).
@@ -125,15 +125,13 @@ Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am n�
 | --- | --- | --- |
 | Kennerblick | Kartenwert ×1,08 | 25 |
 | Routine | Aufreißen, Greifen, Graden, Helfer ×1,10 schneller | 25 |
-| Trinkgeld vom Chef | Startgeld 300 $ ×6 je Stufe, im Erdgeschoss | 8 |
-| Eigene Werkzeugkiste | behält Staubsauger, dann mechanische Hand, dann Automatik-Hand | 3 |
-| Stammpersonal | Grading-Tisch und je 1 Regal-Roboter und NPC-Öffner mehr von Anfang an | 4 |
-| Gutes Gedächtnis | 10 % der Upgrade-Stufen bleiben (ohne Einrichtung) | 5 |
-| Glückspilz | Mythic-Chance +5 %, Special Art +10 % | 10 |
-| Schichtübergabe (25 Erfahrung) | Automatisierung bleibt stehen: Stationen, Förderbänder, Helfer und ihre Upgrades | 1 |
+| Gutes Gedächtnis (ab 8 Erfahrung) | Staubsauger, mechanische Hand und Automatik-Hand bleiben, dazu 15 % der Upgrade-Stufen (ohne Einrichtung) | 5 |
+| Schichtübergabe (15 Erfahrung) | Automatisierung bleibt stehen: Stationen, Förderbänder, Helfer und ihre Upgrades | 1 |
 | Schnelle Auffassung | +20 % Erfahrung | 10 |
 
 Balance (Simulation `scripts/balance-sim.mjs`, 19.12.2026): Mit dem Zurücksetzen der Stockwerke dauerte ein Lauf mit Schichtenden etwa eine Stunde länger. Darum Erfahrung +2 % statt +1 % je Punkt, Kennerblick ×1,08 statt ×1,04, Routine ×1,10 statt ×1,07. Ergebnis: mit Schichtenden 3:57 h (bestes Preis-Leistungs-Verhältnis) bzw. 4:45 h (Auto-Kauf), vorher 4:00 h bzw. 5:03 h; ohne Schichtende unverändert 5:12 h bzw. 6:21 h. Sinnvoll ist ein Schichtende, wenn es mindestens so viel Erfahrung bringt wie man schon hat, und nicht mehr, sobald der Dachboden offen ist.
+
+Aufgeräumt am 22.12.2026 (Marius: zu viele unnötige Dauerhafte Upgrades): Trinkgeld vom Chef, Eigene Werkzeugkiste, Stammpersonal und Glückspilz sind weg. In der Simulation dauerte ein Lauf ohne sie nicht länger (3:46 h statt 3:57 h), die Erfahrung war in den übrigen besser angelegt. Die Werkzeuge stecken jetzt in „Gutes Gedächtnis“, die Helfer in „Schichtübergabe“ (15 statt 25 Erfahrung, also schon nach der ersten Schicht). Alte Spielstände bekommen die ausgegebene Erfahrung einmalig zurück (`refundOldPerks` in `src/shift.js`).
 
 Ein Hinweis erscheint einmal pro Schicht, sobald das Schichtende mindestens so viel neue Erfahrung bringt wie man schon hat (mindestens 10). Dev-Cheats: „+25 Erfahrung“, „+1.000 Erfahrung“, „Dauerhafte Upgrades zurücksetzen“, „Schichtende-Menü öffnen“.
 

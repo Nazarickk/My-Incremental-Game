@@ -2,7 +2,8 @@
 // Abgrenzung zu den Meilensteinen (eigener Reiter im Upgrade-Menü): Meilensteine sind große Mengenziele
 // und schalten Upgrades frei. Erfolge sind besondere Momente und Kunststücke und bringen eine kleine Geldbelohnung
 // (Stufe t 1–3, siehe REWARD), die mit dem bisher Verdienten mitwächst.
-// Der letzte Erfolg ist „Gras anfassen“: das kostenlose Abschluss-Upgrade, wenn der ganze Laden leer ist.
+// Der letzte Erfolg ist der Meta-Erfolg „Alles erreicht“: alle anderen Erfolge geschafft (Marius 23.12., vorher „Gras anfassen“;
+// das kostenlose Abschluss-Upgrade „Gras anfassen“ selbst gibt es weiter, es beendet das Spiel).
 //
 // Spielstand: st.ach = { got: { ID → Zeitpunkt }, c: { Zähler für Ereignisse }, r: { ID → ausgezahlte Belohnung } }.
 // Erfolge bleiben beim Schichtende; nur „Spielstand zurücksetzen“ löscht sie.
@@ -10,6 +11,8 @@ import { CARDS, MSETS } from './cards.js';
 import { setProgress, setAlbumProgress } from './inventory.js';
 import { FLOORS } from './floors.js';
 import { PERKS } from './shift.js';
+import { UPGRADES } from './upgrades.js';
+import { FURNITURE } from './state.js';
 import { legalDecks, idOf } from './decks.js';
 
 const crewSize = (st) => Object.values(st.crew || {}).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
@@ -23,6 +26,13 @@ function floorSetsDone(st) {
   return false;
 }
 const albumSlots = () => CARDS.reduce((a, c) => a + (c.r === 'R' || c.r === 'M' ? 2 : 1), 0);
+const levelOf = (st, id) => (st.levels && st.levels[id]) || 0;
+/** Alles, was man im Upgrade-Menü kaufen kann. „Gekauft“ heißt mindestens eine Stufe: alle Stufen zusammen kosten rund
+ *  10^27 $, ein ganzer Durchlauf bringt etwa 10^17 $. */
+const BUYABLE = [...UPGRADES, ...FURNITURE];
+const KEYS = UPGRADES.filter((u) => u.key);
+const owned = (list) => (st) => list.filter((u) => levelOf(st, u.id) > 0).length;
+const perkMaxed = (st, p) => ((st.perm && st.perm.levels[p.id]) || 0) >= p.max;
 const cnt = (k) => (st) => (st.ach && st.ach.c[k]) || 0;
 
 /**
@@ -59,17 +69,23 @@ export const ACHIEVEMENTS = [
   { id: 'cash1k', g: 'money', icon: '💵', name: 'Taschengeld', desc: '1.000 $ auf einmal auf dem Konto', goal: 1e3, of: (st) => st.money, money: true },
   { id: 'cash1m', g: 'money', t: 2, icon: '💎', name: 'Millionär', desc: '1 Million $ auf einmal auf dem Konto', goal: 1e6, of: (st) => st.money, money: true },
   { id: 'cash1b', g: 'money', t: 3, icon: '🏦', name: 'Milliardär', desc: '1 Milliarde $ auf einmal auf dem Konto', goal: 1e9, of: (st) => st.money, money: true },
+  { id: 'cash1t', g: 'money', t: 3, icon: '🛸', name: 'Billionär', desc: '1 Billion $ auf einmal auf dem Konto', goal: 1e12, of: (st) => st.money, money: true },
   { id: 'throw', g: 'money', icon: '🗑️', name: 'Volle Ladung', desc: 'Mit einem einzigen Wurf 10.000 $ in den Schacht geworfen', goal: 1e4, of: cnt('throw'), money: true },
+  { id: 'throw1b', g: 'money', t: 2, icon: '🌠', name: 'Goldregen', desc: 'Mit einem einzigen Wurf 1 Milliarde $ in den Schacht geworfen', goal: 1e9, of: cnt('throw'), money: true },
   // Graden
   { id: 'psa10', g: 'grade', icon: '🔟', name: 'Makellos', desc: 'Selbst eine PSA 10 gegradet', goal: 1, of: cnt('psa10') },
   { id: 'psa100', g: 'grade', t: 2, icon: '🏅', name: 'Perfektionist', desc: '100-mal selbst eine PSA 10 gegradet', goal: 100, of: cnt('psa10') },
   // Laden und Helfer
   { id: 'crew1', g: 'shop', icon: '🤝', name: 'Erste Hilfe', desc: 'Den ersten Helfer eingestellt', goal: 1, of: crewSize },
   { id: 'crew25', g: 'shop', t: 2, icon: '👥', name: 'Kleiner Betrieb', desc: '25 Helfer gleichzeitig', goal: 25, of: crewSize },
+  { id: 'crew50', g: 'shop', t: 3, icon: '🏟️', name: 'Volle Belegschaft', desc: '50 Helfer gleichzeitig', goal: 50, of: crewSize },
   { id: 'belt1', g: 'shop', icon: '➡️', name: 'Am laufenden Band', desc: 'Das erste Förderband gelegt', goal: 1, of: (st) => (st.belts || []).length },
   { id: 'belt20', g: 'shop', t: 2, icon: '🏭', name: 'Logistik-Genie', desc: '20 Förderbänder gleichzeitig', goal: 20, of: (st) => (st.belts || []).length },
+  { id: 'hyper', g: 'shop', t: 3, icon: '🚄', name: 'Lichtgeschwindigkeit', desc: 'Förderbänder bis zum Hyper-Band ausgebaut', goal: 4, of: (st) => levelOf(st, 'bandstufe') },
   { id: 'tools', g: 'shop', icon: '🧰', name: 'Werkzeugkasten', desc: 'Staubsauger und mechanische Hand gleichzeitig besessen', goal: 1, of: cnt('tools') },
   { id: 'scrap', g: 'shop', icon: '🔧', name: 'Platz da!', desc: 'Ein leeres Regal verschrottet', goal: 1, of: (st) => Object.values(st.scrapped || {}).reduce((a, l) => a + (l ? l.length : 0), 0) },
+  { id: 'keys', g: 'shop', t: 2, icon: '🗝️', name: 'Alle Gamechanger', desc: 'Jeden Gamechanger gleichzeitig besessen', goal: KEYS.length, of: owned(KEYS) },
+  { id: 'allup', g: 'shop', t: 3, icon: '🛒', name: 'Einmal alles, bitte', desc: 'Alle Upgrades gekauft: jedes aus dem Upgrade-Menü samt Einrichtung in einer Schicht mindestens einmal', goal: BUYABLE.length, of: owned(BUYABLE) },
   // Etagen (je eine pro neuer Etage)
   ...FLOORS.slice(1).map((fl, i) => ({
     id: `floor${i + 1}`, g: 'floor', icon: ['🪜', '🛗', '🏙️', '🕸️'][i] || '🏢', name: ['Treppe rauf', 'Höher hinaus', 'Fast ganz oben', 'Unterm Dach'][i] || fl.name,
@@ -93,16 +109,22 @@ export const ACHIEVEMENTS = [
   // Schichtende
   { id: 'shift1', g: 'shift', icon: '🌙', name: 'Feierabend', desc: 'Die erste Schicht beendet', goal: 1, of: (st) => (st.perm && st.perm.shifts) || 0 },
   { id: 'shift10', g: 'shift', t: 2, icon: '🦉', name: 'Alter Hase', desc: '10 Schichten beendet', goal: 10, of: (st) => (st.perm && st.perm.shifts) || 0 },
-  { id: 'perkmax', g: 'shift', t: 2, icon: '⭐', name: 'Meister seines Fachs', desc: 'Ein Dauerhaftes Upgrade auf die höchste Stufe gebracht', goal: 1, of: (st) => (PERKS.some((p) => ((st.perm && st.perm.levels[p.id]) || 0) >= p.max) ? 1 : 0) },
+  { id: 'perkmax', g: 'shift', t: 2, icon: '⭐', name: 'Meister seines Fachs', desc: 'Ein Dauerhaftes Upgrade mit mehreren Stufen auf die höchste Stufe gebracht', goal: 1, of: (st) => (PERKS.some((p) => p.max > 1 && perkMaxed(st, p)) ? 1 : 0) },
+  { id: 'xp100', g: 'shift', t: 2, icon: '🎓', name: 'Berufserfahrung', desc: '100 Erfahrung gesammelt', goal: 100, of: (st) => (st.perm && st.perm.xp) || 0 },
+  { id: 'comeback', g: 'shift', t: 2, icon: '🔁', name: 'Wieder ganz oben', desc: 'Nach einem Schichtende erneut bis zum Dachboden gekommen', goal: 1, of: cnt('atticAgain') },
+  { id: 'perksall', g: 'shift', t: 3, icon: '🌟', name: 'Ausgelernt', desc: 'Alle Dauerhaften Upgrades auf der höchsten Stufe', goal: PERKS.length, of: (st) => PERKS.filter((p) => perkMaxed(st, p)).length },
   // Geheim
   { id: 'night', g: 'secret', t: 2, secret: true, icon: '🌃', name: 'Nachtschicht', desc: 'Zwischen Mitternacht und 4 Uhr Packs geöffnet', goal: 1, of: cnt('night') },
   { id: 'broke', g: 'secret', t: 2, secret: true, icon: '🪙', name: 'Pleite, aber glücklich', desc: 'Mit weniger als 1 $ auf dem Konto eine Mythic oder Special Art gezogen', goal: 1, of: cnt('broke') },
+  { id: 'cat', g: 'secret', secret: true, icon: '🐈', name: 'Katzenfreund', desc: 'Arti 25-mal gestreichelt', goal: 25, of: cnt('cat') },
   // Abschluss
-  { id: 'grass', g: 'end', final: true, icon: '🌱', name: 'Gras anfassen', desc: 'Den Laden komplett geleert, das letzte, kostenlose Upgrade gekauft und entlassen worden. Spiel gewonnen!', goal: 1, of: (st) => (st.won ? 1 : 0) },
+  // wird als Letzter geprüft; einmal erreicht bleibt er, auch wenn später neue Erfolge dazukommen
+  { id: 'meta', g: 'end', final: true, icon: '👑', name: 'Alles erreicht', desc: 'Alle anderen Erfolge geschafft', get goal() { return OTHERS.length; }, of: (st) => OTHERS.filter((a) => st.ach && st.ach.got[a.id]).length },
 ];
+const OTHERS = ACHIEVEMENTS.filter((a) => !a.final);
 /** Belohnung je Stufe: mindestens min $, sonst dieser Anteil vom bisher am Schacht Verdienten (st.stats.earned). */
 export const REWARD = { 1: { min: 100, share: 0.02 }, 2: { min: 1000, share: 0.05 }, 3: { min: 10000, share: 0.1 } };
-/** Geldbelohnung für einen Erfolg, jetzt. „Gras anfassen“ beendet das Spiel und bringt kein Geld. */
+/** Geldbelohnung für einen Erfolg, jetzt. Der Meta-Erfolg bringt kein Geld. */
 export function achReward(st, a) {
   if (a.final || a.noReward) return 0;
   const r = REWARD[a.t || 1];
@@ -115,6 +137,7 @@ export const achById = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
 export function ensureAch(st) {
   if (!st.ach || typeof st.ach !== 'object') st.ach = {};
   if (!st.ach.got || typeof st.ach.got !== 'object') st.ach.got = {};
+  delete st.ach.got.grass; // bis 22.12. der letzte Erfolg, ersetzt durch „Alles erreicht“
   if (!st.ach.c || typeof st.ach.c !== 'object') st.ach.c = {};
   if (!st.ach.r || typeof st.ach.r !== 'object') st.ach.r = {};
   return st.ach;

@@ -7,7 +7,7 @@
 // Mit „Schichtübergabe“ bleiben zusätzlich Stationen, Förderbänder, Helfer und ihre Upgrades.
 //
 // Erfahrung (st.perm.xp) richtet sich nach allem, was du je am Schacht verdient hast (je Zehnerpotenz gleich viel),
-// abzüglich der Erfahrung, die du schon bekommen hast. Jeder Punkt gibt dauerhaft +2 % Kartenwert und
+// abzüglich der Erfahrung, die du schon bekommen hast, plus FLOOR_XP je Etage, die du in dieser Schicht erreicht hast. Jeder Punkt gibt dauerhaft +2 % Kartenwert und
 // Tempo beim Aufreißen (Helfer nur über „Routine“), auch wenn du ihn für Dauerhafte Upgrades ausgibst (st.perm.spent).
 
 /** Bonus je Erfahrungspunkt auf Kartenwert und Tempo. */
@@ -16,14 +16,17 @@ export const XP_BONUS = 0.02;
 export const XP_DIV = 1e5;
 /** … und dann so viele Punkte je Zehnerpotenz (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70). */
 export const XP_PER_DECADE = 10;
-/** Kennerblick und Routine je Stufe (stärker seit 19.12., weil das Schichtende jetzt auch die Stockwerke zurücksetzt). */
-const KB = 1.08, RT = 1.10;
+/** Dazu je Etage über dem Erdgeschoss, die in dieser Schicht erreicht wurde, jedes Mal neu (Marius 23.12.: am Ende
+ *  brachte das Geld allein kaum noch Punkte, weil jeder weitere immer mehr verdientes Geld braucht). */
+export const FLOOR_XP = 5;
+/** Kennerblick und Routine je Stufe (23.12.: kleinere Schritte, dafür viel billiger; die Dauer eines Durchlaufs bleibt so gleich). */
+const KB = 1.06, RT = 1.07;
 
 const x = (v, d = 2) => `×${v.toFixed(d).replace('.', ',')}`;
 const pct = (v) => `${Math.round(v * 100)} %`;
 
 /** Stand der Liste PERKS: ältere Spielstände werden einmal angepasst (refundOldPerks). */
-const PERK_VERSION = 2;
+const PERK_VERSION = 3;
 // xp = Erfahrung insgesamt, got = davon aus verdientem Geld, spent = ausgegeben
 export const newPerm = () => ({ xp: 0, got: 0, spent: 0, shifts: 0, levels: {}, v: PERK_VERSION });
 
@@ -36,7 +39,7 @@ export function ensurePerm(st) {
 }
 
 /**
- * Aufräumen vom 22.12.: abgeschaffte Upgrades aus alten Spielständen entfernen. Was dafür (und für inzwischen billigere)
+ * Abgeschaffte Upgrades (22.12.) und Stufen über dem heutigen Maximum (23.12.) entfernen. Was dafür (und für inzwischen billigere)
  * bezahlt wurde, ist wieder frei; perm.refund = Betrag für die Meldung in main.js.
  */
 function refundOldPerks(perm) {
@@ -44,7 +47,8 @@ function refundOldPerks(perm) {
   for (const [id, lvl] of Object.entries(perm.levels)) {
     const p = perkById[id];
     if (!p) { delete perm.levels[id]; continue; }
-    for (let l = 0; l < lvl; l++) worth += perkCost(p, l);
+    perm.levels[id] = Math.min(lvl, p.max);
+    for (let l = 0; l < perm.levels[id]; l++) worth += perkCost(p, l);
   }
   const back = Math.max(0, perm.spent - worth);
   perm.spent -= back;
@@ -60,20 +64,22 @@ const KEEP = 0.15;
  * Dauerhafte Upgrades. Kosten in Erfahrung: base × factor^Stufe.
  * Aufgeräumt am 22.12. (Marius: zu viele unnötige): Trinkgeld, Werkzeugkiste, Stammpersonal und Glückspilz sind weg.
  * In der Balance-Simulation machte keins davon den Durchlauf schneller.
+ * Kosten und Höchststufen vom 23.12. (Marius: die meisten kaufte man nie): Alle zusammen kosten etwa so viel Erfahrung,
+ * wie ein kompletter Durchlauf mit „Schnelle Auffassung“ bringt. Vorher waren es über 800.000.
  * desc(p) beschreibt die aktuelle Wirkung, next(p) die nächste Stufe; p = perkStats(...).
  */
 export const PERKS = [
-  { id: 'kennerblick', name: 'Kennerblick', icon: '👁️', base: 2, factor: 1.6, max: 25,
+  { id: 'kennerblick', name: 'Kennerblick', icon: '👁️', base: 2, factor: 1.2, max: 10,
     desc: (p) => `Alle Karten ${x(p.value)} wert`, next: (p) => `→ ${x(p.value * KB)}` },
-  { id: 'routine', name: 'Routine', icon: '⚡', base: 2, factor: 1.6, max: 25,
+  { id: 'routine', name: 'Routine', icon: '⚡', base: 2, factor: 1.2, max: 10,
     desc: (p) => `Aufreißen, Greifen, Graden und Helfer ${x(p.speed)} schneller`, next: (p) => `→ ${x(p.speed * RT)}` },
   { id: 'uebergabe', name: 'Schichtübergabe', icon: '🤝', base: 15, factor: 1, max: 1,
     desc: (p) => (p.handover ? 'Alle Stationen (Tische, Grading, Sammler), Förderbänder, Helfer, Roboter und Saugroboter samt Upgrades bleiben beim Schichtende' : 'Die Automatisierung (Tische, Grading, Sammler, Förderbänder, Helfer, Roboter, Saugroboter) bleibt beim Schichtende erhalten'),
     next: () => '' },
-  { id: 'gedaechtnis', name: 'Gutes Gedächtnis', icon: '🧠', base: 8, factor: 2, max: 5,
+  { id: 'gedaechtnis', name: 'Gutes Gedächtnis', icon: '🧠', base: 6, factor: 1.35, max: 5,
     desc: (p) => (p.keep ? `Deine Werkzeuge und ${pct(p.keep)} der übrigen Upgrade-Stufen bleiben beim Schichtende` : 'Staubsauger, mechanische Hand, Automatik-Hand und ein Teil der Upgrade-Stufen bleiben beim Schichtende'),
     next: (p) => `→ ${pct(p.keep + KEEP)}` },
-  { id: 'auffassung', name: 'Schnelle Auffassung', icon: '📈', base: 5, factor: 2, max: 10,
+  { id: 'auffassung', name: 'Schnelle Auffassung', icon: '📈', base: 4, factor: 1.4, max: 5,
     desc: (p) => `${x(p.xpMult, 1)} Erfahrung beim Schichtende`, next: (p) => `→ ${x(p.xpMult + 0.2, 1)}` },
 ];
 export const perkById = Object.fromEntries(PERKS.map((p) => [p.id, p]));
@@ -115,8 +121,20 @@ export function applyPerks(s, perm) {
 
 /** Erfahrung insgesamt, die das bisher verdiente Geld wert ist. */
 export const xpWorth = (st) => Math.floor(XP_PER_DECADE * Math.log10(Math.max(1, st.stats.earned / XP_DIV)) * perkStats(st.perm).xpMult);
+/** Davon noch nicht gutgeschrieben: Erfahrung aus verdientem Geld bei einem Schichtende jetzt. */
+export const xpFromMoney = (st) => Math.max(0, xpWorth(st) - ((st.perm && st.perm.got) || 0));
+/** Erfahrung für die in dieser Schicht erreichten Etagen. */
+export const xpFromFloors = (st) => Math.round(FLOOR_XP * (st.reached || 0) * perkStats(st.perm).xpMult);
 /** Erfahrung, die ein Schichtende jetzt bringen würde. */
-export const xpGain = (st) => Math.max(0, xpWorth(st) - ((st.perm && st.perm.got) || 0));
+export const xpGain = (st) => xpFromMoney(st) + xpFromFloors(st);
+/** Erfahrung fürs Schichtende gutschreiben. Rückgabe: Punkte. */
+export function creditShift(st) {
+  const p = st.perm, money = xpFromMoney(st), gain = money + xpFromFloors(st);
+  p.xp += gain;
+  p.got = (p.got || 0) + money; // nur der Geld-Anteil wird später abgezogen
+  p.shifts = (p.shifts || 0) + 1;
+  return gain;
+}
 /** Geld (Lebenszeit), ab dem der nächste Erfahrungspunkt kommt. */
 export function nextXpAt(st) {
   const want = xpWorth(st) + 1;

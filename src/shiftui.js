@@ -1,5 +1,5 @@
 // Kleines Extra-Menü „Schichtende“ [P]: Schicht beenden und Dauerhafte Upgrades (Logik in shift.js).
-import { PERKS, perkCost, perkStats, xpGain, xpFree, nextXpAt, XP_BONUS } from './shift.js';
+import { PERKS, perkCost, perkStats, xpGain, xpFromFloors, xpFree, nextXpAt, XP_BONUS, FLOOR_XP } from './shift.js';
 import { fmtInt, fmtMoney } from './state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,6 +53,7 @@ function renderEnd(st, list, gain, armedNow) {
     <div class="up-desc">Wenn es zäh wird, beendest du deine Schicht und fängst morgen mit mehr Erfahrung neu an.
     Jeder Erfahrungspunkt macht <i>alle</i> Karten +${pctTxt(XP_BONUS)} wertvoller und dich beim Aufreißen +${pctTxt(XP_BONUS)} schneller (deine Helfer werden mit „Routine“ schneller),
     für immer, auch wenn du ihn für Dauerhafte Upgrades ausgibst.
+    Erfahrung gibt es für verdientes Geld und dazu +${FLOOR_XP} ⭐ je Etage, die du in dieser Schicht erreicht hast (jede Schicht wieder).
     Nach dem Klick gibst du die neue Erfahrung zuerst aus, erst dann beginnt die neue Schicht.</div>`;
   list.appendChild(info);
 
@@ -74,9 +75,9 @@ function renderEnd(st, list, gain, armedNow) {
   end.className = 'up key shift-end' + (gain > 0 ? ' can' : '');
   end.innerHTML = `<div class="badge">SCHICHT ${fmtInt((perm.shifts || 0) + 1)}</div>
     <div class="up-head"><b>🌙 Schicht beenden</b><small>${gain > 0 ? `+${fmtInt(gain)} Erfahrung` : 'noch keine Erfahrung'}</small></div>
-    <div class="up-desc">Insgesamt verdient: <b id="shift-earned"></b><br>
+    <div class="up-desc">Insgesamt verdient: <b id="shift-earned"></b>${xpFromFloors(st) ? ` · für Etagen: +${fmtInt(xpFromFloors(st))} ⭐` : ''}<br>
       <span id="shift-next"></span><br>
-      ${(st.reached || 0) >= 4 ? 'Tipp: Du bist schon auf dem Dachboden. Ein Schichtende schickt dich zurück ins Erdgeschoss, fertig machen geht meist schneller.'
+      ${(st.reached || 0) >= 4 && !st.won ? 'Tipp: Du bist schon auf dem Dachboden. Ein Schichtende schickt dich zurück ins Erdgeschoss, fertig machen geht meist schneller.'
         : gain > 0 && gain < Math.max(5, perm.got || 0) ? 'Tipp: Am meisten bringt ein Schichtende, wenn die neue Erfahrung mindestens so groß ist wie deine bisherige.' : ''}</div>
     <button ${gain > 0 ? '' : 'disabled'}>${gain <= 0 ? 'Erst mehr verdienen' : armedNow ? 'Wirklich? Nochmal klicken' : `Schicht beenden · +${fmtInt(gain)} ⭐`}</button>`;
   end.querySelector('button').onclick = () => {
@@ -95,7 +96,7 @@ function liveText(st) {
   const next = nextXpAt(st);
   const a = $('shift-earned'), b = $('shift-next');
   if (a) a.textContent = fmtMoney(st.stats.earned);
-  if (b) b.textContent = `Nächster Erfahrungspunkt bei ${fmtMoney(next)} (noch ${fmtMoney(Math.max(0, next - st.stats.earned))})`;
+  if (b) b.textContent = `Nächster Punkt aus Geld bei ${fmtMoney(next)} (noch ${fmtMoney(Math.max(0, next - st.stats.earned))})`;
 }
 
 /** Zwischen Schichtende und neuer Schicht: Erfahrung ist gutgeschrieben, jetzt ausgeben, dann neu anfangen. */

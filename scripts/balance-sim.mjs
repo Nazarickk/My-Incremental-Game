@@ -349,15 +349,15 @@ function buyLoop() {
 }
 
 // ---------- Schichtende ----------
-function xpWorth() { return SH.xpWorth({ stats: { earned: g.earned }, perm: g.perm }); }
+const shiftState = () => ({ stats: { earned: g.earned }, perm: g.perm, reached: g.reached });
 function maybePrestige() {
   if (PRESTIGE === 'none') return;
   // Seit die Stockwerke beim Schichtende zurückgesetzt werden: auf dem Dachboden macht man fertig statt neu anzufangen
   if (g.reached >= +(process.env.PSTOP || 4)) return;
-  const gain = xpWorth() - g.perm.got;
+  const gain = SH.xpGain(shiftState());
   const need = Math.max(+(process.env.PMIN || 20), g.perm.xp * +(process.env.PFAC || 1));
   if (gain < need) return;
-  g.perm.got += gain; g.perm.xp += gain; g.perm.shifts++;
+  SH.creditShift(shiftState());
   // Perks: zuerst das Wunsch-Upgrade (PRIO, z. B. uebergabe), sonst immer das billigste kaufen
   const prio = process.env.PRIO && SH.perkById[process.env.PRIO];
   if (prio && !(g.perm.levels[prio.id] >= prio.max) && SH.xpFree(g.perm) >= SH.perkCost(prio, g.perm.levels[prio.id] || 0)) SH.buyPerk(g.perm, prio.id);

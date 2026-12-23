@@ -122,6 +122,7 @@ const CSS = `
 #hype .combo { position: absolute; right: 22px; bottom: 56px; transform-origin: 100% 50%; font-size: 22px; font-weight: 900; color: #fff; -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 3px 0 var(--ink); opacity: 0; transition: opacity .2s; }
 #hype .combo.on { opacity: 1; }
 #hype .combo.bump { animation: hyBump .18s ease-out; }
+#hype .combo.bump2 { animation: hyBump2 .18s ease-out; }
 #hype .pity { position: absolute; right: 20px; bottom: 26px; width: 200px; height: 8px; border: 2px solid var(--ink); border-radius: 6px; background: rgba(255,255,255,.75); overflow: hidden; opacity: .9; }
 #hype .pity i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffcf40, #ff7a1a); transition: width .3s; }
 #hype .pity.hot i { background: linear-gradient(90deg, #ff7a1a, #ff2d55); animation: hyHot .5s ease-in-out infinite alternate; }
@@ -145,6 +146,7 @@ const CSS = `
 @keyframes hyJack { 50% { color: #fff; background: #ff7a1a; } }
 @keyframes hyRoll { from { transform: translateY(-60px) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes hyBump { 50% { transform: scale(1.3); } }
+@keyframes hyBump2 { 50% { transform: scale(1.3); } }
 @keyframes hyHot { to { filter: brightness(1.4); } }
 @keyframes hyFall { from { transform: translateY(0) rotate(0); } to { transform: translateY(110vh) rotate(var(--r)); } }
 `;
@@ -377,7 +379,9 @@ export function combo(n) {
   comboEl.textContent = `🔥 ${n}er-Serie`;
   comboEl.style.color = n >= 50 ? '#ff2d55' : n >= 20 ? '#ff7a1a' : n >= 10 ? '#ffcf40' : '#fff';
   comboEl.classList.add('on');
-  comboEl.classList.remove('bump'); void comboEl.offsetWidth; comboEl.classList.add('bump');
+  // Neu anstoßen durch Wechsel zwischen zwei gleichen Animationen. Kein offsetWidth: Das erzwang bei jedem Riss ein neues Seitenlayout
+  const b = comboEl.classList.contains('bump');
+  comboEl.classList.toggle('bump', !b); comboEl.classList.toggle('bump2', b);
   clearTimeout(comboTimer);
   comboTimer = setTimeout(() => comboEl.classList.remove('on'), 2600);
 }

@@ -61,7 +61,7 @@ Die Stockwerke sind die große Fortschrittsachse: fünf Etagen, jede eine größ
 | 3. Stock | 500 Mio. (1.204 Regale) | Vintage-Booster (alte Sets) | ×60 |
 | Dachboden | 5 Mrd. (1.470 Regale) | verstaubte Erstauflagen | ×250 |
 
-Insgesamt liegen gut 5,5 Milliarden Packs im Laden. Wenn alle fünf Etagen leer sind, ist das Spiel gewonnen: Im Upgrade-Menü erscheint ein letztes, kostenloses Upgrade „Gras anfassen“. Wer es kauft, bekommt das Abschluss-Achievement und wird aus dem Laden entlassen. Weitere Stockwerke (Keller, Lager im Hinterhof) können später als Erweiterung dazukommen.
+Insgesamt liegen gut 5,5 Milliarden Packs im Laden. Wenn alle fünf Etagen leer sind, ist das Spiel gewonnen: Im Upgrade-Menü erscheint ein letztes, kostenloses Upgrade „Gras anfassen“. Wer es kauft, hat das Spiel gewonnen und wird aus dem Laden entlassen. Weitere Stockwerke (Keller, Lager im Hinterhof) können später als Erweiterung dazukommen.
 
 Innerhalb eines Stockwerks wählt der Spieler, welchen Stapel er öffnet. Wertvollere Sorten bringen mehr Geld pro Pack, öffnen sich aber langsamer.
 
@@ -114,9 +114,10 @@ Aktives Klicken bleibt wertvoll: ein Combo-Zähler für schnelles Klicken gibt k
 
 Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am nächsten Tag mit mehr Erfahrung. Seit 19.12.2026 (Marius) ist das ein halber Werksreset: Geld, Upgrades und die Stockwerke werden zurückgesetzt, man startet wieder im Erdgeschoss und alle Regale sind wieder voll. So lassen sich auch alte Sammlungen weiter füllen. Das Ziel „Gras anfassen“ schafft man also in einer einzigen Schicht; die Erfahrung macht jede neue Schicht schneller. Eingebaut in `src/shift.js` (Logik) und `src/shiftui.js` (Menü), geöffnet mit **P** oder im Upgrade-Menü über „🌙 Schichtende“.
 
+- **Immer möglich** (Marius 23.12.): Eine Schicht lässt sich auch ohne neue Erfahrung beenden, damit man nie festsitzt. Für den Erfolg „Alter Hase“ zählen nur Schichten mit neuer Erfahrung.
 - **Kleines Extra-Menü** mit zwei Punkten: „Schicht beenden“ und „Dauerhafte Upgrades“.
 - **Zwei Schritte** (Marius 19.12.): „Schicht beenden“ schreibt die Erfahrung gut und zeigt sofort die Dauerhaften Upgrades. Erst „🌅 Neue Schicht beginnen“ setzt zurück, so wirken frisch gekaufte Upgrades (Schichtübergabe, Gutes Gedächtnis) schon in der neuen Schicht. Dazwischen lässt sich das Menü nicht schließen; der Zustand steht als `st.shiftPending` im Spielstand und übersteht Neuladen.
-- **Belohnung:** Erfahrung insgesamt = 10 Punkte je Zehnerpotenz des insgesamt verdienten Geldes ab 100.000 $ (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70), abzüglich der Erfahrung, die man schon bekommen hat. (Bis Dezember 2026 war es die Wurzel-Formel, die viel zu große Boni brachte.)
+- **Belohnung:** Erfahrung insgesamt = 10 Punkte je Zehnerpotenz des insgesamt verdienten Geldes ab 100.000 $ (1 Mio. $ = 10, 1 Mrd. $ = 40, 1 Bio. $ = 70), abzüglich der Erfahrung, die man schon bekommen hat. Dazu 5 Punkte je Etage über dem Erdgeschoss, die in dieser Schicht erreicht wurde (seit 23.12.2026, jede Schicht neu; „Schnelle Auffassung“ zählt auch hier), damit sich ein Schichtende auch dann noch lohnt, wenn das Geld allein kaum mehr Punkte bringt. (Bis Dezember 2026 war es die Wurzel-Formel, die viel zu große Boni brachte.)
 - **Erfahrung** gibt je Punkt dauerhaft +2 % auf Kartenwert und Tempo (Aufreißen, mechanische Hand; Helfer nur über „Routine“), auch nachdem man sie ausgegeben hat.
 - **Zurückgesetzt beim Schichtende:** alle Stockwerke (zurück ins Erdgeschoss, alle Regale wieder voll, verschrottete Regale stehen wieder, höhere Etagen wieder gesperrt), Geld, gekaufte Upgrades und Einrichtung, Stationen, Förderbänder, Helfer, Karten in Hand, Tasche und an Stationen. Das Spiel lädt dafür einmal neu (wie beim Etagenwechsel).
 - **Schichtübergabe** behält auch Regal-Roboter und Saugroboter (Saugroboter-Flotte).
@@ -125,15 +126,17 @@ Wenn das Wachstum langsamer wird, macht der Spieler Feierabend und beginnt am n�
 
 | Upgrade | Wirkung je Stufe | Stufen |
 | --- | --- | --- |
-| Kennerblick | Kartenwert ×1,08 | 25 |
-| Routine | Aufreißen, Greifen, Graden, Helfer ×1,10 schneller | 25 |
-| Gutes Gedächtnis (ab 8 Erfahrung) | Staubsauger, mechanische Hand und Automatik-Hand bleiben, dazu 15 % der Upgrade-Stufen (ohne Einrichtung) | 5 |
+| Kennerblick (ab 2 Erfahrung) | Kartenwert ×1,06 | 10 |
+| Routine (ab 2 Erfahrung) | Aufreißen, Greifen, Graden, Helfer ×1,07 schneller | 10 |
+| Gutes Gedächtnis (ab 6 Erfahrung) | Staubsauger, mechanische Hand und Automatik-Hand bleiben, dazu 15 % der Upgrade-Stufen (ohne Einrichtung) | 5 |
 | Schichtübergabe (15 Erfahrung) | Automatisierung bleibt stehen: Stationen, Förderbänder, Helfer und ihre Upgrades | 1 |
-| Schnelle Auffassung | +20 % Erfahrung | 10 |
+| Schnelle Auffassung (ab 4 Erfahrung) | +20 % Erfahrung | 5 |
 
 Balance (Simulation `scripts/balance-sim.mjs`, 19.12.2026): Mit dem Zurücksetzen der Stockwerke dauerte ein Lauf mit Schichtenden etwa eine Stunde länger. Darum Erfahrung +2 % statt +1 % je Punkt, Kennerblick ×1,08 statt ×1,04, Routine ×1,10 statt ×1,07. Ergebnis: mit Schichtenden 3:57 h (bestes Preis-Leistungs-Verhältnis) bzw. 4:45 h (Auto-Kauf), vorher 4:00 h bzw. 5:03 h; ohne Schichtende unverändert 5:12 h bzw. 6:21 h. Sinnvoll ist ein Schichtende, wenn es mindestens so viel Erfahrung bringt wie man schon hat, und nicht mehr, sobald der Dachboden offen ist.
 
 Aufgeräumt am 22.12.2026 (Marius: zu viele unnötige Dauerhafte Upgrades): Trinkgeld vom Chef, Eigene Werkzeugkiste, Stammpersonal und Glückspilz sind weg. In der Simulation dauerte ein Lauf ohne sie nicht länger (3:46 h statt 3:57 h), die Erfahrung war in den übrigen besser angelegt. Die Werkzeuge stecken jetzt in „Gutes Gedächtnis“, die Helfer in „Schichtübergabe“ (15 statt 25 Erfahrung, also schon nach der ersten Schicht). Alte Spielstände bekommen die ausgegebene Erfahrung einmalig zurück (`refundOldPerks` in `src/shift.js`).
+
+Bezahlbar gemacht am 23.12.2026 (Marius: die meisten Dauerhaften Upgrades kaufte man nie): Alle Stufen zusammen kosteten vorher über 800.000 Erfahrung, ein ganzer Durchlauf bringt aber nur etwa 125 (mit „Schnelle Auffassung“ das Doppelte). Jetzt kosten alle fünf Upgrades bis zur höchsten Stufe zusammen 233 Erfahrung und sind nach einem kompletten Durchlauf und ein bis zwei Schichtenden erreichbar. Kennerblick und Routine haben kleinere Schritte, damit ein Durchlauf gleich lang bleibt (Simulation: 3:02 h bestes Preis-Leistungs-Verhältnis, 3:51 h Auto-Kauf, vorher 3:02 h und 3:53 h). Alte Spielstände: Stufen über dem neuen Maximum und zu viel bezahlte Erfahrung kommen einmalig zurück.
 
 Ein Hinweis erscheint einmal pro Schicht, sobald das Schichtende mindestens so viel neue Erfahrung bringt wie man schon hat (mindestens 10). Dev-Cheats: „+25 Erfahrung“, „+1.000 Erfahrung“, „Dauerhafte Upgrades zurücksetzen“, „Schichtende-Menü öffnen“.
 
@@ -147,6 +150,6 @@ Ein Hinweis erscheint einmal pro Schicht, sobald das Schichtende mindestens so v
 
 ## Erfolge (Achievements)
 
-Menü **J** (auch als Knopf im Upgrade-Menü und im Abschluss-Bildschirm). Jeder Erfolg bringt eine kleine Geldbelohnung (Marius, 17.12.): Stufe 1 mindestens 100 $ oder 2 % vom bisher Verdienten, Stufe 2 mindestens 1.000 $ oder 5 %, Stufe 3 mindestens 10.000 $ oder 10 %. Das Geld zählt nicht als „verdient“ (keine Erfahrung, keine Meilensteine). Upgrades freischalten bleibt Sache der Meilensteine (große Mengenziele). Erfolge sind besondere Momente zum Sammeln: Highlights (Episch, Legendär, Jackpot), Serien, Götterpack, Glücksdruck, teure Einzelkarten, Kontostand, ein großer Wurf in den Schacht, PSA 10, Helfer, Förderbänder, Werkzeuge, Regale verschrotten, jede neue Etage, Album, Schichtende und zwei geheime Erfolge. Der letzte Erfolg ist **„Gras anfassen“**: das kostenlose Abschluss-Upgrade, wenn alle fünf Etagen leer sind.
+Menü **J** (auch als Knopf im Upgrade-Menü und im Abschluss-Bildschirm). Jeder Erfolg bringt eine kleine Geldbelohnung (Marius, 17.12.): Stufe 1 mindestens 100 $ oder 2 % vom bisher Verdienten, Stufe 2 mindestens 1.000 $ oder 5 %, Stufe 3 mindestens 10.000 $ oder 10 %. Das Geld zählt nicht als „verdient“ (keine Erfahrung, keine Meilensteine). Upgrades freischalten bleibt Sache der Meilensteine (große Mengenziele). Erfolge sind besondere Momente zum Sammeln: Highlights (Episch, Legendär, Jackpot), Serien, Götterpack, Glücksdruck, teure Einzelkarten, Kontostand, ein großer Wurf in den Schacht, PSA 10, Helfer, Förderbänder, Werkzeuge, Regale verschrotten, jede neue Etage, Album, Schichtende und zwei geheime Erfolge. Seit 23.12.2026 (Marius) auch: alle Upgrades mindestens einmal gekauft, alle Gamechanger (beides zählt über alle Schichten), alle Dauerhaften Upgrades auf der höchsten Stufe, 100 Erfahrung, zum zweiten Mal auf dem Dachboden, 50 Helfer, Hyper-Band, 1 Billion $ auf dem Konto, 1 Milliarde $ in einem Wurf und ein geheimer Erfolg. Der letzte Erfolg ist der Meta-Erfolg **„Alles erreicht“**: alle anderen Erfolge geschafft. Er ersetzt den Erfolg „Gras anfassen“; das kostenlose Abschluss-Upgrade mit diesem Namen gibt es weiter, es beendet das Spiel.
 
 Code: `src/achievements.js` (Liste und Prüfung, Spielstand `st.ach = { got, c }`), `src/achui.js` (Menü). Erfolge bleiben beim Schichtende und gehen nur beim Zurücksetzen des Spielstands verloren. Dev-Cheats: „Alle Erfolge“, „Erfolge zurücksetzen“.

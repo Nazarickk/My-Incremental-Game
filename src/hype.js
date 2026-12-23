@@ -65,6 +65,7 @@ const CSS = `
 #hype { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 #hype .flash { position: absolute; inset: 0; opacity: 0; }
 #hype .flash.go { animation: hyFlash var(--d, .6s) ease-out; }
+#hype .flash.go2 { animation: hyFlash2 var(--d, .6s) ease-out; }
 #hype .vig { position: absolute; inset: 0; opacity: 0; transition: opacity .3s; }
 #hype .vig.on { opacity: var(--vo, 1); }
 #hype .dim { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(10,6,24,.15), rgba(10,6,24,.82) 70%); opacity: 0; transition: opacity .35s; }
@@ -122,6 +123,7 @@ const CSS = `
 #hype .combo { position: absolute; right: 22px; bottom: 56px; transform-origin: 100% 50%; font-size: 22px; font-weight: 900; color: #fff; -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 3px 0 var(--ink); opacity: 0; transition: opacity .2s; }
 #hype .combo.on { opacity: 1; }
 #hype .combo.bump { animation: hyBump .18s ease-out; }
+#hype .combo.bump2 { animation: hyBump2 .18s ease-out; }
 #hype .pity { position: absolute; right: 20px; bottom: 26px; width: 200px; height: 8px; border: 2px solid var(--ink); border-radius: 6px; background: rgba(255,255,255,.75); overflow: hidden; opacity: .9; }
 #hype .pity i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffcf40, #ff7a1a); transition: width .3s; }
 #hype .pity.hot i { background: linear-gradient(90deg, #ff7a1a, #ff2d55); animation: hyHot .5s ease-in-out infinite alternate; }
@@ -137,6 +139,7 @@ const CSS = `
 .ui-narrow #hype .fan { zoom: calc(var(--ui, 1) * .6); }
 .ui-narrow #hype .hit { zoom: calc(var(--ui, 1) * .85); }
 @keyframes hyFlash { 0% { opacity: .95; } 100% { opacity: 0; } }
+@keyframes hyFlash2 { 0% { opacity: .95; } 100% { opacity: 0; } }
 @keyframes hyDeal { from { transform: translateX(0) rotate(0) translateY(160px) scale(.4); opacity: 0; } to { transform: translateX(var(--x)) rotate(var(--rot)); opacity: 1; } }
 @keyframes hyShake { 0% { transform: translate(0,0) rotate(0); } 25% { transform: translate(calc(var(--k) * 1px), calc(var(--k) * -1px)) rotate(calc(var(--k) * .6deg)); } 50% { transform: translate(calc(var(--k) * -1px), 0) rotate(0); } 75% { transform: translate(0, calc(var(--k) * 1px)) rotate(calc(var(--k) * -.6deg)); } }
 @keyframes hyPop { from { transform: translate(-50%, -50%) scale(.2) rotate(-10deg); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
@@ -145,6 +148,7 @@ const CSS = `
 @keyframes hyJack { 50% { color: #fff; background: #ff7a1a; } }
 @keyframes hyRoll { from { transform: translateY(-60px) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes hyBump { 50% { transform: scale(1.3); } }
+@keyframes hyBump2 { 50% { transform: scale(1.3); } }
 @keyframes hyHot { to { filter: brightness(1.4); } }
 @keyframes hyFall { from { transform: translateY(0) rotate(0); } to { transform: translateY(110vh) rotate(var(--r)); } }
 `;
@@ -173,7 +177,8 @@ function cardFace(c, cls = '', small = false) {
 
 function doFlash(color, dur = 0.6) {
   flash.style.background = color; flash.style.setProperty('--d', `${dur}s`);
-  flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+  const g = flash.classList.contains('go'); // wie bei combo(): Wechsel statt erzwungenem Layout
+  flash.classList.toggle('go', !g); flash.classList.toggle('go2', g);
 }
 function coinRain(n, chars) {
   for (let i = 0; i < n; i++) {
@@ -377,7 +382,9 @@ export function combo(n) {
   comboEl.textContent = `🔥 ${n}er-Serie`;
   comboEl.style.color = n >= 50 ? '#ff2d55' : n >= 20 ? '#ff7a1a' : n >= 10 ? '#ffcf40' : '#fff';
   comboEl.classList.add('on');
-  comboEl.classList.remove('bump'); void comboEl.offsetWidth; comboEl.classList.add('bump');
+  // Neu anstoßen durch Wechsel zwischen zwei gleichen Animationen. Kein offsetWidth: Das erzwang bei jedem Riss ein neues Seitenlayout
+  const b = comboEl.classList.contains('bump');
+  comboEl.classList.toggle('bump', !b); comboEl.classList.toggle('bump2', b);
   clearTimeout(comboTimer);
   comboTimer = setTimeout(() => comboEl.classList.remove('on'), 2600);
 }

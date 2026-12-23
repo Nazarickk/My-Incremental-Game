@@ -229,7 +229,7 @@ function autoRate(S, levels, f) {
   if (!S.robots || !S.openers || !tables) return { packs: 0, graded: 0, bottleneck: '-' };
   const N = S.npcCap, sp = S.npcSpeed;
   const dh = distAt(f, floorDone(f)) + 8;
-  const R = S.robots * (NPC.robotLoad * N) / ((2 * dh) / (2.6 * S.robotSpeed * sp) + 1.0 / sp);
+  const R = S.robots * UP.robotLoad(S) / ((2 * dh) / (2.6 * S.robotSpeed * sp) + 1.0 / sp);
   const fed = Math.min(tables, 3 * collectors, Math.ceil(S.openers / NPC.seats));
   const O = Math.min(S.openers, NPC.seats * fed) * N * sp * S.openerSpeed / NPC.openWork;
   const cap = S.beltCap / 15; // Packs/s je Band
@@ -349,15 +349,15 @@ function buyLoop() {
 }
 
 // ---------- Schichtende ----------
-function xpWorth() { return SH.xpWorth({ stats: { earned: g.earned }, perm: g.perm }); }
+const shiftState = () => ({ stats: { earned: g.earned }, perm: g.perm, reached: g.reached });
 function maybePrestige() {
   if (PRESTIGE === 'none') return;
   // Seit die Stockwerke beim Schichtende zurückgesetzt werden: auf dem Dachboden macht man fertig statt neu anzufangen
   if (g.reached >= +(process.env.PSTOP || 4)) return;
-  const gain = xpWorth() - g.perm.got;
+  const gain = SH.xpGain(shiftState());
   const need = Math.max(+(process.env.PMIN || 20), g.perm.xp * +(process.env.PFAC || 1));
   if (gain < need) return;
-  g.perm.got += gain; g.perm.xp += gain; g.perm.shifts++;
+  SH.creditShift(shiftState());
   // Perks: zuerst das Wunsch-Upgrade (PRIO, z. B. uebergabe), sonst immer das billigste kaufen
   const prio = process.env.PRIO && SH.perkById[process.env.PRIO];
   if (prio && !(g.perm.levels[prio.id] >= prio.max) && SH.xpFree(g.perm) >= SH.perkCost(prio, g.perm.levels[prio.id] || 0)) SH.buyPerk(g.perm, prio.id);

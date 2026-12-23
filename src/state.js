@@ -63,20 +63,21 @@ export function cardName(card) {
 // ---------- Upgrades ----------
 // Daten und Formeln liegen in upgrades.js.
 export { CATEGORIES, UPGRADES, upgradeCost, derive } from './upgrades.js';
-import { gradeMult, COST_SCALE } from './upgrades.js';
+import { gradeMult, COST_SCALE, collectorsFor, mergersFor, setFurniture } from './upgrades.js';
 
 // ---------- Einrichtung (frei platzierbar) ----------
 // Gekaufte Stationen landen im Lager und werden im Bau-Modus [B] aufgestellt.
 export const FURNITURE = [
   { id: 'm_table', type: 'table', name: 'Weiterer Öffnungstisch', base: 120, factor: 1.8, max: 11, caps: [5, 7, 9, 11, 11],
-    desc: 'Platz für 2 Öffner, eigener Packstapel und eigene Ablage' },
-  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.2, max: 4, caps: [1, 2, 3, 4, 4],
+    desc: 'Platz für 2 Öffner, eigener Packstapel und eigene Ablage. Je 3 Tische brauchst du 1 Sammelstation, je Tisch 1 Grading-Station.' },
+  { id: 'm_collector', type: 'collector', name: 'Weitere Sammelstation', base: 200, factor: 2.2, max: 3, caps: [1, 2, 3, 3, 3], link: (n) => collectorsFor(1 + n('m_table')) - 1,
     desc: 'Weiterer Abladeplatz für Regal-Roboter, bis zu 3 Förderbänder zu den Tischen' },
   { id: 'm_grading', type: 'grading', name: 'Weitere Grading-Station', base: 180, factor: 1.8, max: 11, caps: [5, 7, 9, 11, 11],
     desc: 'Platz für 2 Graderinnen, eigener Stapel fertiger Karten' },
-  { id: 'm_merger', type: 'merger', name: 'Merger', base: 400, factor: 2, max: 8, caps: [2, 4, 6, 8, 8],
-    desc: 'Führt bis zu 3 Förderbänder zu einem zusammen (z. B. vor dem Fallrohr). Ein Band trägt nur so viel, wie sein Band-Typ schafft.' },
+  { id: 'm_merger', type: 'merger', name: 'Merger', base: 400, factor: 2, max: 4, caps: [2, 3, 4, 4, 4], link: (n) => mergersFor(1 + n('m_grading')),
+    desc: 'Je 3 Grading-Stationen brauchst du einen. Führt bis zu 3 Förderbänder zu einem zusammen (z. B. vor dem Fallrohr). Ein Band trägt nur so viel, wie sein Band-Typ schafft.' },
 ];
+setFurniture(FURNITURE);
 
 // ---------- Booster öffnen / Graden ----------
 
@@ -90,6 +91,15 @@ const cents = (v) => Math.max(0.01, Math.round(v * 100) / 100);
 
 /** Listenpreis einer Karte ohne Upgrades. Special Art einer Mythic-Karte kostet doppelt. */
 export function cardPrice(id, r, k = 0) {
+  // Preise ändern sich nie: einmal rechnen, dann nachschlagen (bei voller Automatisierung tausende Karten pro Sekunde)
+  const memo = PRICES[r === 'S' ? (k ? 2 : 1) : 0];
+  if (memo && memo[id] && (r === 'S' || CARDS[id].r === r)) return memo[id];
+  const v = listPrice(id, r, k);
+  if (memo && (r === 'S' || CARDS[id].r === r)) memo[id] = v;
+  return v;
+}
+const PRICES = [[], [], []]; // normale Fassung, Special Art, weiterer Sonderdruck
+function listPrice(id, r, k) {
   const def = CARDS[id];
   // Weiterer Sonderdruck: Preis der normalen Karte ×2 (häufiger als die Special Art, darum günstig)
   if (r === 'S' && k) return cents(2 * RARITY[def.r].base * spread(id) * def.vm / VM_NORM[def.r]);
@@ -150,7 +160,12 @@ const BASE_SPECIAL = 1 / 500;
 /** Höchstens doppelte Grundchance (1 zu 5), auch wenn alle Glücks-Boni zusammenkommen. */
 const VARIANT_MAX = 2;
 /** Sonderdruck-Chance je Karte: Glücks-Upgrades heben sie nur leicht an (vierte Wurzel ihres Faktors, gedeckelt). */
-export const variantChance = (s) => VARIANT_CHANCE * Math.min(VARIANT_MAX, ((s.special || BASE_SPECIAL) / BASE_SPECIAL) ** 0.25);
+export function variantChance(s) {
+  const sp = s.special || BASE_SPECIAL;
+  if (sp !== lastSpecial) { lastSpecial = sp; lastVariant = VARIANT_CHANCE * Math.min(VARIANT_MAX, (sp / BASE_SPECIAL) ** 0.25); }
+  return lastVariant;
+}
+let lastSpecial = 0, lastVariant = 0;
 /** Grundchance je Uncommon-Platz auf einen zusätzlichen Treffer (Rare oder Mythic). */
 export const BONUS_HIT = 0.02;
 

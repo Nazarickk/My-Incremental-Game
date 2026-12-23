@@ -6,8 +6,8 @@ import {
   FLOOR, FLOORS, floorLeft, floorDone, storeLeft, freshState, serialize,
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
-import { NPC, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
-import { applyPerks, xpGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
+import { NPC, robotLoad, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
+import { applyPerks, xpGain, creditShift, pendingGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
 import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
@@ -1044,8 +1044,8 @@ const CHEATS = [
     ['Upgrades zurücksetzen', () => { st.levels = {}; recompute(); }],
     ['Alle Meilensteine erreichen', () => { for (const m of MILESTONES) if (!st.miles[m.id]) st.miles[m.id] = Date.now(); ui.refreshMenu(); }],
     ['Meilensteine zurücksetzen', () => { st.miles = {}; ui.refreshMenu(); }],
-    ['Alle Erfolge (außer Gras anfassen)', () => { const g = ensureAch(st).got; for (const a of ACHIEVEMENTS) if (!a.final && !g[a.id]) g[a.id] = Date.now(); achUi.refresh(); }],
-    ['Erfolge zurücksetzen', () => { st.ach = { got: {}, c: {} }; if (st.won) st.ach.got.grass = Date.now(); achUi.refresh(); }],
+    ['Alle Erfolge', () => { const g = ensureAch(st).got; for (const a of ACHIEVEMENTS) if (!a.final && !g[a.id]) g[a.id] = Date.now(); achUi.refresh(); }],
+    ['Erfolge zurücksetzen', () => { st.ach = { got: {}, c: {} }; achUi.refresh(); }],
     ['+25 Erfahrung', () => { st.perm.xp += 25; recompute(); }],
     ['+1.000 Erfahrung', () => { st.perm.xp += 1000; recompute(); }],
     ['Dauerhafte Upgrades zurücksetzen', () => { st.perm.levels = {}; st.perm.spent = 0; recompute(); }],
@@ -1240,7 +1240,7 @@ function askReset() {
   ui.toast('Entf noch einmal = Spielstand löschen · sonst einfach weiterspielen');
 }
 // ---------- Erfolge (achievements.js, Menü [J]) ----------
-// Keine Spielboni (das machen die Meilensteine), nur Sammelziele. Letzter Erfolg: „Gras anfassen“.
+// Keine Spielboni (das machen die Meilensteine), nur Sammelziele. Letzter Erfolg: „Alles erreicht“ (alle anderen).
 let achOpen = false;
 let achInWin = false; // aus dem Abschluss-Bildschirm geöffnet: beim Schließen dorthin zurück
 function toggleAch(force) {
@@ -1268,7 +1268,7 @@ function achTick(dt) {
   achTimer = 1;
   checkAchNow();
 }
-/** Erfolge prüfen und neu erreichte melden. „Gras anfassen“ zeigt der Abschluss-Bildschirm selbst. */
+/** Erfolge prüfen und neu erreichte melden. Der Meta-Erfolg bekommt eine große Anzeige. */
 function checkAchNow() {
   if (S.ownVacuum && S.ownMech) achEvent(st, 'tools', 1, 'max');
   const { fresh, paid } = checkAch(st, achExtra());
@@ -1276,9 +1276,12 @@ function checkAchNow() {
   if (paid > 0 && menuOpen) ui.refreshMenu();
   doSave();
   if (achOpen) achUi.render(st);
-  const show = fresh.filter((a) => !a.final);
-  if (quiet || !show.length) return;
+  if (quiet) return;
   ui.sfx.unlock();
+  const meta = fresh.find((a) => a.final);
+  if (meta) ui.banner(`${meta.icon} ${meta.name}!`, `Alle ${ACHIEVEMENTS.length} Erfolge geschafft. Mehr gibt es in diesem Laden nicht zu holen.`);
+  const show = fresh.filter((a) => !a.final);
+  if (!show.length) return;
   const a = show[show.length - 1];
   ui.toast(`🏅 Erfolg: ${a.icon} ${a.name}${show.length > 1 ? ` (+${show.length - 1} weitere)` : ''}${paid > 0 ? ` · +${fmtMoney(paid)}` : ''} · ${achDone(st)} / ${ACHIEVEMENTS.length} · Erfolge: J`, 'good', 5000);
 }
@@ -1352,12 +1355,10 @@ const isAutoUpgrade = (id) => id.startsWith('m_') || ['gradingtisch', 'saugrobot
  * Dazwischen steht st.shiftPending im Spielstand (auch nach Neuladen geht es dort weiter).
  */
 function endShift() {
-  const gain = xpGain(st);
-  if (gain <= 0 || resetting || st.shiftPending) { ui.sfx.nope(); return; }
+  if (resetting || st.shiftPending) { ui.sfx.nope(); return; }
   build.exit();
-  const p = st.perm;
-  p.xp += gain; p.got = (p.got || 0) + gain; p.shifts = (p.shifts || 0) + 1;
-  st.shiftPending = gain;
+  checkAchNow(); // eben noch gekaufte Upgrades für die Erfolge merken
+  st.shiftPending = { gain: creditShift(st) };
   recompute();
   saveNow();
   ui.sfx.unlock();
@@ -1366,8 +1367,8 @@ function endShift() {
 }
 /** Zweiter Schritt: zurücksetzen und im Erdgeschoss neu laden. */
 function startShift() {
-  const gain = st.shiftPending;
-  if (!gain || resetting) return;
+  if (!st.shiftPending || resetting) return;
+  const gain = pendingGain(st);
   const p = st.perm;
   const keepAuto = perkStats(p).handover;
   const levels = startLevels(st.levels, p, isAutoUpgrade);
@@ -1413,7 +1414,7 @@ function shiftNewsBanner() {
   delete st.shiftNews;
   doSave();
   setTimeout(() => ui.banner(`Schicht ${fmtInt(n.shifts + 1)} beginnt!`,
-    `+${fmtInt(n.gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P`), 900);
+    `${n.gain > 0 ? `+${fmtInt(n.gain)} Erfahrung` : 'Keine neue Erfahrung'} · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P`), 900);
 }
 shiftUi.initShiftMenu({
   endShift,
@@ -1998,6 +1999,7 @@ function interact(fromHold = false) {
       if (fromHold) return false;
       // Streicheln: Arti schnurrt (läuft weiter, solange man nachstreichelt) und es steigen nur Herzen auf
       amb.petCat();
+      achEvent(st, 'cat');
       ui.sfx.purr();
       for (let i = 0; i < 5; i++) setTimeout(() => ui.floatText(i % 3 === 1 ? '💕' : '❤', window.innerWidth / 2 + (Math.random() - 0.5) * 90, window.innerHeight / 2 - 20 - Math.random() * 30, 'heart'), i * 140);
       return false;
@@ -2129,14 +2131,17 @@ function finishOpen(table, n = 1, packSet = null, sample = 120) {
   const SAMPLE = sample;
   const scale = packs > SAMPLE ? packs / SAMPLE : 1;
   let pityHit = false;
+  // Werte einmal vorbereiten statt je Pack: S hat über 100 Felder, das Kopieren kostete bei voller Automatisierung spürbar Zeit
+  const normal = withSet(S);
+  let luckyBase = null;
   const opened = [];
   for (let i = 0; i < Math.min(packs, SAMPLE); i++) {
     const lucky = st.streak > 0;
     if (lucky) st.streak--;
     // Glücksdruck: nach pityAt() Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
     const forced = byPlayer && (st.dry || 0) >= pityAt();
-    const base = lucky ? luckyStats(S) : S;
-    let cards = openPack(withSet(forced ? { ...base, mythic: 1 } : base));
+    const base = lucky ? (luckyBase || (luckyBase = withSet(luckyStats(S)))) : normal;
+    let cards = openPack(forced ? { ...base, mythic: 1 } : base);
     if (forceTier === 'multi' && i === 0) {
       const hits = (c) => c.filter((x) => x.r === 'R' || x.r === 'M' || x.r === 'S').length;
       for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack(withSet({ ...S, bonusHit: 0.3 }));
@@ -2574,7 +2579,7 @@ function think(a, dt) {
       if (a.phase === 'toShelf') {
         const n = st.shelves[a.shelf];
         if (!n) { a.phase = 'idle'; return dt; }
-        const take = Math.min(n, Math.max(1, Math.round(NPC.robotLoad * S.npcCap)));
+        const take = Math.min(n, robotLoad(S));
         a.look = shelfPackTiles(world.shelves[a.shelf], n, n - take, 6);
         st.shelves[a.shelf] -= take; a.carry = take;
         if (!quiet) setCarry(a, 'packs', take);
@@ -2908,6 +2913,7 @@ function cleanLowerFloors(dt) {
 }
 
 function unlockFloor(f) {
+  if (f === LAST_FLOOR && ensureAch(st).got[`floor${LAST_FLOOR}`]) achEvent(st, 'atticAgain', 1, 'max'); // Erfolg „Wieder ganz oben“
   st.reached = f;
   recompute();
   if (!st.floorShelves[f]) st.floorShelves[f] = fullShelvesOf(f);
@@ -3025,7 +3031,6 @@ function storeEmpty() {
 function touchGrass() {
   if (st.won || storeLeft(st) > 0) return;
   st.won = true;
-  checkAchNow(); // Abschluss-Erfolg „Gras anfassen“ (speichert)
   doSave();
   ui.sfx.unlock();
   toggleMenu(false);

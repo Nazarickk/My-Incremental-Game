@@ -19,6 +19,13 @@ const crewSize = (st) => Object.values(st.crew || {}).reduce((a, l) => a + (Arra
 const binderSize = (st) => Object.keys(st.binder || {}).length;
 /** Album-Plätze: jede Karte einmal, Rares und Mythics zusätzlich als Special Art. */
 const albumCards = (st) => Object.keys(st.binder || {}).filter((k) => k[0] !== 's').length;
+// Album-Auswertung nur neu rechnen, wenn eine Karte dazugekommen ist (die Prüfung läuft jede Sekunde)
+const albumMemo = { binder: null, n: -1, reached: -1, sets: 0, floor: false };
+function albumStats(st) {
+  const n = binderSize(st), m = albumMemo;
+  if (m.binder !== st.binder || m.n !== n || m.reached !== st.reached) Object.assign(m, { binder: st.binder, n, reached: st.reached, sets: setProgress(st).sets, floor: floorSetsDone(st) });
+  return m;
+}
 // Eine Etage gilt als gesammelt, wenn jedes ihrer Sets komplett im Album liegt
 function floorSetsDone(st) {
   const done = new Set(MSETS.filter((s) => setAlbumProgress(st, s.i).done).map((s) => s.i));
@@ -115,9 +122,9 @@ export const ACHIEVEMENTS = [
   { id: 'foil', g: 'album', icon: '🌟', name: 'Glanzstück', desc: 'Eine Foil-Karte ins Album gelegt', goal: 1, of: (st) => (Object.values(st.binder || {}).some((e) => e && e.foil) ? 1 : 0) },
   { id: 'cards500', g: 'album', icon: '🗂️', name: 'Sammlung wächst', desc: '500 verschiedene Karten im Album', goal: 500, of: albumCards },
   { id: 'cards2500', g: 'album', t: 2, icon: '🗃️', name: 'Archivar', desc: '2.500 verschiedene Karten im Album', goal: 2500, of: albumCards },
-  { id: 'set1', g: 'album', t: 2, icon: '🏅', name: 'Erstes komplettes Set', desc: 'Jede Karte eines Magic-Sets im Album', goal: 1, of: (st) => setProgress(st).sets },
-  { id: 'setfloor', g: 'album', t: 2, icon: '🏢', name: 'Etage gesammelt', desc: 'Alle Sets einer Etage komplett im Album', goal: 1, of: (st) => (floorSetsDone(st) ? 1 : 0) },
-  { id: 'set10', g: 'album', t: 3, icon: '🏆', name: 'Zehn Sets', desc: '10 Magic-Sets komplett im Album', goal: 10, of: (st) => setProgress(st).sets },
+  { id: 'set1', g: 'album', t: 2, icon: '🏅', name: 'Erstes komplettes Set', desc: 'Jede Karte eines Magic-Sets im Album', goal: 1, of: (st) => albumStats(st).sets },
+  { id: 'setfloor', g: 'album', t: 2, icon: '🏢', name: 'Etage gesammelt', desc: 'Alle Sets einer Etage komplett im Album', goal: 1, of: (st) => (albumStats(st).floor ? 1 : 0) },
+  { id: 'set10', g: 'album', t: 3, icon: '🏆', name: 'Zehn Sets', desc: '10 Magic-Sets komplett im Album', goal: 10, of: (st) => albumStats(st).sets },
   { id: 'albumfull', g: 'album', t: 3, icon: '📚', name: 'Komplettes Album', desc: 'Jeden Album-Platz gefüllt, auch alle Special Arts', goal: albumSlots(), of: binderSize },
   // Commander-Decks (Deckbau [L]): ohne Geldbelohnung, damit die Balance unberührt bleibt (Marius 18.12.)
   { id: 'deck1', g: 'deck', noReward: true, icon: '🃏', name: 'Erstes Commander-Deck', desc: 'Ein legales Commander-Deck aus Album-Karten gebaut', goal: 1, of: (st) => legalDecks(st).length },

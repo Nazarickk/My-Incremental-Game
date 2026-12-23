@@ -62,12 +62,17 @@ export function renderHud(x) {
   style('pl-jokers', 'display', p.jokers.length || drafts || mo || p.mottoOffer ? 'flex' : 'none');
   put('pl-quests', p.quests.map((q) => `<div class="q${q.tut ? ' tut' : ''}"><span>${questIcon(q)} ${esc(touchText(questText(q, x.ctx)))}</span>${q.goal > 1 ? `<em>${q.type === 'haul' ? `Rekord ${Math.floor((q.have / q.goal) * 100)} %` : `${fmtInt(q.have)}/${fmtInt(q.goal)}`}</em>` : ''}<b style="width:${Math.floor((100 * q.have) / q.goal)}%"></b></div>`).join(''));
 }
-let placeAt = 0;
+let placeAt = -1e5, moved = true, watch = null;
 /** Spalte unter das legen, was links oben schon steht (Geld, Etagen-Leiste auf dem Handy, Tab-Hinweis). */
 function place() {
   const now = performance.now();
-  if (now - placeAt < 700) return;
-  placeAt = now;
+  if (!watch) { // nur neu messen, wenn sich dort oben etwas an der Größe geändert hat: Messen erzwingt ein neues Seitenlayout
+    watch = new ResizeObserver(() => { moved = true; });
+    for (const id of ['money', 'top', 'help-hint', 'help']) watch.observe($(id));
+    window.addEventListener('resize', () => { moved = true; });
+  }
+  if (now - placeAt < (moved ? 700 : 15000)) return;
+  placeAt = now; moved = false;
   const ui = parseFloat(getComputedStyle(document.body).getPropertyValue('--ui')) || 1;
   const el = $('play'), w = el.offsetWidth * ui || 200;
   let y = 8;
@@ -79,7 +84,7 @@ function place() {
 }
 
 /** Kurzer Aufblitzer der Auftragsliste, wenn einer fertig ist. */
-export function flashQuests() { const el = $('pl-quests'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+export function flashQuests() { const el = $('pl-quests'); const f = el.classList.contains('flash'); el.classList.toggle('flash', !f); el.classList.toggle('flash2', f); }
 /** MADNESS-Schleier über dem Bild. */
 export function setMad(on) { document.body.classList.toggle('mad', on); }
 export function setLuck(on) { document.body.classList.toggle('luck', on); }

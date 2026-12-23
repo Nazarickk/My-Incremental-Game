@@ -92,6 +92,15 @@ const cents = (v) => Math.max(0.01, Math.round(v * 100) / 100);
 
 /** Listenpreis einer Karte ohne Upgrades. Special Art einer Mythic-Karte kostet doppelt. */
 export function cardPrice(id, r, k = 0) {
+  // Preise ändern sich nie: einmal rechnen, dann nachschlagen (bei voller Automatisierung tausende Karten pro Sekunde)
+  const memo = PRICES[r === 'S' ? (k ? 2 : 1) : 0];
+  if (memo && memo[id] && (r === 'S' || CARDS[id].r === r)) return memo[id];
+  const v = listPrice(id, r, k);
+  if (memo && (r === 'S' || CARDS[id].r === r)) memo[id] = v;
+  return v;
+}
+const PRICES = [[], [], []]; // normale Fassung, Special Art, weiterer Sonderdruck
+function listPrice(id, r, k) {
   const def = CARDS[id];
   // Weiterer Sonderdruck: Preis der normalen Karte ×2 (häufiger als die Special Art, darum günstig)
   if (r === 'S' && k) return cents(2 * RARITY[def.r].base * spread(id) * def.vm / VM_NORM[def.r]);
@@ -152,7 +161,12 @@ const BASE_SPECIAL = 1 / 500;
 /** Höchstens doppelte Grundchance (1 zu 5), auch wenn alle Glücks-Boni zusammenkommen. */
 const VARIANT_MAX = 2;
 /** Sonderdruck-Chance je Karte: Glücks-Upgrades heben sie nur leicht an (vierte Wurzel ihres Faktors, gedeckelt). */
-export const variantChance = (s) => VARIANT_CHANCE * Math.min(VARIANT_MAX, ((s.special || BASE_SPECIAL) / BASE_SPECIAL) ** 0.25);
+export function variantChance(s) {
+  const sp = s.special || BASE_SPECIAL;
+  if (sp !== lastSpecial) { lastSpecial = sp; lastVariant = VARIANT_CHANCE * Math.min(VARIANT_MAX, (sp / BASE_SPECIAL) ** 0.25); }
+  return lastVariant;
+}
+let lastSpecial = 0, lastVariant = 0;
 /** Grundchance je Uncommon-Platz auf einen zusätzlichen Treffer (Rare oder Mythic). */
 export const BONUS_HIT = 0.02;
 

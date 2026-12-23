@@ -2590,14 +2590,17 @@ function finishOpen(table, n = 1, packSet = null, sample = 120, gold = 0) {
   const SAMPLE = sample;
   const scale = packs > SAMPLE ? packs / SAMPLE : 1;
   let pityHit = false;
+  // Werte einmal vorbereiten statt je Pack: S hat über 100 Felder, das Kopieren kostete bei voller Automatisierung spürbar Zeit
+  const normal = withSet(S);
+  let luckyBase = null;
   const opened = [];
   for (let i = 0; i < Math.min(packs, SAMPLE); i++) {
     const lucky = st.streak > 0 || (byPlayer && st.play.luck > 0);
     if (lucky && st.streak > 0) st.streak--;
     // Glücksdruck: nach pityAt() Packs ohne Mythic/Special Art ist die nächste Rare sicher eine Mythic
     const forced = byPlayer && (st.dry || 0) >= pityAt();
-    const base = lucky ? luckyStats(S) : S;
-    let cards = openPack(withSet(forced ? { ...base, mythic: 1 } : base));
+    const base = lucky ? (luckyBase || (luckyBase = withSet(luckyStats(S)))) : normal;
+    let cards = openPack(forced ? { ...base, mythic: 1 } : base);
     if (forceTier === 'multi' && i === 0) {
       const hits = (c) => c.filter((x) => x.r === 'R' || x.r === 'M' || x.r === 'S').length;
       for (let k = 0; k < 3000 && hits(cards) < 2; k++) cards = openPack(withSet({ ...S, bonusHit: 0.3 }));

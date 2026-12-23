@@ -14,6 +14,9 @@ import { tone, noise, spatial, settings as audioSettings, setVolume, toggleMute,
 export { tone, noise };
 // Weltgeräusch an Position p: leiser mit Abstand, links/rechts verteilt; zu weit weg = still
 const near = (p, fn, range) => { const w = spatial(p, range); if (w.g > 0.02) fn(w.g, w.pan); };
+// Helfer-Geräusche zusammen höchstens etwa 14-mal je Sekunde und Art: mehr hört man nicht heraus, jedes kostet aber neue Audio-Knoten
+const nextAt = {};
+const nearRare = (key, p, fn, range) => near(p, (g, pan) => { const t = performance.now(); if (t < (nextAt[key] || 0)) return; nextAt[key] = t + 70; fn(g, pan); }, range);
 export const sfx = {
   grab: () => tone(520, 0.08, 'triangle', 0.06, 0, 200),
   // Ladenkatze: kurzes Miau (Ton gleitet hoch und wieder runter) und Schnurren (tiefes Brummen in Stößen)
@@ -29,8 +32,8 @@ export const sfx = {
     tone(180 + c * 12, 0.06, 'triangle', 0.03, 0.02, 120);
   },
   // Helfer am Tisch reißt ein Pack auf (leiser, aus der Richtung des Tisches)
-  ripAt: (p) => near(p, (g, pan) => { noise(0.09, 0.09 * g, 'bandpass', 3800, { q: 0.7, sweep: -2200, pan }); noise(0.18, 0.04 * g, 'highpass', 2000, { delay: 0.05, pan }); }, 18),
-  stampAt: (p) => near(p, (g, pan) => { tone(140, 0.08, 'square', 0.04 * g, 0, 0, { pan }); tone(90, 0.12, 'sine', 0.07 * g, 0.02, 0, { pan }); noise(0.05, 0.05 * g, 'lowpass', 900, { pan }); }, 18),
+  ripAt: (p) => nearRare('rip', p, (g, pan) => { noise(0.09, 0.09 * g, 'bandpass', 3800, { q: 0.7, sweep: -2200, pan }); noise(0.18, 0.04 * g, 'highpass', 2000, { delay: 0.05, pan }); }, 18),
+  stampAt: (p) => nearRare('stamp', p, (g, pan) => { tone(140, 0.08, 'square', 0.04 * g, 0, 0, { pan }); tone(90, 0.12, 'sine', 0.07 * g, 0.02, 0, { pan }); noise(0.05, 0.05 * g, 'lowpass', 900, { pan }); }, 18),
   // Knistern der Folie, während ein Pack aufgerissen wird
   crinkle: () => noise(0.05, 0.035, 'bandpass', 3500 + Math.random() * 2500),
   // Schritt: dumpfer Absatz + Sohle, abwechselnd links/rechts etwas anders

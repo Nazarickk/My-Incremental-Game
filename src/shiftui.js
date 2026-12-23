@@ -1,5 +1,5 @@
 // Kleines Extra-Menü „Schichtende“ [P]: Schicht beenden und Dauerhafte Upgrades (Logik in shift.js).
-import { PERKS, perkCost, perkStats, xpGain, xpFree, nextXpAt, XP_BONUS } from './shift.js';
+import { PERKS, perkCost, perkStats, xpGain, xpFromFloors, xpFree, pendingGain, nextXpAt, XP_BONUS, FLOOR_XP } from './shift.js';
 import { fmtInt, fmtMoney } from './state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,7 +25,7 @@ export function render(st) {
   const gain = xpGain(st);
   const free = xpFree(perm);
   const armedNow = armed > performance.now();
-  const pending = st.shiftPending || 0; // Schicht beendet, neue noch nicht begonnen: nur Dauerhafte Upgrades
+  const pending = !!st.shiftPending; // Schicht beendet, neue noch nicht begonnen: nur Dauerhafte Upgrades
   if (pending) page = 'perks';
   const key = `${page}|${gain}|${free}|${perm.xp}|${JSON.stringify(perm.levels)}|${armedNow}|${st.reached}|${pending}`;
   if (key === lastKey) { if (page === 'end') liveText(st); return; }
@@ -42,7 +42,7 @@ export function render(st) {
   const list = $('shift-body');
   list.innerHTML = '';
   if (page === 'end') renderEnd(st, list, gain, armedNow);
-  else { if (pending) renderStart(st, list, pending); renderPerks(st, list, free, pending); }
+  else { if (pending) renderStart(st, list, pendingGain(st)); renderPerks(st, list, free, pending); }
 }
 
 function renderEnd(st, list, gain, armedNow) {
@@ -53,6 +53,7 @@ function renderEnd(st, list, gain, armedNow) {
     <div class="up-desc">Wenn es zäh wird, beendest du deine Schicht und fängst morgen mit mehr Erfahrung neu an.
     Jeder Erfahrungspunkt macht <i>alle</i> Karten +${pctTxt(XP_BONUS)} wertvoller und dich beim Aufreißen +${pctTxt(XP_BONUS)} schneller (deine Helfer werden mit „Routine“ schneller),
     für immer, auch wenn du ihn für Dauerhafte Upgrades ausgibst.
+    Erfahrung gibt es für verdientes Geld und dazu +${FLOOR_XP} ⭐ je Etage, die du in dieser Schicht erreicht hast (jede Schicht wieder).
     Nach dem Klick gibst du die neue Erfahrung zuerst aus, erst dann beginnt die neue Schicht.</div>`;
   list.appendChild(info);
 
@@ -71,14 +72,14 @@ function renderEnd(st, list, gain, armedNow) {
   list.appendChild(kept);
 
   const end = document.createElement('div');
-  end.className = 'up key shift-end' + (gain > 0 ? ' can' : '');
+  end.className = 'up key shift-end can';
   end.innerHTML = `<div class="badge">SCHICHT ${fmtInt((perm.shifts || 0) + 1)}</div>
     <div class="up-head"><b>🌙 Schicht beenden</b><small>${gain > 0 ? `+${fmtInt(gain)} Erfahrung` : 'noch keine Erfahrung'}</small></div>
-    <div class="up-desc">Insgesamt verdient: <b id="shift-earned"></b><br>
+    <div class="up-desc">Insgesamt verdient: <b id="shift-earned"></b>${xpFromFloors(st) ? ` · für Etagen: +${fmtInt(xpFromFloors(st))} ⭐` : ''}<br>
       <span id="shift-next"></span><br>
-      ${(st.reached || 0) >= 4 ? 'Tipp: Du bist schon auf dem Dachboden. Ein Schichtende schickt dich zurück ins Erdgeschoss, fertig machen geht meist schneller.'
-        : gain > 0 && gain < Math.max(5, perm.got || 0) ? 'Tipp: Am meisten bringt ein Schichtende, wenn die neue Erfahrung mindestens so groß ist wie deine bisherige.' : ''}</div>
-    <button ${gain > 0 ? '' : 'disabled'}>${gain <= 0 ? 'Erst mehr verdienen' : armedNow ? 'Wirklich? Nochmal klicken' : `Schicht beenden · +${fmtInt(gain)} ⭐`}</button>`;
+      ${(st.reached || 0) >= 4 && !st.won ? 'Tipp: Du bist schon auf dem Dachboden. Ein Schichtende schickt dich zurück ins Erdgeschoss, fertig machen geht meist schneller.'
+        : gain > 0 && gain < Math.max(5, perm.got || 0) ? 'Tipp: Am meisten bringt ein Schichtende, wenn die neue Erfahrung mindestens so groß ist wie deine bisherige.' : gain <= 0 ? 'Du kannst trotzdem neu anfangen, bekommst dafür aber keine Erfahrung.' : ''}</div>
+    <button>${armedNow ? 'Wirklich? Nochmal klicken' : gain <= 0 ? 'Schicht ohne neue Erfahrung beenden' : `Schicht beenden · +${fmtInt(gain)} ⭐`}</button>`;
   end.querySelector('button').onclick = () => {
     if (armed > performance.now()) { armed = 0; hooks.endShift(); return; }
     armed = performance.now() + 4000;
@@ -95,7 +96,7 @@ function liveText(st) {
   const next = nextXpAt(st);
   const a = $('shift-earned'), b = $('shift-next');
   if (a) a.textContent = fmtMoney(st.stats.earned);
-  if (b) b.textContent = `Nächster Erfahrungspunkt bei ${fmtMoney(next)} (noch ${fmtMoney(Math.max(0, next - st.stats.earned))})`;
+  if (b) b.textContent = `Nächster Punkt aus Geld bei ${fmtMoney(next)} (noch ${fmtMoney(Math.max(0, next - st.stats.earned))})`;
 }
 
 /** Zwischen Schichtende und neuer Schicht: Erfahrung ist gutgeschrieben, jetzt ausgeben, dann neu anfangen. */
@@ -103,15 +104,15 @@ function renderStart(st, list, gain) {
   const el = document.createElement('div');
   el.className = 'up key shift-end can';
   el.innerHTML = `<div class="badge">FEIERABEND</div>
-    <div class="up-head"><b>🌙 Schicht ${fmtInt(st.perm.shifts || 0)} beendet</b><small>+${fmtInt(gain)} ⭐ Erfahrung</small></div>
-    <div class="up-desc">Gib deine Erfahrung jetzt für Dauerhafte Upgrades aus: Sie wirken schon ab der ersten Minute der neuen Schicht
+    <div class="up-head"><b>🌙 Schicht ${fmtInt(st.perm.shifts || 0)} beendet</b><small>${gain > 0 ? `+${fmtInt(gain)} ⭐ Erfahrung` : 'keine neue Erfahrung'}</small></div>
+    <div class="up-desc">Gib freie Erfahrung jetzt für Dauerhafte Upgrades aus: Sie wirken schon ab der ersten Minute der neuen Schicht
       (z. B. Schichtübergabe und Gutes Gedächtnis). Dann geht es im Erdgeschoss mit vollen Regalen weiter.</div>
     <button>🌅 Neue Schicht ${fmtInt((st.perm.shifts || 0) + 1)} beginnen</button>`;
   el.querySelector('button').onclick = () => hooks.startShift();
   list.appendChild(el);
 }
 
-function renderPerks(st, list, free, pending = 0) {
+function renderPerks(st, list, free, pending = false) {
   const perm = st.perm;
   const p = perkStats(perm);
   if (!pending) {

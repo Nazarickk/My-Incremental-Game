@@ -14,6 +14,7 @@ export function initAchMenu(h) {
 export function refresh() { lastKey = ''; }
 
 const big = (v, money) => {
+  if (v >= 1e12) return `${(v / 1e12).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Bio.${money ? ' $' : ''}`;
   if (v >= 1e9) return `${(v / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mrd.${money ? ' $' : ''}`;
   if (v >= 1e6) return `${(v / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.${money ? ' $' : ''}`;
   return money ? `${fmtInt(v)} $` : fmtInt(v);
@@ -54,6 +55,6 @@ function tile(st, a, p) {
     ${p.done ? `<div class="ach-when">✔ erreicht am ${dateTxt(st.ach.got[a.id])}${st.ach.r && st.ach.r[a.id] ? ` · +${fmtMoney(st.ach.r[a.id])} erhalten` : ''}</div>` : ''}
     ${!p.done && !a.final && !a.noReward ? `<div class="ach-reward">💰 Belohnung: ${fmtMoney(achReward(st, a))}</div>` : ''}
     ${showBar ? `<div class="ach-prog"><span>${big(Math.min(p.have, p.goal), a.money)} / ${big(p.goal, a.money)}</span><i style="width:${(p.share * 100).toFixed(1)}%"></i></div>` : ''}
-    ${a.final && !p.done ? '<div class="ach-desc"><i>Leere alle fünf Etagen. Dann wartet im Upgrade-Menü unter „Etagen“ ein letztes, kostenloses Upgrade.</i></div>' : ''}</div>`;
+    ${a.final && !p.done ? '<div class="ach-desc"><i>Auch die geheimen Erfolge zählen mit.</i></div>' : ''}</div>`;
   return el;
 }

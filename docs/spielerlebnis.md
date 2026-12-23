@@ -24,3 +24,6 @@ Man kann nie mehr kaufen, als die Kette braucht. Maß ist die Zahl der Öffnungs
 ## Balance
 Ohne Ausgleich halbierte das Neue die Spieldauer (4:02 h auf 2:06 bis 2:35 h). Darum kosten Upgrades doppelt so viel (`COST_SCALE` 5), und die oberen Etagen haben mehr Packs (25 Mio., 350 Mio., 2 Mrd., 16 Mrd.).
 `node scripts/balance-sim.mjs`: 3:14 bis 4:12 h je nach Jokern, Auto-Kauf 5:49 h, mit Schichtende 2:51 h. `SEED=…` würfelt andere Joker, `FUN=0` rechnet ohne die neuen Systeme.
+
+## Dauerhafte Upgrades und Erfolge (23.12.2026, aus dem Hauptspiel übernommen)
+Preise, Etagen-Erfahrung, neue Erfolge und „Alles erreicht“ wie im Hauptspiel (docs/design.md). „Weites Hemd“ kostet 10 und 20 Erfahrung. Alle sechs Dauerhaften Upgrades zusammen: 263 Erfahrung. Der Meta-Erfolg verlangt auch die Erfolge aus „MADNESS und Joker“. Simulation: mit Schichtenden 2:47 h (vorher 2:51 h), Auto-Kauf mit Schichtenden 3:15 h.

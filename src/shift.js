@@ -127,11 +127,15 @@ export const xpFromMoney = (st) => Math.max(0, xpWorth(st) - ((st.perm && st.per
 export const xpFromFloors = (st) => Math.round(FLOOR_XP * (st.reached || 0) * perkStats(st.perm).xpMult);
 /** Erfahrung, die ein Schichtende jetzt bringen würde. */
 export const xpGain = (st) => xpFromMoney(st) + xpFromFloors(st);
-/** Erfahrung fürs Schichtende gutschreiben. Rückgabe: Punkte. */
+/** Punkte der gerade beendeten Schicht. st.shiftPending = { gain } (auch 0 möglich), in alten Spielständen nur die Zahl. */
+export const pendingGain = (st) => (st.shiftPending && typeof st.shiftPending === 'object' ? st.shiftPending.gain : st.shiftPending) || 0;
+/** Erfahrung fürs Schichtende gutschreiben (0 ist erlaubt, damit man nie festsitzt). Rückgabe: Punkte. */
 export function creditShift(st) {
   const p = st.perm, money = xpFromMoney(st), gain = money + xpFromFloors(st);
   p.xp += gain;
   p.got = (p.got || 0) + money; // nur der Geld-Anteil wird später abgezogen
+  // Schichten mit neuer Erfahrung (Erfolg „Alter Hase“); alte Spielstände: bis dahin gab es keine anderen
+  p.xpShifts = (p.xpShifts ?? p.shifts ?? 0) + (gain > 0 ? 1 : 0);
   p.shifts = (p.shifts || 0) + 1;
   return gain;
 }

@@ -7,7 +7,7 @@ import {
   upgradeCost, fmtMoney, fmtInt, stationName, addCards, mergePile, takePile, gradePile, cardPrice,
 } from './state.js';
 import { NPC, robotLoad, gradeLoad, batchCycles, bulkCost, bulkMult, luckyStats, UPGRADES, setReached, setEmptyFloors, setFloorProgress, progStep, maxOf, byId, setBoost, isUnlocked, unlockCtx } from './upgrades.js';
-import { applyPerks, xpGain, creditShift, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
+import { applyPerks, xpGain, creditShift, pendingGain, startLevels, buyPerk, perkStats, XP_BONUS } from './shift.js';
 import * as shiftUi from './shiftui.js';
 import { buildWorld, makePackInstances, packMaterialCount, updateStackLod, setShelfCount, setTablePile, setCardPile, createStationMesh, packGeo, packMaterial, shelfPackTiles, refreshPackAtlases } from './world.js';
 import { setPackLook, VARIANTS, onPackArt, redrawPacks } from './packs.js';
@@ -1355,9 +1355,10 @@ const isAutoUpgrade = (id) => id.startsWith('m_') || ['gradingtisch', 'saugrobot
  * Dazwischen steht st.shiftPending im Spielstand (auch nach Neuladen geht es dort weiter).
  */
 function endShift() {
-  if (xpGain(st) <= 0 || resetting || st.shiftPending) { ui.sfx.nope(); return; }
+  if (resetting || st.shiftPending) { ui.sfx.nope(); return; }
   build.exit();
-  st.shiftPending = creditShift(st);
+  checkAchNow(); // eben noch gekaufte Upgrades für die Erfolge merken
+  st.shiftPending = { gain: creditShift(st) };
   recompute();
   saveNow();
   ui.sfx.unlock();
@@ -1366,8 +1367,8 @@ function endShift() {
 }
 /** Zweiter Schritt: zurücksetzen und im Erdgeschoss neu laden. */
 function startShift() {
-  const gain = st.shiftPending;
-  if (!gain || resetting) return;
+  if (!st.shiftPending || resetting) return;
+  const gain = pendingGain(st);
   const p = st.perm;
   const keepAuto = perkStats(p).handover;
   const levels = startLevels(st.levels, p, isAutoUpgrade);
@@ -1413,7 +1414,7 @@ function shiftNewsBanner() {
   delete st.shiftNews;
   doSave();
   setTimeout(() => ui.banner(`Schicht ${fmtInt(n.shifts + 1)} beginnt!`,
-    `+${fmtInt(n.gain)} Erfahrung · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P`), 900);
+    `${n.gain > 0 ? `+${fmtInt(n.gain)} Erfahrung` : 'Keine neue Erfahrung'} · alle Karten und dein Tempo jetzt +${fmtInt(n.xp * XP_BONUS * 100)} %. Alle Stockwerke sind wieder voll${n.keepAuto ? ', deine Helfer und Stationen sind mitgekommen' : ''}. Dauerhafte Upgrades: P`), 900);
 }
 shiftUi.initShiftMenu({
   endShift,

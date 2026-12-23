@@ -65,6 +65,7 @@ const CSS = `
 #hype { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 #hype .flash { position: absolute; inset: 0; opacity: 0; }
 #hype .flash.go { animation: hyFlash var(--d, .6s) ease-out; }
+#hype .flash.go2 { animation: hyFlash2 var(--d, .6s) ease-out; }
 #hype .vig { position: absolute; inset: 0; opacity: 0; transition: opacity .3s; }
 #hype .vig.on { opacity: var(--vo, 1); }
 #hype .dim { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(10,6,24,.15), rgba(10,6,24,.82) 70%); opacity: 0; transition: opacity .35s; }
@@ -138,6 +139,7 @@ const CSS = `
 .ui-narrow #hype .fan { zoom: calc(var(--ui, 1) * .6); }
 .ui-narrow #hype .hit { zoom: calc(var(--ui, 1) * .85); }
 @keyframes hyFlash { 0% { opacity: .95; } 100% { opacity: 0; } }
+@keyframes hyFlash2 { 0% { opacity: .95; } 100% { opacity: 0; } }
 @keyframes hyDeal { from { transform: translateX(0) rotate(0) translateY(160px) scale(.4); opacity: 0; } to { transform: translateX(var(--x)) rotate(var(--rot)); opacity: 1; } }
 @keyframes hyShake { 0% { transform: translate(0,0) rotate(0); } 25% { transform: translate(calc(var(--k) * 1px), calc(var(--k) * -1px)) rotate(calc(var(--k) * .6deg)); } 50% { transform: translate(calc(var(--k) * -1px), 0) rotate(0); } 75% { transform: translate(0, calc(var(--k) * 1px)) rotate(calc(var(--k) * -.6deg)); } }
 @keyframes hyPop { from { transform: translate(-50%, -50%) scale(.2) rotate(-10deg); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
@@ -175,7 +177,8 @@ function cardFace(c, cls = '', small = false) {
 
 function doFlash(color, dur = 0.6) {
   flash.style.background = color; flash.style.setProperty('--d', `${dur}s`);
-  flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+  const g = flash.classList.contains('go'); // wie bei combo(): Wechsel statt erzwungenem Layout
+  flash.classList.toggle('go', !g); flash.classList.toggle('go2', g);
 }
 function coinRain(n, chars) {
   for (let i = 0; i < n; i++) {

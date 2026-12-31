@@ -33,6 +33,7 @@ export function render(st) {
   $('shift-xp').textContent = `⭐ ${fmtInt(free)} Erfahrung frei`;
   $('shift-bonus').textContent = `Bonus +${pctTxt(XP_BONUS * perm.xp)}`;
   $('shift-tabs').style.display = pending ? 'none' : '';
+  document.querySelector('#shift .mx')?.classList.toggle('off', !!pending); // dort hieße Schließen: neue Schicht
   $('shift-close').textContent = pending ? '🌅 Neue Schicht beginnen' : 'Weiter (P)';
   for (const b of $('shift-tabs').children) {
     b.classList.toggle('on', b.dataset.page === page);

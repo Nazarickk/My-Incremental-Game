@@ -84,6 +84,8 @@ body.touch { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap
   --u: clamp(38px, 10.5vmin, 76px); --gap: calc(var(--u) * .16);
   --sl: max(env(safe-area-inset-left, 0px), 8px); --sr: max(env(safe-area-inset-right, 0px), 8px);
   --st: max(env(safe-area-inset-top, 0px), 8px); --sb: max(env(safe-area-inset-bottom, 0px), 8px); }
+/* Aufgeklappte Klapphandys: fast quadratisch, Knöpfe nicht größer als auf dem Handy nötig */
+@media (min-width: 560px) and (min-height: 520px) and (max-width: 999px) and (max-height: 999px) { body.touch { --u: 58px; } body.touch #tc-build .tb { width: 54px; } }
 body.touch #help-hint { display: none !important; }
 /* Werkzeugleiste und Hilfe liegen über der Wisch-Fläche, sonst kommen Tipps dort nicht an; Menüs liegen über allem */
 body.touch #hud { z-index: 2; }
@@ -103,7 +105,7 @@ body.touch .overlay { z-index: 3; }
   padding: var(--gap); background: #fff7e6; border: 3px solid var(--ink); border-radius: calc(var(--u) * .3); box-shadow: 0 4px 0 var(--ink); pointer-events: auto; }
 #tc-more.show { display: grid; }
 #tc-more { z-index: 4; } /* über Geld und Etagen-Anzeige (#hud, z-index 2) */
-#tc-more .tb { width: calc(var(--u) * 1.35); height: calc(var(--u) * 1.05); }
+#tc-more .tb { width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.05); }
 #tc-act { position: absolute; right: var(--sr); bottom: var(--sb); width: calc(var(--u) * 3.1); height: calc(var(--u) * 3.1); }
 #tc-act .tb { position: absolute; }
 #tc-use { right: 0; bottom: 0; width: calc(var(--u) * 1.75) !important; height: calc(var(--u) * 1.75) !important; border-radius: 50% !important; background: rgba(255,224,102,.92) !important; font-size: calc(var(--u) * .7) !important; }
@@ -115,6 +117,8 @@ body.touch .overlay { z-index: 3; }
   max-width: calc(100vw - var(--sl) - var(--sr) - var(--u) * 6.5); }
 #tc-build .tb { flex: 0 0 auto; }
 body.building #tc-build { display: flex; }
+/* Hochkant: neben Joystick und Daumen-Knöpfen ist kein Platz, also darüber (die Werkzeugleiste ist beim Bauen aus) */
+@media (orientation: portrait) { #tc-build { left: var(--sl); right: var(--sr); bottom: var(--hb); max-width: none; } #tc-build .tb:first-child { margin-left: auto; } #tc-build .tb:last-child { margin-right: auto; } }
 body.building #tc-rip { display: none; }
 #tc-build .tb { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.05); background: rgba(217,255,244,.92); }
 #tc-stick { position: absolute; left: calc(var(--sl) + var(--u) * 1.5); top: calc(100% - var(--sb) - var(--u) * 1.5); width: calc(var(--u) * 2.4); height: calc(var(--u) * 2.4); margin: calc(-1.2 * var(--u)) 0 0 calc(-1.2 * var(--u));
@@ -126,13 +130,15 @@ body.building #tc-rip { display: none; }
 
 /* HUD (zoomt in main mit --ui, siehe src/uiscale.js): Abstände hier in gezoomten Pixeln, also / var(--ui).
    Geld oben links, Etagen-Leiste darunter (oben rechts sitzen die Touch-Knöpfe). */
-body.touch #top { left: 10px; right: auto; top: 66px; transform: none; flex-wrap: wrap; gap: 4px 10px; max-width: calc(var(--uw, 100vw) * .5); white-space: normal; }
+body.touch #money { left: calc(var(--sl) / var(--ui, 1)); top: calc(var(--st) / var(--ui, 1)); }
+body.touch #top { left: calc(var(--sl) / var(--ui, 1)); right: auto; top: 66px; transform: none; flex-wrap: wrap; gap: 4px 10px; max-width: calc(var(--uw, 100vw) * .5); white-space: normal; }
 body.touch #progress { width: 120px; }
 body.touch #help { top: auto; bottom: calc(var(--hb) / var(--ui, 1) + 10px); left: 50%; transform: translateX(-50%); max-width: calc(var(--uw, 100vw) - 20px); z-index: 2; pointer-events: auto; }
 body.touch #hotbar { bottom: calc(var(--hb) / var(--ui, 1)); pointer-events: auto; }
 body.touch #hotbar .slot b { display: none; }
 body.touch #hands { bottom: calc(var(--hb) / var(--ui, 1) + 80px); white-space: normal; text-align: center; max-width: calc(var(--uw, 100vw) * .72); }
 body.touch #prompt { white-space: normal; text-align: center; max-width: calc(var(--uw, 100vw) * .7); }
+@media (orientation: portrait) { body.touch.building #prompt { top: auto; bottom: calc(50% + 24px); } } /* Platz für die Bau-Knöpfe */
 body.touch #build { display: none !important; } /* Bau-Knöpfe ersetzen die Tasten-Liste */
 body.touch.building #hotbar, body.touch.building #hands { display: none; }
 /* Niedrige Bildschirme (Handy quer): Hände-Anzeige kleiner, damit sie den Hinweis in der Mitte nicht verdeckt */
